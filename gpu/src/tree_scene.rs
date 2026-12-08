@@ -1,6 +1,7 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
-//! (`view.rs`). A tap flips `flat`; the surface eases the camera from the 3D view to the flat one,
-//! where every cell lands on its box of the grid at its own colour, and back.
+//! (`view.rs`). It opens on the intro (`intro.rs`); once the tree stands, a tap flips `flat` and
+//! the surface eases the camera from the 3D view to the flat one, where every cell lands on its
+//! box of the grid at its own colour, and back.
 
 use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 

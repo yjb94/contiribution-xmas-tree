@@ -1,7 +1,7 @@
 //! The tree as pieces in space, built once from the scene. Each row of the pixel tree turns about
 //! the axis column: a leaf `dx` columns from it stacks `sqrt(r² - dx²)` blocks of its colour in
-//! front and behind, `r` being the row's farthest leaf. The flat view squashes that depth, so every
-//! cell shows its nearest piece, which has the cell's colour.
+//! front and behind, `r` being the row's farthest cell but the star's. The flat view squashes that
+//! depth, so every cell shows its nearest piece, which has the cell's colour.
 //!
 //! The pieces also know how they enter (`intro.rs`): a green day's square flies from the calendar
 //! to its cell's front block, everything else grows in, and the days without a contribution
