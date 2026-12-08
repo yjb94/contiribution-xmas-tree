@@ -1,6 +1,7 @@
 answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"THIRD_QUARTILE"}]}]}}}}}
 
-test "home writes the title in green days on the night sky, under snow, above the form"
+test "home writes the title in green days on the night sky, above the form"
+  clock data
   expect tree has "username"
   expect name "username" == "GitHub username"
   expect tree has "submit"
@@ -9,19 +10,35 @@ test "home writes the title in green days on the night sky, under snow, above th
   expect state home.rows.0.cells.0 in "#9be9a8" "#40c463" "#30a14e"
   expect state home.rows.1.cells.1 == "transparent"
   expect state home.rows.17.cells.31 == "transparent"
-  expect tree has "home-flake-f0"
-  expect tree has "home-flake-f364"
+  expect state home.flakes.364.id == "f364"
 
-test "with WebGPU the home's title stands as a tree for each letter, under snow that a tap adds to"
-  clock +1000
+test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene, loader or toggle"
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#40c463","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#ebedf0","scene":"sky 25305d","gpu":false}
+  clock data
+  expect tree has "lettering"
+  expect tree has "home-flake-f0"
+  expect tree has "username"
+  clock +6000
+  expect tree missing "home-scene"
+  expect tree missing "loader"
+  expect tree missing "mode-toggle"
+
+test "with WebGPU the home's flat title rises into a tree for each letter as soon as it draws, then offers the toggle"
+  clock data
+  clock +300
   expect state homeDrawn.presented == true
   expect state homeDrawn.letters == 19
-  expect state homeDrawn.view == "3d"
   expect state homeDrawn.snow == "falling"
+  expect tree missing "loader"
+  expect tree missing "mode-toggle"
+  expect tree missing "home-flake-f0"
+  expect name "lettering" == "Github Christmas Tree"
+  clock +300
+  expect state homeDrawn.view == "turning"
+  expect tree missing "mode-toggle"
+  clock +1000
+  expect state homeDrawn.view == "3d"
   expect name "mode-toggle" == "Show 2D"
-  tap "home-scene"
-  clock +100
-  expect state homeDrawn.dropped == 6
 
 test "the button opens the tree under the user's name and their year's total"
   type "username" "octo"
@@ -47,7 +64,8 @@ test "a tree link opens on its own"
   expect text "total" == "11 contributions"
 
 test "going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home"
-  clock +1000
+  clock data
+  clock +2500
   expect layout "mode-toggle" right >= layout "corner" right - 1
   type "username" "octo"
   tap "submit"

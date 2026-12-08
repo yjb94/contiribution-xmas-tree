@@ -149,8 +149,18 @@ function homeScene(flat: (x: number, y: number) => string, next: () => number): 
   return [`sky ${NIGHT.slice(1)}`, `ground ${GROUND.slice(1)}`, `snow ${SNOW.slice(1)}`, `trunk ${TRUNK.slice(1)}`, ...letters].join('\n');
 }
 
+// A native host draws the 3D scenes; the web asks its page whether the browser has WebGPU, and draws 2D if the page cannot say.
+async function canDraw(native?: NativeModule | null): Promise<boolean> {
+  if (!native?.available) return true;
+  try {
+    return (await native.later({})).gpu === true;
+  } catch {
+    return false;
+  }
+}
+
 // The title is contributions on the night sky: the lettering's cells and clear ones between them.
-function home(seed: number): Result<'loadHome'> {
+async function home(seed: number, native?: NativeModule | null): Promise<Result<'loadHome'>> {
   const next = generator(seed);
   const xs = LETTERING.map(([x]) => x);
   const ys = LETTERING.map(([, y]) => y);
@@ -158,7 +168,7 @@ function home(seed: number): Result<'loadHome'> {
   const grid = Array.from({ length: Math.max(...ys) - top + 1 }, () => Array<string>(Math.max(...xs) - left + 1).fill('transparent'));
   for (const [x, y] of LETTERING) grid[y - top][x - left] = TITLE_GREENS[Math.floor(next() * TITLE_GREENS.length)];
   const flakes = snow(FLAKES, next);
-  return { rows: rows(grid), flakes, snow: SNOW, scene: homeScene((x, y) => grid[y - top][x - left], next) };
+  return { rows: rows(grid), flakes, snow: SNOW, scene: homeScene((x, y) => grid[y - top][x - left], next), gpu: await canDraw(native) };
 }
 
 async function site(native?: NativeModule | null): Promise<string> {
@@ -191,7 +201,7 @@ async function tree(userName: string, seed: number, now: number, native?: Native
 }
 
 const sources: Sources = {
-  loadHome: ([seed]) => home(seed),
+  loadHome: ([seed], _store, _storage, native) => home(seed, native),
   loadTree: ([userName, seed, now], _store, _storage, native) => tree(userName, seed, now, native),
   findUser: async ([userName, now]) => {
     try {

@@ -69,12 +69,6 @@ const SPAWN_X: f32 = 23.0;
 const SPAWN_Z: [f32; 2] = [-13.5, 20.5];
 const SPAWN_Y: (f32, f32) = (13.0, 17.0);
 const PREWARM: usize = 40;
-/// A tap lets this many flakes go a little apart across a spot this many cells wide, one after
-/// another this many seconds apart, this far above the first thing under it.
-const DROPS: usize = 6;
-const DROP_SPREAD: f32 = 1.2;
-const DROP_EVERY: f32 = 0.08;
-const DROP_ABOVE: f32 = 1.5;
 
 /// A leaf as its record reads: the title's column and row, its colours standing and flat.
 type RawLeaf = (f32, f32, [Rgb; 2]);
@@ -108,11 +102,6 @@ struct Leaf {
 pub struct Eye {
     /// World to clip, as a matrix's columns.
     pub matrix: [[f32; 4]; 4],
-    at: Vec3,
-    /// The rows taking world to view: across, up and toward the eye.
-    rows: [Vec3; 3],
-    /// How far a clip unit reaches across and up, a cell away.
-    reach: [f32; 2],
     /// Where the fog starts and is whole, from the eye.
     pub fog: [f32; 2],
 }
@@ -252,48 +241,6 @@ impl Home {
         }
     }
 
-    /// The flakes the `n`th tap lets go, `now` seconds into the snow, where it touched the canvas
-    /// at `clip`: above the first thing under that point, a letter, snow or the field.
-    pub fn dropped(
-        &self,
-        snow: &Snowfall,
-        eye: &Eye,
-        clip: [f32; 2],
-        seed: u64,
-        n: u64,
-        now: f32,
-    ) -> Vec<Flake> {
-        let ray = eye.ray(clip);
-        if ray[1] >= 0.0 {
-            return Vec::new();
-        }
-        let mut s = ((SNOW_HIGH as f32 - eye.at[1]) / ray[1]).max(0.0);
-        let point = |s: f32| -> Vec3 { std::array::from_fn(|a| eye.at[a] + ray[a] * s) };
-        while point(s)[1] > 0.0 && snow.clear(point(s)) {
-            s += 0.1;
-        }
-        let spot = point(s);
-        (0..DROPS)
-            .map(|k| {
-                let draw = |i: u64| noise(seed, (4 << 32) + n * 64 + k as u64 * 8 + i);
-                let mut at = [
-                    spot[0] + (draw(0) - 0.5) * DROP_SPREAD,
-                    spot[1].max(0.0) + DROP_ABOVE,
-                    spot[2] + (draw(1) - 0.5) * DROP_SPREAD,
-                ];
-                while !snow.clear(at) {
-                    at[1] += 0.1;
-                }
-                self.flake(
-                    snow.inside(at),
-                    now + k as f32 * DROP_EVERY,
-                    draw(2),
-                    draw(3),
-                )
-            })
-            .collect()
-    }
-
     /// Everything drawn with the title `progress` (0 standing, 1 flat) of the way through its
     /// turn, the snow `between` (0 to 1) of the way to its next tick.
     pub fn pose(&self, progress: f32, snow: &Snowfall, between: f32) -> Vec<Instance> {
@@ -387,9 +334,6 @@ impl Home {
         ];
         Eye {
             matrix: std::array::from_fn(|c| std::array::from_fn(|r| clip[r][c])),
-            at,
-            rows,
-            reach: [TAN_HALF * aspect, TAN_HALF],
             fog: FOG.map(|k| k * far),
         }
     }
@@ -422,18 +366,9 @@ impl Letter {
     }
 }
 
+#[cfg(test)]
 impl Eye {
-    /// The way from the eye through the canvas at `clip`.
-    fn ray(&self, [x, y]: [f32; 2]) -> Vec3 {
-        std::array::from_fn(|a| {
-            -self.rows[2][a]
-                + self.rows[0][a] * x * self.reach[0]
-                + self.rows[1][a] * y * self.reach[1]
-        })
-    }
-
     /// Where a point lands on the canvas, in clip units across and up.
-    #[cfg(test)]
     pub fn project(&self, p: Vec3) -> [f32; 2] {
         let m = &self.matrix;
         let c = |r: usize| m[0][r] * p[0] + m[1][r] * p[1] + m[2][r] * p[2] + m[3][r];
@@ -566,19 +501,9 @@ mod tests {
     }
 
     #[test]
-    fn a_tap_drops_flakes_above_what_is_under_it_and_old_snow_melts() {
+    fn the_endless_snow_melts_its_oldest_grains_and_what_is_left_rests() {
         let home = Home::parse(TEXT).unwrap();
         let mut snow = home.snowfall(false, 3);
-        let eye = Home::eye(0.0, 0.46);
-        let on_l = eye.project([-1.5, LIFT + 2.5, -10.0]);
-        let flakes = home.dropped(&snow, &eye, on_l, 3, 0, 0.0);
-        assert_eq!(flakes.len(), DROPS);
-        assert!(
-            flakes
-                .iter()
-                .all(|f| snow.clear(f.at) && f.at[1] > LIFT + 3.0 && f.at[1] < LIFT + 7.0),
-            "{flakes:?}"
-        );
         for n in 0..200 {
             snow.add(home.falling(3, n, n as f32 / RATE));
         }

@@ -2,12 +2,12 @@
 //! Its inputs are the scene, whether to show the title flat, and whether the home is on top. Asked
 //! for the flat view, the letters tip back into the flat title as the camera turns to look straight
 //! down, and stand up again; the snow on them falls off as they tip. While the home is covered the
-//! surface draws nothing and its snow waits. A tap drops snow where it touched.
+//! surface draws nothing and its snow waits. It takes no taps.
 
-use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
+use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 
 use crate::draw::{self, Gpu};
-use crate::home::{Eye, Home, CATCH_UP, INSET, MOST_GRAINS, RADIUS, RATE, TURN};
+use crate::home::{Home, CATCH_UP, INSET, MOST_GRAINS, RADIUS, RATE, TURN};
 use crate::snow::{Snowfall, TICK};
 use crate::view::smoothstep;
 
@@ -35,11 +35,6 @@ pub struct HomeScene {
     last: Option<f64>,
     next: f32,
     flakes: u64,
-    /// Taps waiting for the next frame, in clip units; how many have dropped their snow.
-    taps: Vec<[f32; 2]>,
-    tapped: u64,
-    changed: bool,
-    canvas: [f32; 2],
     record: String,
     published: Option<String>,
     gpu: Option<Gpu>,
@@ -63,10 +58,6 @@ impl HomeScene {
             last: None,
             next: 0.0,
             flakes: 0,
-            taps: Vec::new(),
-            tapped: 0,
-            changed: false,
-            canvas: [1.0; 2],
             record: String::new(),
             published: None,
             gpu: None,
@@ -84,7 +75,6 @@ impl HomeScene {
         self.snowing = 0.0;
         self.next = 0.0;
         self.flakes = 0;
-        self.tapped = 0;
         self.text = text;
         Ok(())
     }
@@ -108,8 +98,8 @@ impl HomeScene {
     }
 
     /// Runs the snow to the frame at `now`: the letters that tipped past half way stand or lie in
-    /// its way, the endless snow and the taps let their flakes go, and the oldest grains melt.
-    fn snow_to(&mut self, frame: &Frame, eye: &Eye) {
+    /// its way, the endless snow lets its flakes go, and the oldest grains melt.
+    fn snow_to(&mut self, frame: &Frame) {
         let (Some(home), Some(snow)) = (self.home.as_ref(), self.snow.as_mut()) else {
             return;
         };
@@ -134,12 +124,6 @@ impl HomeScene {
             self.flakes += 1;
             self.next += 1.0 / RATE;
         }
-        for clip in self.taps.drain(..) {
-            for flake in home.dropped(snow, eye, clip, self.seed, self.tapped, snow.seconds()) {
-                snow.add(flake);
-            }
-            self.tapped += 1;
-        }
         if self.reduce {
             snow.settle();
         } else {
@@ -153,9 +137,8 @@ impl HomeScene {
     /// The record the app reads as `exactSurface("home_scene")`, kept for when it changes.
     fn publish(&mut self, view: &str) {
         let record = format!(
-            "{{\"view\":\"{view}\",\"letters\":{},\"dropped\":{},\"snow\":\"{}\"}}",
+            "{{\"view\":\"{view}\",\"letters\":{},\"snow\":\"{}\"}}",
             self.home.as_ref().map_or(0, |h| h.letters.len()),
-            self.tapped as usize * 6,
             if self.reduce { "still" } else { "falling" },
         );
         if record != self.record {
@@ -172,33 +155,6 @@ impl Surface for HomeScene {
 
     fn opaque(&self) -> bool {
         true
-    }
-
-    fn wants_input(&self) -> bool {
-        true
-    }
-
-    fn input(&mut self, event: &InputEvent) {
-        self.changed = false;
-        if let InputEvent::Pointer {
-            phase: PointerPhase::Down,
-            x,
-            y,
-            ..
-        } = event
-        {
-            if self.shown && self.home.is_some() {
-                self.taps.push([
-                    2.0 * x / self.canvas[0] - 1.0,
-                    1.0 - 2.0 * y / self.canvas[1],
-                ]);
-                self.changed = true;
-            }
-        }
-    }
-
-    fn input_changed(&self) -> bool {
-        self.changed
     }
 
     fn published(&mut self) -> Option<String> {
@@ -249,13 +205,12 @@ impl Surface for HomeScene {
         target: &wgpu::TextureView,
         format: wgpu::TextureFormat,
     ) -> bool {
-        self.canvas = [frame.width.max(1.0), frame.height.max(1.0)];
         let progress = self.progress_at(frame.now_ms);
         let turning = progress != if self.flat { 1.0 } else { 0.0 };
         let camera = smoothstep(0.0, 1.0, progress);
-        let eye = Home::eye(camera, self.canvas[0] / self.canvas[1]);
+        let eye = Home::eye(camera, frame.width.max(1.0) / frame.height.max(1.0));
         if self.shown {
-            self.snow_to(frame, &eye);
+            self.snow_to(frame);
         }
         self.publish(match progress {
             0.0 => "3d",

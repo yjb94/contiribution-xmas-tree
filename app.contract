@@ -16,6 +16,7 @@ shape Home
   flakes: Flake[]
   snow: string
   scene: string
+  gpu: bool
 
 shape Tree
   userName: string
@@ -52,7 +53,6 @@ shape HomeDrawn
   presented: bool
   view: string
   letters: number
-  dropped: number
   snow: string
 
 shape Device
@@ -73,6 +73,11 @@ keyframes share-in
   from scale=0.5 opacity=0
 keyframes share-out
   to scale=0.5 opacity=0
+keyframes lit
+  0% background-color="#40c463"
+  33% background-color="#3a4675"
+keyframes fade
+  to opacity=0
 keyframes shake
   0% translate="-13px 0px"
   33% translate="13px 0px"
@@ -94,6 +99,12 @@ component App
   state sharing = false
   // The toggle showed on the home as it pushed the tree, so it stays there through the push.
   state held = false
+  // The home's sequence with WebGPU: a loader if the scene is slow to draw, then the flat title rising into trees as
+  // soon as it draws, then the 2D/3D toggle. If the scene has not drawn in 5 s, the 2D home stands in until it does.
+  state slow = false
+  state risen = false
+  state ready = false
+  state gaveUp = false
   resource time = exactTime() as shape Time
   resource device = exactPage() as shape Device
   resource media = exactViewport() as shape Media
@@ -105,6 +116,8 @@ component App
   derive shown = tree.userName == userName
   derive onTree = top(nav).name == "tree"
   derive still = media.prefersReducedMotion
+  // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
+  derive deep = home.gpu and (homeDrawn.presented or not gaveUp)
   // The platform's Liquid Glass, or the browser's stand-in for it: "clear", or "frosted" under Reduce Transparency.
   derive glass = device.platform != "web" ? "native" : media.prefersReducedTransparency ? "frosted" : "clear"
   derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
@@ -123,7 +136,7 @@ component App
   action afterFind
     let ok = match found { case some(r) => r.ok, case none => false }
     if ok
-      held = homeDrawn.presented
+      held = ready
       nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
       draft = ""
     else
@@ -137,6 +150,22 @@ component App
     sharing = onTree
   task following when sharing != onTree
     after(1, followRoute)
+  action beSlow
+    slow = true
+  action giveUp
+    gaveUp = true
+  action rise
+    risen = true
+  action beReady
+    ready = true
+  task loading when home.gpu and not homeDrawn.presented and not risen
+    after(300, beSlow)
+  task waiting when home.gpu and not homeDrawn.presented and not risen
+    after(5000, giveUp)
+  task rising when homeDrawn.presented and not risen
+    after(1, rise)
+  task readying when risen and not ready
+    after(still ? 1 : 1300, beReady)
   action goBack
     nav = back(nav)
   action follow(url: string)
@@ -160,22 +189,35 @@ component App
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
-            // The 3D field: the title's letters as trees under snow that never stops. Once it draws, the 2D title and
-            // its snow give way to it; a tap there drops snow, so what lies over it lets taps through but the form.
-            if home.scene != ""
-              canvas surface=home_scene(home.scene, flat, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
-                inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
-            column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13 overflow="hidden"
-              align-items="center" justify-content="center" pointer-events="none"
-              view position="absolute" inset=0 opacity=(homeDrawn.presented ? 0 : 1)
+            // With WebGPU the home is the 3D field: the title's letters as trees under snow that never stops. It opens
+            // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
+            if home.gpu and home.scene != ""
+              canvas surface=home_scene(home.scene, flat or not risen, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
+                opacity=(homeDrawn.presented ? 1 : 0) inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
+            // Until the home knows whether it can draw 3D, nothing shows, so the form does not jump to the bottom.
+            column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13
+              padding-bottom=(deep ? 39 : 13) overflow="hidden" align-items="center" justify-content=(deep ? "space-between" : "center")
+              opacity=(pending(home) ? 0 : 1)
+              if not deep
                 Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
-              view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(homeDrawn.presented ? 0 : 1)
+              view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(deep ? 0 : 1)
                 role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
-              column position="relative" width="100%" max-width="26rem" gap=13 pointer-events="auto"
+              column position="relative" width="100%" max-width="26rem" gap=13
                 animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
                 GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
                 GlassAction(label="Let it snow", press=find, disabled=pending(found), prominent=true, id="submit", glass=glass)
+            // Only when the scene is slow to draw: the night with three columns of cells lighting in turn.
+            if deep and slow and not risen and not homeDrawn.presented
+              // exact-accept lower-colour-one-scheme
+              column position="absolute" inset=0 align-items="center" justify-content="center" gap=3 background-color="#25305d"
+                role="status" aria-label="Loading" testId="loader" -exact-exit-animation=(still ? "none" : "fade 450ms both")
+                for r in [0, 1, 2] key=r
+                  row gap=3
+                    for c in [0, 1, 2] key=c
+                      // exact-accept lower-colour-one-scheme
+                      view width=10 height=10 border-radius=2 background-color="#3a4675"
+                        animation=(still ? "none" : `lit 1200ms steps(1) ${c * 400}ms infinite`)
         if e.name == "tree"
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" inset=0 background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
@@ -214,7 +256,7 @@ component App
       // through to the bar under it.
       row position="absolute" top=13 left=13 right=13 z-index=1 gap=8 justify-content="flex-end" pointer-events="none"
         glassGroup=8 testId="corner"
-        if onTree ? held or drawn.presented : homeDrawn.presented
+        if onTree ? held or drawn.presented : ready
           view pointer-events="auto" animation=(still ? "none" : "pop 350ms ease-out both")
             -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
             GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)

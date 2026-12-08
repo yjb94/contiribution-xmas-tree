@@ -75,7 +75,8 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | --- | --- |
 | 홈 화면 루트 | `home` |
 | 홈 제목(접근성 이름 `Github Christmas Tree`. 3D 장면이 그려지면 투명해진다) | `lettering` |
-| 홈 3D 캔버스(글자 나무와 끝없는 눈. 탭하면 그 자리에 눈이 내린다) | `home-scene` |
+| 홈 3D 캔버스(글자 나무와 끝없는 눈. 탭은 받지 않는다) | `home-scene` |
+| 홈 로더(3D가 0.3초 안에 그려지지 않을 때만, 접근성 이름 `Loading`) | `loader` |
 | 사용자명 유리 입력(placeholder와 접근성 이름 `GitHub username`) | `username` |
 | 물든 유리 제출 버튼(`Let it snow`) | `submit` |
 | 오른쪽 위 구석(두 라우트 위에 하나. 전환, 트리에서는 그 오른쪽에 공유) | `corner` |
@@ -91,7 +92,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | 로드 실패의 유리 `Go back` 버튼(`Couldn't load this tree` 아래) | `tree-error-back` |
 | DOM 눈송이(홈, 그리고 트리의 2D. 3D에서는 투명한 채 마운트돼 있다) | `home-flake-f<n>`, `tree-flake-f<n>` |
 
-홈 장면이 알리는 값은 `state homeDrawn`으로 읽는다. `presented`, `view`(`3d`, `turning`, `flat`), `letters`(글자 나무 수, 19), `dropped`(탭으로 더한 눈송이 수), `snow`(`falling`, Reduce Motion이면 `still`)다. 홈의 3D는 `"clock data" "clock +2000" "screenshot …"`으로 보고, 눕는 모습은 `"tap mode-toggle" "screenshot … over 1400 every 200"`으로 본다.
+홈 장면이 알리는 값은 `state homeDrawn`으로 읽는다. `presented`, `view`(`3d`, `turning`, `flat`), `letters`(글자 나무 수, 19), `snow`(`falling`, Reduce Motion이면 `still`)다. 앱의 `risen`(일어나기 시작함)과 `ready`(전환이 나옴), `home.gpu`(WebGPU 어댑터가 있음)도 `state`로 읽는다. 여는 순서는 `"clock data" "screenshot … over 1600 every 200"`으로 보고, 홈의 3D는 `"clock data" "clock +2000" "screenshot …"`으로 보고, 눕는 모습은 `"tap mode-toggle" "screenshot … over 1400 every 200"`으로 본다.
 
 상태는 `state draft`, `state userName`, `state tree.total`처럼 읽는다. 장면이 알리는 값은 `state drawn`으로 읽는다. 값은 다음과 같다.
 
