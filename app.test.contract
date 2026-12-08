@@ -90,6 +90,27 @@ test "a tree link opens on its own"
   clock +5000
   expect text "total" == "11 contributions"
 
+test "with WebGPU the box grid and its snow never paint while the scene draws, on a link and on a second visit"
+  at "/tree?userName=octo"
+  clock data
+  expect tree missing "boxes"
+  expect tree missing "tree-flake-f0"
+  clock +100
+  expect tree missing "boxes"
+  clock +6000
+  expect state drawn.presented == true
+  expect tree missing "boxes"
+  expect tree missing "tree-flake-f0"
+  back
+  clock settle
+  type "username" "octo"
+  tap "submit"
+  clock +1
+  expect tree missing "boxes"
+  clock +100
+  expect tree missing "boxes"
+  expect tree missing "tree-flake-f0"
+
 test "without WebGPU the calendar's boxes lay down, pop, then gather into the box tree"
   answer source loadHome with {"rows":[{"id":"r0","cells":["#40c463","transparent"]}],"flakes":[],"snow":"#ebedf0","scene":"sky 25305d","gpu":false}
   at "/tree?userName=octo"
