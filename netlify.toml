@@ -1,13 +1,9 @@
+# The site is built locally with `bun exact.mjs web-build --out dist` and the
+# dist/ directory is deployed as is: Netlify's build image has no Exact checkout.
 [build]
-  command = "npx expo export --platform web"
   publish = "dist"
 
 [[redirects]]
   from = "/tree"
-  to = "/index.html"
+  to = "/shell.html"
   status = 200
-  force = true
-  query = {userName = ":userName"}
-
-[build.environment]
-  NODE_VERSION = "18"
