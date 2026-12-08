@@ -45,6 +45,7 @@ Preconditions:
 - **트리 모양과 명암.** `bun test`가 `38 pass`, `0 fail`로 끝나야 한다.
 - **눈의 움직임.** `verify`의 `rust (contiribution-xmas-tree-gpu): clean`이 `gpu/`의 `cargo test`를 포함한다. 측정값을 보려면 `cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release snow_on_the_tree -- --nocapture`를 실행한다(약 30초).
 - **로드 실패.** `bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree`. 트리에 `tree-error` `"Couldn't load this tree."`와 `back`이 있어야 한다. 토큰 없이 된다(2026-12-08 확인).
+- **live 확인 기록.** 2026-12-08 torvalds: 프레임 29장에 잔디 표, 오너먼트, 하늘, 모이는 트리, 별이 순서대로 찍혔고, `clock +40000` 뒤 `snow`가 `settled`, `tree.total`이 2929였다.
 - **live.** 실제 사용자의 연출과 장면은 SKILL.md의 Drive 절 첫 명령으로 본다. `intro.png.frames/`에서 잔디 표, 튀어 오르는 오너먼트, 하늘로 올라가는 표, 3D 트리로 이어지는지 보고, `tree.png`의 통계가 같은 실행의 `state tree` 값과 같은지 본다. 탭한 자리의 눈은 `"tap scene down at <x> <y>" "tap up" "screenshot <png> over 2000 every 100"`으로 그 점 둘레에 눈이 나타나는지 본다.
 
 ## Gotchas
@@ -55,6 +56,6 @@ Preconditions:
 - 오너먼트는 contribution이 가장 많은 green day들 자신이다. 수는 green days의 5 %를 내림하되 잎이 있으면 최소 1개다(`tree.ts`의 `roles`). 잎 수와 오너먼트 수를 더하면 green days다.
 - 홈에서 제출하면 GitHub 조회는 한 번만 일어난다. 데이터 모듈이 사용자명별로 응답을 기억한다. 같은 세션에서 같은 사용자를 다시 열면 새 contribution이 반영되지 않는다.
 - 상자 격자(`boxes`)는 WebGPU가 있어도 캔버스 아래에 있고 0.6초 뒤에 나타난다. 캔버스가 첫 프레임을 내기 전(`drawn.presented`가 false)에는 캔버스가 `inert`라서 탭이 상자 격자로 간다. DOM 눈(`tree-flake-*`)은 캔버스가 첫 프레임을 내지 못했을 때만 있다. Exact의 구동에는 늘 WebGPU가 있어서 이 경로는 검증되지 않는다.
-- 등장 연출은 실측 약 7초이고, 1년치 눈은 트리가 선 뒤 실측 18~24초에 다 쌓인다. 빈 날이 많은 해는 더 걸리므로 고정 `clock +<ms>` 대신 `clock until state drawn.snow == "settled" within <ms>`를 쓴다.
+- 등장 연출은 실측 약 7초이고, 1년치 눈은 트리가 선 뒤 실측 18~24초에 다 쌓인다. 빈 날이 많은 해는 더 걸리므로 `clock +40000` 뒤 `state drawn.snow`가 `settled`인지 보고, 아니면 `clock +<ms>`를 더 넣는다. `clock until state`는 시계를 멈춘 채 기다려서 여기에 맞지 않는다(2026-12-08 torvalds에서 60초 동안 `falling`에 머물렀다).
 - 테스트 끝 화면은 그 테스트가 멈춘 순간이다. 연출 테스트(`web-t8`~`web-t10`)의 끝 화면은 연출 중이거나 눈이 내리는 중이다. 다 쌓인 트리는 `web-t7`, `web-t11`을 본다.
 - fixture는 `fake-week`, `fake-year`, `fake-empty-year`, `active-user`, `moderate-user`, `empty-user`다. 되돌릴 것은 없다.

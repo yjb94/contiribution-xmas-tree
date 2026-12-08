@@ -54,11 +54,11 @@ bun test
 테스트 밖에서 화면을 직접 구동할 때는 agent를 쓴다. 한 명령에 여러 동작을 순서대로 넣는다. 포그라운드로 실행하고 타임아웃은 120초로 둔다(실측 6초 안팎).
 
 ```sh
-bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "state drawn.stage" "screenshot .exact/evidence/intro.png over 7000 every 250" "clock until state drawn.snow == \"settled\" within 60000" "state drawn" "screenshot .exact/evidence/tree.png"
+bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "state drawn.stage" "screenshot .exact/evidence/intro.png over 7000 every 250" "clock +40000" "state drawn.snow" "state tree.total" "screenshot .exact/evidence/tree.png"
 bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree
 ```
 
-- 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시키고, `clock until state <path> == <JSON> within <ms>`는 그 값이 될 때까지 진행시킨다. `sleep`으로 기다리지 않는다.
+- 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
 - `screenshot <png> over <ms> every <ms>`는 그동안의 프레임을 `<png>.frames/`에 한 장씩 쓰고, `<png>`에는 프레임을 모은 한 장을 쓴다. 등장 연출과 눈이 내리는 모습은 이것으로 본다.
 - 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다.
 - Reduce Motion은 `prefer prefers-reduced-motion reduce`, 화면 크기는 `--size <w>x<h>`, 2배 스크린샷은 `--scale 2`다.

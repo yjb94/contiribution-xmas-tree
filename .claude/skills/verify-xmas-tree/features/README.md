@@ -12,7 +12,7 @@
 
 - 증명은 `bun exact.mjs verify web --shots <dir>`(테스트 전체와 끝 화면)와 `bun test`(트리 알고리즘)다. 손으로 하는 구동은 `bun exact.mjs agent web "<op>" ...`다.
 - 핸들은 `testId`다. 캔버스의 한 점을 탭할 때만 `tap scene down at <x> <y>`로 좌표를 쓴다.
-- 시간은 `clock data`, `clock settle`, `clock +<ms>`, `clock until state …`로만 진행시킨다.
+- 시간은 `clock data`, `clock settle`, `clock +<ms>`로만 진행시킨다. `clock until state`는 시계를 멈춘 채 기다리므로 장면을 기다리는 데 쓰지 않는다.
 - 테스트는 파일 첫 줄의 `answer fetch`로 GitHub 응답을 가짜로 넣는다. 실제 GitHub는 agent의 live 구동만 부른다.
 - 3D 캔버스의 그림은 `verify --shots`의 끝 화면과 agent의 `screenshot … over … every …` 프레임을 직접 읽어 확인한다.
 
