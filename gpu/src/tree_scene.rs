@@ -9,15 +9,13 @@
 use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
 
 use crate::draw::{self, Gpu};
-use crate::intro::Stage;
+use crate::home::{INSET, RADIUS};
+use crate::intro::{Pixels, Stage};
 use crate::scene::Scene;
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::{ease_in_out_cubic, Camera};
 use crate::world::{Look, Posed, World, DROPS, DROP_EVERY};
 
-/// The calendar's half gap and corner radius, in CSS pixels.
-const GAP: f32 = 0.5;
-const RADIUS: f32 = 2.0;
 /// The tree has no fog: it starts past anything the orthographic view puts in depth.
 const NO_FOG: [f32; 4] = [1e9, 2e9, 0.0, 0.0];
 /// Seconds the camera takes to turn between the 3D view and the flat one the app asks for. Back
@@ -54,6 +52,10 @@ pub struct TreeScene {
     /// the record says which it was laid under.
     under_bar: f64,
     sky_under: f64,
+    /// Where the grid lies on the canvas in device pixels as the last frame found it, which lays the
+    /// calendar on whole pixels; the world was laid on `laid_on`.
+    pixels: Option<Pixels>,
+    laid_on: Option<Pixels>,
     /// The stage, canvas size and placement of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
@@ -86,6 +88,8 @@ impl TreeScene {
             grid: [0.5, 0.5, 1.0],
             under_bar: UNDER_BAR,
             sky_under: UNDER_BAR,
+            pixels: None,
+            laid_on: None,
             stage: Stage::Calendar,
             canvas: [0.0; 2],
             placed: Placement::WHOLE,
@@ -105,8 +109,14 @@ impl TreeScene {
         self.sky = scene.sky.map(|v| v as f32 / 255.0);
         // The grid is as many cells down as across times this, on the canvas as in the world.
         let tall = scene.rows as f32 / scene.columns.max(1) as f32;
-        let world = World::under(&scene, seed(&text), 2.0 * self.under_bar as f32 / tall);
+        let world = World::laid(
+            &scene,
+            seed(&text),
+            2.0 * self.under_bar as f32 / tall,
+            self.pixels,
+        );
         self.sky_under = self.under_bar;
+        self.laid_on = self.pixels;
         let waited = self.world.as_ref().is_some_and(|w| w.waiting);
         if !waited {
             self.intro_from = None;
@@ -122,22 +132,29 @@ impl TreeScene {
         Ok(())
     }
 
-    /// The sky laid again under the bar where it ends now, with the intro where it was: only before
-    /// the calendar lifts, as no snow has fallen and no tap has come yet.
-    fn lay_sky(&mut self) -> Result<(), SurfaceError> {
+    /// The calendar and the sky laid again on the canvas as it is now and under the bar where it
+    /// ends now, with the intro where it was: only before the calendar lifts, as no snow has fallen
+    /// and no tap has come yet.
+    fn relay(&mut self) -> Result<(), SurfaceError> {
         let Some(old) = self.world.as_ref() else {
             return Ok(());
         };
-        if old.waiting || !matches!(self.stage, Stage::Calendar | Stage::Highlight) {
+        if !old.waiting && !matches!(self.stage, Stage::Calendar | Stage::Highlight) {
             return Ok(());
         }
         let scene = Scene::parse(&self.text).map_err(SurfaceError)?;
         let tall = scene.rows as f32 / scene.columns.max(1) as f32;
-        let mut world = World::under(&scene, seed(&self.text), 2.0 * self.under_bar as f32 / tall);
+        let mut world = World::laid(
+            &scene,
+            seed(&self.text),
+            2.0 * self.under_bar as f32 / tall,
+            self.pixels,
+        );
         world.timeline = old.timeline;
         self.snow = Some(world.snowfall());
         self.world = Some(world);
         self.sky_under = self.under_bar;
+        self.laid_on = self.pixels;
         self.changed = true;
         Ok(())
     }
@@ -230,10 +247,23 @@ impl TreeScene {
     /// grains are counted when the snow stops, so the record does not change every frame.
     fn publish(&mut self, world: &World, stage: Stage, snow: &str, view: &str) {
         let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
+        // The calendar's first square's top left corner, as shares of the canvas's width and
+        // height, in ten-thousandths: the app's caption stands on it.
+        let [x, y, w] = self.grid;
+        let cell = w / world.columns;
+        let tall = if self.canvas[1] > 0.0 {
+            self.canvas[0] / self.canvas[1]
+        } else {
+            1.0
+        };
+        let left = ((x + world.corner[0] * cell) * 10000.0).round();
+        let top = ((y - world.corner[1] * cell * tall) * 10000.0).round();
         let record = format!(
-            "{{\"stage\":\"{}\",\"sky\":{},\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
+            "{{\"stage\":\"{}\",\"sky\":{},\"left\":{},\"top\":{},\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
             stage.name(),
             self.record_sky(),
+            left,
+            top,
             count(Look::Block),
             count(Look::Ball),
             world.days,
@@ -272,13 +302,12 @@ impl TreeScene {
         }
     }
 
-    fn uniforms(&self, world: &World, frame: &Frame, t: f32, srgb: bool) -> Vec<u8> {
+    fn uniforms(&self, world: &World, t: f32, srgb: bool) -> Vec<u8> {
         let camera = self
             .placed
             .apply(Camera::at(world.framing, world.columns, world.rows, t));
-        let cell = frame.width * self.placed.scale[0] / 2.0 / world.columns;
         let mut out: Vec<f32> = camera.matrix.concat();
-        out.extend([t, GAP / cell, RADIUS / cell, if srgb { 1.0 } else { 0.0 }]);
+        out.extend([t, INSET, RADIUS, if srgb { 1.0 } else { 0.0 }]);
         out.extend([self.sky[0], self.sky[1], self.sky[2], 1.0]);
         out.extend([
             camera.per_cell[0],
@@ -455,7 +484,7 @@ impl Surface for TreeScene {
         if scene != self.text {
             self.set_scene(scene, at_ms)?;
         } else if self.under_bar != self.sky_under {
-            self.lay_sky()?;
+            self.relay()?;
         }
         if flat != self.flat || opening {
             self.flat = flat;
@@ -484,6 +513,21 @@ impl Surface for TreeScene {
         let snowing = timeline.map_or(0.0, |tl| tl.snowing(s));
         self.stage = stage;
         self.canvas = [frame.width, frame.height];
+        let dots = frame.scale.max(1.0);
+        let pixels = Pixels {
+            wide: frame.width * dots * self.grid[2],
+            centre: [
+                frame.width * dots * self.grid[0],
+                frame.height * dots * self.grid[1],
+            ],
+        };
+        if self.pixels != Some(pixels) {
+            self.pixels = Some(pixels);
+            if self.laid_on != self.pixels {
+                // A scene that cannot be read was refused at bind; this one was read there.
+                let _ = self.relay();
+            }
+        }
         self.placed = self.world.as_ref().map_or(Placement::WHOLE, |w| {
             Placement::new(self.grid, self.canvas, w.columns, w.rows)
         });
@@ -514,7 +558,7 @@ impl Surface for TreeScene {
                 };
                 world.pose_snow(snow, between, &mut posed);
             }
-            self.uniforms(world, frame, t, format.is_srgb())
+            self.uniforms(world, t, format.is_srgb())
         });
         draw::paint(
             &mut self.gpu,

@@ -61,8 +61,12 @@ const BALL_SPREAD = 450;
 const GATHER_SPREAD = 1300;
 const STAGGER = 250;
 const FALL = 700;
-// The calendar keeps this many per cent of the grid's width clear at each side, as the scene's does.
-const MARGIN = 2.5;
+// The calendar keeps this per cent of the grid's width clear at each side, 13 pt on a 390 pt phone, and draws a day's
+// square as GitHub does, inset by INSET of the distance between days at each side: a 10 px square on a 13 px pitch
+// (gpu/src/intro.rs, EDGE and SQUARE). The last week has no gap after it.
+const EDGE = 100 / 30;
+const INSET = 1.5 / 13;
+const pitchOf = (weeks: number) => (100 - 2 * EDGE) / (weeks - 2 * INSET);
 
 // A box `b` per cent of the grid's width across, whose square is `side` per cent of it across, its top left `x` per cent
 // of the grid's width from its left and `y` of those per cent down from the grid's middle: where it moves to, in per
@@ -76,8 +80,8 @@ const pose = (b: number, side: number, x: number, y: number) => {
 // A day's box in the calendar, which lies across the grid's middle as the scene's does, before there is a tree: a box
 // as wide as a day's place.
 function laid(week: number, weekday: number, weeks: number): Square {
-  const w = (100 - 2 * MARGIN) / weeks;
-  const at = pose(w, w, MARGIN + w * week, (weekday - 3.5) * w);
+  const w = pitchOf(weeks);
+  const at = pose(w, w, EDGE - INSET * w + w * week, (weekday - 3.5) * w);
   const lay = Math.round((LAY_SPREAD * (week + SLANT * weekday)) / (weeks - 1 + SLANT * 6));
   return {
     id: `w${week}d${weekday}`, b: w, cx: at.x, cy: at.y, cs: at.s, tx: at.x, ty: at.y, ts: at.s, lay,
@@ -92,7 +96,7 @@ function squares({ grid, roles, homes, columns }: Planted, all: Day[], flakes: F
   const weeks = Math.max(...all.map((d) => d.week)) + 1;
   const rows = grid.length;
   const b = 100 / columns;
-  const w = (100 - 2 * MARGIN) / weeks;
+  const w = pitchOf(weeks);
   const green = all.filter((d) => homes.has(d));
   const balls = green.filter((d) => roles.get(d) === 'ornament');
   const beat = Math.min(GREEN_BEAT, GREEN_SPREAD / Math.max(1, green.length - 1));
@@ -106,7 +110,7 @@ function squares({ grid, roles, homes, columns }: Planted, all: Day[], flakes: F
   const unborn = flakes.length - born.length;
   let lands = 0;
   const days = all.map((d): Square => {
-    const left = MARGIN + w * d.week;
+    const left = EDGE - INSET * w + w * d.week;
     const from = pose(b, w, left, (d.weekday - 3.5) * w);
     const box = { ...laid(d.week, d.weekday, weeks), b, cx: from.x, cy: from.y, cs: from.s, tx: from.x, ty: from.y, ts: from.s };
     const home = homes.get(d);

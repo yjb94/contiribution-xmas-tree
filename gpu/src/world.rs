@@ -13,7 +13,8 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use crate::intro::{self, wave, Calendar, Timeline, FALL, GROW, LIFT, SPREAD, STAGGER};
+use crate::home::INSET;
+use crate::intro::{self, wave, Calendar, Pixels, Timeline, FALL, GROW, LIFT, SPREAD, STAGGER};
 use crate::scene::{Cell, Kind, Rgb, Scene, Spot};
 use crate::snow::{self, Flake, Snowfall};
 use crate::view::{smoothstep, turn, turning, Camera, Framing, Vec3, PITCH, YAW};
@@ -235,6 +236,8 @@ pub struct World {
     pub waiting: bool,
     leftovers: Vec<Leftover>,
     pub(crate) square: f32,
+    /// The calendar's first square's top left corner, from the grid's centre in cells, up positive.
+    pub corner: [f32; 2],
     /// A day's square before its contributions show.
     blank: Rgb,
     pub snow_rgb: Rgb,
@@ -264,9 +267,16 @@ impl World {
 
     /// The world with the sky's far edge as high on the 3D view as `sky_top`, in its clip units;
     /// the calendar alone for a scene without a tree.
+    #[cfg(test)]
     pub fn under(scene: &Scene, seed: u64, sky_top: f32) -> World {
+        World::laid(scene, seed, sky_top, None)
+    }
+
+    /// The world as `under` makes it, its calendar on the whole pixels of a canvas where the grid
+    /// lies in `pixels`.
+    pub fn laid(scene: &Scene, seed: u64, sky_top: f32, pixels: Option<Pixels>) -> World {
         if scene.waiting() {
-            return World::waiting(scene, seed);
+            return World::waiting(scene, seed, pixels);
         }
         let columns = scene.columns as f32;
         let rows = scene.rows as f32;
@@ -395,7 +405,7 @@ impl World {
             });
         }
 
-        let calendar = Calendar::new(columns, scene.weeks());
+        let calendar = Calendar::new(columns, scene.weeks(), pixels);
         let weeks = scene.weeks();
         let mut leftovers = Vec::new();
         let mut becomes_snow = vec![false; scene.days.len()];
@@ -559,6 +569,7 @@ impl World {
             timeline: Timeline::new(greens, balls, gather),
             leftovers,
             square: calendar.square,
+            corner: calendar.corner(),
             blank: scene.blank,
             snow_rgb: scene.snow,
             snowfall,
@@ -571,10 +582,10 @@ impl World {
 
     /// The calendar alone, laid down while the scene waits for GitHub: every day blank, in a world
     /// with no tree and no snow, seen flat.
-    fn waiting(scene: &Scene, seed: u64) -> World {
+    fn waiting(scene: &Scene, seed: u64, pixels: Option<Pixels>) -> World {
         let [columns, rows] = WAITING;
         let weeks = scene.weeks();
-        let calendar = Calendar::new(columns, weeks);
+        let calendar = Calendar::new(columns, weeks, pixels);
         World {
             columns,
             rows,
@@ -598,6 +609,7 @@ impl World {
                 })
                 .collect(),
             square: calendar.square,
+            corner: calendar.corner(),
             blank: scene.blank,
             snow_rgb: scene.snow,
             snowfall: Snowfall::new(
@@ -727,9 +739,11 @@ impl World {
         Camera::at(self.framing, self.columns, self.rows, t)
     }
 
-    /// A day's square in the calendar at `at`, `lifted` (0 to 1) of the way into the sky, which
-    /// lies over the 3D view or, `view` 1, under the bar face on.
+    /// A day's square `size` across in the calendar at `at`, `lifted` (0 to 1) of the way into the
+    /// sky, which lies over the 3D view or, `view` 1, under the bar face on. The flat look insets a
+    /// block by `INSET` of its side, so the block is drawn as much larger.
     fn tile(&self, at: Vec3, lifted: f32, size: f32, rgb: Rgb, t: f32, view: f32) -> Instance {
+        let size = size / (1.0 - 2.0 * INSET * t);
         let (spin, tilt) = board_turn(lifted, view);
         let q = turning(spin, tilt, at);
         let sky: Vec3 =
@@ -870,6 +884,7 @@ impl World {
                                 + BALL_KICK * intro::kick(since, intro::BALL_POP));
                         let mut ball =
                             self.tile([from[0], from[1], POP_OUT], lifted, popped, rgb, 1.0, view);
+                        ball.size = popped;
                         ball.rgb = mix_rgb(rgb, p.rgb, smoothstep(0.0, TINT, since));
                         instance = dropping(ball, instance, f);
                         instance.boxed = 1.0 - f;
@@ -1087,6 +1102,11 @@ fn ground(scene: &Scene) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The side of a block's face as the flat look draws it, inset by `INSET` of its side.
+    fn face(b: &Instance) -> f32 {
+        b.size * (1.0 - 2.0 * INSET * b.boxed)
+    }
     use crate::view::{turn, PITCH, YAW};
 
     const DONE: f32 = f32::INFINITY;
@@ -1377,7 +1397,8 @@ mod tests {
                 n * 25
             );
         }
-        let world = World::new(&Scene::parse(&text).unwrap(), 3);
+        // A sky low enough over this small tree that some flakes would reach it before it is whole.
+        let world = World::under(&Scene::parse(&text).unwrap(), 3, 0.8);
         let waited = world
             .snow
             .iter()
@@ -1447,7 +1468,7 @@ mod tests {
         posed
             .blocks
             .iter()
-            .map(|b| ([b.at[0], b.at[1]], b.size, b.rgb))
+            .map(|b| ([b.at[0], b.at[1]], face(b), b.rgb))
             .collect()
     }
 
@@ -1559,7 +1580,7 @@ mod tests {
             let (mut size, mut up, mut bright, mut deep) = (0.0f32, 0.0f32, 0u8, 0.0f32);
             for k in 0..60 {
                 let b = day(from + k as f32 * 0.002, view);
-                size = size.max(b.size / world.square);
+                size = size.max(face(&b) / world.square);
                 up = up.max((b.at[1] - rest.at[1]) / world.square);
                 bright = bright.max(b.rgb[0]);
                 deep = deep.max(b.thick);
@@ -2015,11 +2036,11 @@ mod tests {
         let bar = (1.0 - SKY_TOP) * world.rows / 2.0;
         let top = sky
             .iter()
-            .map(|b| b.at[1] + b.size / 2.0)
+            .map(|b| b.at[1] + face(b) / 2.0)
             .fold(f32::MIN, f32::max);
-        let pitch = world.square / 0.82;
+        let pitch = world.square / intro::SQUARE;
         assert!(
-            top <= bar && top > bar - pitch,
+            top <= bar + 1e-4 && top > bar - pitch,
             "its top square just under the bar: {top} against {bar}"
         );
     }

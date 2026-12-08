@@ -51,11 +51,12 @@ pub const FALL: f32 = 0.7;
 /// A piece that grows in takes this long.
 pub const GROW: f32 = 0.4;
 
-/// The calendar keeps this share of the grid's width clear at each side, so it lies in the same
-/// place on the canvas whatever the tree, which the scene does not know before GitHub answers. It
-/// draws a day's square this share of the distance between days, as GitHub does.
-const MARGIN: f32 = 0.025;
-const SQUARE: f32 = 0.82;
+/// The calendar keeps this share of the grid's width clear at each side, 13 pt on a 390 pt phone,
+/// so it lies in the same place on the canvas whatever the tree, which the scene does not know
+/// before GitHub answers. It draws a day's square as GitHub does: 10 of every 13 of the distance
+/// between days, its corners rounded by a fifth of its side (`crate::home::RADIUS` of the pitch).
+const EDGE: f32 = 1.0 / 30.0;
+pub const SQUARE: f32 = 10.0 / 13.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -253,10 +254,20 @@ pub fn grown(g: f32, from: f32, over: f32) -> f32 {
     1.0 + (back + 1.0) * x * x * x + back * x * x
 }
 
+/// Where the grid lies on the canvas in its device pixels: its width, and its centre from the
+/// canvas's top left. Given it, the calendar lays its squares and gaps on whole pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pixels {
+    pub wide: f32,
+    pub centre: [f32; 2],
+}
+
 /// The calendar as GitHub lays it out, a column per week and Sunday on top, across the middle of
 /// the canvas.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Calendar {
     pitch: f32,
+    /// The first week's left edge and Sunday's top edge, from the grid's centre.
     left: f32,
     top: f32,
     /// A day's square, in cells.
@@ -264,13 +275,32 @@ pub struct Calendar {
 }
 
 impl Calendar {
-    pub fn new(columns: f32, weeks: usize) -> Calendar {
-        let pitch = columns * (1.0 - 2.0 * MARGIN) / weeks.max(1) as f32;
+    /// The year across the grid of `columns` cells inside its edges, the last week with no gap
+    /// after it. On a canvas in `pixels`, the distance between days is a whole number of pixels,
+    /// as is a square, and the first square's corner lies on a pixel's.
+    pub fn new(columns: f32, weeks: usize, pixels: Option<Pixels>) -> Calendar {
+        let lanes = weeks.max(1) as f32 - (1.0 - SQUARE);
+        let span = columns * (1.0 - 2.0 * EDGE);
+        let Some(Pixels { wide, centre }) = pixels.filter(|p| p.wide > 0.0) else {
+            let pitch = span / lanes;
+            return Calendar {
+                pitch,
+                left: -span / 2.0,
+                top: (7.0 - (1.0 - SQUARE)) * pitch / 2.0,
+                square: pitch * SQUARE,
+            };
+        };
+        let cell = wide / columns;
+        let pitch = (span * cell / lanes).floor().max(2.0);
+        let square = (pitch * SQUARE).round();
+        let gap = pitch - square;
+        let left = (centre[0] - (pitch * weeks as f32 - gap) / 2.0).round();
+        let top = (centre[1] - (pitch * 7.0 - gap) / 2.0).round();
         Calendar {
-            pitch,
-            left: -columns / 2.0 * (1.0 - 2.0 * MARGIN),
-            top: 3.5 * pitch,
-            square: pitch * SQUARE,
+            pitch: pitch / cell,
+            left: (left - centre[0]) / cell,
+            top: (centre[1] - top) / cell,
+            square: square / cell,
         }
     }
 
@@ -283,10 +313,15 @@ impl Calendar {
     /// The centre of a day's square.
     pub fn at(&self, week: usize, weekday: usize) -> Vec3 {
         [
-            self.left + self.pitch * (week as f32 + 0.5),
-            self.top - self.pitch * (weekday as f32 + 0.5),
+            self.left + self.pitch * week as f32 + self.square / 2.0,
+            self.top - self.pitch * weekday as f32 - self.square / 2.0,
             0.0,
         ]
+    }
+
+    /// The first square's top left corner, from the grid's centre in cells, up positive.
+    pub fn corner(&self) -> [f32; 2] {
+        [self.left, self.top]
     }
 }
 
@@ -459,17 +494,54 @@ mod tests {
     #[test]
     fn a_year_fits_across_the_canvas_at_the_same_share_of_it_whatever_the_tree() {
         for columns in [13.0, 40.0] {
-            let calendar = Calendar::new(columns, 53);
+            let calendar = Calendar::new(columns, 53, None);
             let first = calendar.at(0, 0);
             let last = calendar.at(52, 6);
             let half = columns / 2.0;
-            assert!(first[0] - calendar.square / 2.0 >= -half);
-            assert!(last[0] + calendar.square / 2.0 <= half);
-            assert!(((first[0] - calendar.pitch / 2.0) / half + 1.0 - 2.0 * MARGIN).abs() < 1e-5);
+            assert!(((first[0] - calendar.square / 2.0) / half + 1.0 - 2.0 * EDGE).abs() < 1e-5);
+            assert!(((last[0] + calendar.square / 2.0) / half - 1.0 + 2.0 * EDGE).abs() < 1e-5);
+            assert!(
+                (calendar.square / calendar.pitch - SQUARE).abs() < 1e-6,
+                "a 10 px square on a 13 px pitch, as GitHub"
+            );
             assert!(first[1] > last[1], "Sunday is on top");
             assert!(
                 (first[1] + last[1]).abs() < 1e-4,
                 "the weekdays centre on the canvas"
+            );
+        }
+    }
+
+    #[test]
+    fn on_a_canvas_its_squares_and_gaps_are_whole_pixels_as_large_as_the_width_allows() {
+        // A 390 pt phone at 1, 2 and 3 pixels a point, the grid as wide, its centre 420 pt down.
+        for (scale, pitch, square) in [(1.0, 6.0, 5.0), (2.0, 13.0, 10.0), (3.0, 20.0, 15.0)] {
+            let wide = 390.0 * scale;
+            let centre = [195.0 * scale + 0.3, 420.0 * scale + 0.6];
+            let columns = 41.0;
+            let cell = wide / columns;
+            let calendar = Calendar::new(columns, 53, Some(Pixels { wide, centre }));
+            let px = |v: f32| v * cell;
+            assert!(
+                (px(calendar.pitch) - pitch).abs() < 1e-3,
+                "{scale}x: {}",
+                px(calendar.pitch)
+            );
+            assert!((px(calendar.square) - square).abs() < 1e-3);
+            let [left, top] = calendar.corner();
+            let (x, y) = (centre[0] + px(left), centre[1] - px(top));
+            assert!(
+                (x - x.round()).abs() < 1e-3 && (y - y.round()).abs() < 1e-3,
+                "{x}, {y}"
+            );
+            let right = x + px(calendar.pitch) * 52.0 + px(calendar.square);
+            assert!(
+                x >= 13.0 * scale && right <= wide - 13.0 * scale,
+                "{x}..{right}"
+            );
+            assert!(
+                right - x > wide - 2.0 * 13.0 * scale - 53.0,
+                "short of the edges by less than a pixel a week"
             );
         }
     }

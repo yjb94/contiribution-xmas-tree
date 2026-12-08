@@ -1,6 +1,6 @@
 struct View {
   matrix: mat4x4f,
-  // x: progress to flat, y: the flat view's inset per side and z: its corner radius, both in cells, w: 1 when the target encodes sRGB
+  // x: progress to flat, y: the flat view's inset per side and z: its corner radius, both as shares of a block's side, w: 1 when the target encodes sRGB
   look: vec4f,
   sky: vec4f,
   // clip units per cell across, up and toward the eye
@@ -127,7 +127,7 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   let lit = select(snow_shade(normal), shade(normal), b.rgb.a > 0.5);
   out.color = b.rgb.rgb * mix(lit, vec3f(1.0), progress);
   out.face = corner * side;
-  out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
+  out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed * b.size);
   out.fog = clamp((out.at.w - view.fog.x) / (view.fog.y - view.fog.x), 0.0, 1.0);
   return out;
 }

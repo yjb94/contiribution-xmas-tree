@@ -71,6 +71,10 @@ shape Drawn
   stage: string
   // The bar's place the sky was laid under, in thousandths of the grid's width: `underBar` as the scene last took it.
   sky: number
+  // The calendar's first square's top left corner on the canvas, as it lays it on whole pixels: in ten-thousandths of
+  // the canvas's width and height.
+  left: number
+  top: number
   blocks: number
   ornaments: number
   days: number
@@ -218,10 +222,13 @@ component App
   derive underBarMilli = round(underBar * 1000)
   // How many times the bar or the grid has changed size, which has the grid and the bar measured again.
   state laidOut = 0
-  // Where the calendar's top left corner lies while it lies face on, as shares of the tree screen's width and height:
-  // the caption sits on it.
+  // Where the calendar's first square's top left corner lies while it lies face on, as shares of the tree screen's
+  // width and height: the caption sits on it. The scene says where it laid it; the days' boxes lie where the app works
+  // it out.
   state captionX = 0
   state captionY = 0
+  derive calendarX = boxed ? captionX : drawn.left / 10000
+  derive calendarY = boxed ? captionY : drawn.top / 10000
   derive onTree = top(nav).name == "tree"
   // The name the form sent failed to load: the tree goes back to the home once the name has landed in its title.
   derive doomed = sent != "" and sent == userName and failed(tree)
@@ -235,7 +242,7 @@ component App
   derive lifted = still or (boxed ? gatheredBoxes : drawn.presented and (drawn.stage == "gathering" or drawn.stage == "tree"))
   // While the calendar lies face on, a caption over it says what it is, then how many contributions it holds; it
   // stays, empty, while the calendar lifts, so that its count leaves it alone.
-  derive captioned = (opened and not still and not failed(tree) and captionX > 0
+  derive captioned = (opened and not still and not failed(tree) and calendarX > 0
     and (boxed ? not treeBoxes : drawn.presented and drawn.stage != "tree"))
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
@@ -353,11 +360,12 @@ component App
     let bar = frame("bar")
     if grid.width > 0
       underBar = (grid.y + grid.height / 2 - bar.y - bar.height) / grid.width
-    // The calendar keeps 2.5 % of the grid's width clear at each side and lies across the grid's middle, three and a
-    // half weeks' width above it (gpu/src/intro.rs, Calendar).
+    // The days' boxes keep a thirtieth of the grid's width clear at each side and lie across the grid's middle, seven
+    // squares of 10 on a pitch of 13 high (app.ts, pitchOf).
     if grid.width > 0 and screen.width > 0 and screen.height > 0 and year.weeks > 0
-      captionX = (grid.x + 0.025 * grid.width - screen.x) / screen.width
-      captionY = (grid.y + grid.height / 2 - 3.5 * 0.95 * grid.width / year.weeks - screen.y) / screen.height
+      let pitch = grid.width * (1 - 2 / 30) / (year.weeks - 3 / 13)
+      captionX = (grid.x + grid.width / 30 - screen.x) / screen.width
+      captionY = (grid.y + grid.height / 2 - pitch * (7 - 3 / 13) / 2 - screen.y) / screen.height
   // Measured again whenever the bar or the grid changes size after layout, as the name lands and the chrome comes in:
   // the scene takes the latest until the calendar lifts.
   task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened} ${dressed} ${year.weeks} ${laidOut}`
@@ -417,7 +425,7 @@ component App
                 Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
               view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(deep or pending(home) ? 0 : 1)
                 transition=(still ? "none" : "opacity 300ms ease-out") role="img" aria-label="Github Christmas Tree" testId="lettering"
-                Pixels(rows=home.rows, gap=3)
+                Pixels(rows=home.rows)
               column position="relative" width="100%" gap=13
                 animation=(refused and not still ? "shake 300ms ease-in-out both" : "none")
                 view position="relative"
@@ -484,7 +492,7 @@ component App
                     view opacity=(not boxed or still or treeBoxes ? 1 : 0) transition=(still ? "none" : "opacity 400ms ease-out")
                       animation=(boxed or still ? "none" : "appear 400ms both") -exact-exit-animation=(still ? "none" : "fade 300ms both")
                       testId="boxes"
-                      Pixels(rows=tree.rows, gap=1)
+                      Pixels(rows=tree.rows)
                   if shown and opened and not boxed and sceneGaveUp and not drawn.presented
                     view position="absolute" inset=0 pointer-events="none" animation=(still ? "none" : "appear 400ms both")
                       -exact-exit-animation=(still ? "none" : "fade 300ms both")
@@ -504,14 +512,14 @@ component App
                             : `translate 700ms ease-in-out ${d.go}ms, scale 700ms ease-in-out ${d.go}ms, opacity 300ms`)
                           testId=`day-${d.id}`
                           // exact-accept lower-colour-one-scheme
-                          view position="absolute" inset="9%" border-radius=2
+                          view position="absolute" inset="11.54%" border-radius="20%"
                             background-color=(popping and d.colour != "" ? d.colour : gathered and d.snowy ? tree.snow : "#3a4675")
                             transition=(still or not gathered ? "none" : `background-color 300ms ${d.whiten}ms`)
                             animation=(still ? "none"
                               : popping and d.colour != "" ? `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both, green-pop ${tree.popMs}ms linear ${d.pop}ms both`
                               : `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both`)
                           if popping and d.ball != ""
-                            view position="absolute" inset="9%" border-radius=2 background-color=d.ball
+                            view position="absolute" inset="11.54%" border-radius="20%" background-color=d.ball
                               animation=(still ? "none" : `ball-pop 400ms linear ${d.ballAt}ms both`)
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
               // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
@@ -529,7 +537,7 @@ component App
               // The count that flies lies over the line's own, which keeps its place, so that it leaves alone: a
               // shared element inside a box that fades out on its way would be named twice.
               if captioned
-                view position="absolute" left=`${captionX * 100}%` right=`${captionX * 100}%` top=`${captionY * 100}%`
+                view position="absolute" left=`${calendarX * 100}%` right=`${calendarX * 100}%` top=`${calendarY * 100}%`
                   translate="0px -100%" padding-bottom=13 pointer-events="none" aria-hidden=true font="-exact-footnote"
                   color="-exact-secondary-label" animation="appear 300ms both" -exact-exit-animation="fade 300ms both" testId="caption"
                   text "Loading contributions" opacity=(shown ? 0 : 1) transition="opacity 300ms ease-out"
@@ -654,16 +662,16 @@ component GlassField
           :focus-visible
             box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
 
+// Each cell a GitHub square: 10 of every 13 across, its corners a fifth of its side, as the scene's flat look.
 component Pixels
   props
     rows: Row[]
-    gap: number
   view
     column
       for r in rows key=r.id
         row
           for c, i in r.cells key=i
-            view flex=1 aspect-ratio="1" margin=(gap / 2) border-radius=2 background-color=c
+            view flex=1 aspect-ratio="1" scale=0.7692 border-radius="20%" background-color=c
 
 component Snow
   props
