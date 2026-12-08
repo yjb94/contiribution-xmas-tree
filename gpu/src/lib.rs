@@ -12,7 +12,7 @@ use exact_gpu::Registry;
 
 pub static REGISTRY: Registry = Registry {
     surfaces: &[
-        ("tree_scene", 2, || Box::new(tree_scene::TreeScene::new())),
+        ("tree_scene", 5, || Box::new(tree_scene::TreeScene::new())),
         ("home_scene", 3, || Box::new(home_scene::HomeScene::new())),
     ],
     shaders: &[],

@@ -165,6 +165,21 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.perched >= 1
   expect state drawn.view == "3d"
 
+test "the scene fills the tree screen under its bar and draws the tree where the box grid lies"
+  at "/tree?userName=octo"
+  clock data
+  clock settle
+  expect layout "scene" top == layout "tree" top
+  expect layout "scene" bottom == layout "tree" bottom
+  expect layout "scene" left == layout "tree" left
+  expect layout "scene" right == layout "tree" right
+  expect layout "grid" top >= layout "back" bottom
+  expect state gridW == 1
+  expect state gridY >= 0.4
+  expect state gridY <= 0.6
+  clock +1000
+  expect state drawn.presented == true
+
 test "the tree opens on the year's calendar and gathers into a tree"
   at "/tree?userName=octo"
   clock data

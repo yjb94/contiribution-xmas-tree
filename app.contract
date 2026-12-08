@@ -134,6 +134,11 @@ component App
   resource drawn = exactSurface("tree_scene") as shape Drawn
   resource homeDrawn = exactSurface("home_scene") as shape HomeDrawn
   derive shown = tree.userName == userName
+  // Where the box grid lies on the tree screen, which the scene fills: its centre across and down and its width, as
+  // shares of the screen's. The scene draws the tree there.
+  state gridX = 0
+  state gridY = 0
+  state gridW = 0
   derive onTree = top(nav).name == "tree"
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
@@ -192,6 +197,15 @@ component App
     after(1, rise)
   task readying when risen and not ready
     after(still ? 1 : 1300, beReady)
+  action place
+    let grid = frame("grid")
+    let screen = frame("tree-screen")
+    if screen.width > 0 and screen.height > 0
+      gridX = (grid.x + grid.width / 2 - screen.x) / screen.width
+      gridY = (grid.y + grid.height / 2 - screen.y) / screen.height
+      gridW = grid.width / screen.width
+  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown}`
+    change(place)
   action goBack
     nav = back(nav)
   action follow(url: string)
@@ -262,9 +276,9 @@ component App
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
-            background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
-            // The right of the bar is kept for the corner's controls.
-            header display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
+            background-color="#25305d" color-scheme="dark" color="-exact-label" id="tree-screen" testId="tree"
+            // The right of the bar is kept for the corner's controls; the bar lies over the scene.
+            header position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
               GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
                 image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
@@ -276,20 +290,23 @@ component App
                 GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
-                view position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
+                view id="grid" position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   if shown
                     // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
                     view animation=(flat or drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
                       Pixels(rows=tree.rows, gap=1)
-                    // Flat, the scene turns to its face, which lies on the boxes, and then gives way to them. Both it
-                    // and the boxes' snow stay as they are while hidden, so neither starts over when it shows again.
-                    canvas surface=tree_scene(tree.scene, flat) position="absolute" top=0 left=0 width="100%" height="100%"
-                      opacity=(flat ? 0 : 1) transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
-                      inert=(flat or not drawn.presented) aria-hidden=flat role="application" tabindex=0 aria-label="Let it snow" testId="scene"
-                      aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
                     view position="absolute" inset=0 pointer-events="none" opacity=(flat or not drawn.presented ? 1 : 0)
                       transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
                       Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
+              // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
+              // snow reach every edge. Flat, the scene turns to its face, which lies on the boxes, and then gives way
+              // to them. Both it and the boxes' snow stay as they are while hidden, so neither starts over when it
+              // shows again.
+              if shown and gridW > 0
+                canvas surface=tree_scene(tree.scene, flat, gridX, gridY, gridW) position="absolute" top=0 left=0 width="100%" height="100%"
+                  opacity=(flat ? 0 : 1) transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
+                  inert=(flat or not drawn.presented) aria-hidden=flat role="application" tabindex=0 aria-label="Let it snow" testId="scene"
+                  aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
       view position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
         height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip pointer-events="none" z-index=1
         // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going

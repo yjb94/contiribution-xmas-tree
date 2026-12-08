@@ -41,9 +41,13 @@ pub struct TreeScene {
     view: f32,
     turn_from: f32,
     turn_at: Option<f64>,
-    /// The stage and canvas size of the last frame, for the taps that come between frames.
+    /// Where the grid lies on the canvas, which reaches past it: its centre across and down and its
+    /// width, as shares of the canvas's; the whole canvas until the app says.
+    grid: [f32; 3],
+    /// The stage, canvas size and placement of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
+    placed: Placement,
     /// Taps waiting for the next frame to drop their snow: where on the canvas, in clip units, or
     /// None from the keyboard; how many have dropped; whether the last input asked for a frame.
     taps: Vec<Option<[f32; 2]>>,
@@ -68,8 +72,10 @@ impl TreeScene {
             view: 0.0,
             turn_from: 0.0,
             turn_at: None,
+            grid: [0.5, 0.5, 1.0],
             stage: Stage::Calendar,
             canvas: [0.0; 2],
+            placed: Placement::WHOLE,
             taps: Vec::new(),
             tapped: 0,
             changed: false,
@@ -172,8 +178,10 @@ impl TreeScene {
     }
 
     fn uniforms(&self, world: &World, frame: &Frame, t: f32, srgb: bool) -> Vec<u8> {
-        let camera = Camera::at(world.framing, world.columns, world.rows, t);
-        let cell = frame.width / world.columns;
+        let camera = self
+            .placed
+            .apply(Camera::at(world.framing, world.columns, world.rows, t));
+        let cell = frame.width * self.placed.scale[0] / 2.0 / world.columns;
         let mut out: Vec<f32> = camera.matrix.concat();
         out.extend([t, GAP / cell, RADIUS / cell, if srgb { 1.0 } else { 0.0 }]);
         out.extend([self.sky[0], self.sky[1], self.sky[2], 1.0]);
@@ -185,6 +193,52 @@ impl TreeScene {
         ]);
         out.extend(NO_FOG);
         out.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+}
+
+/// Where the grid's square of clip space, which the camera fills, lies on a canvas that reaches past
+/// it: its centre and half size, in the canvas's clip units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placement {
+    centre: [f32; 2],
+    scale: [f32; 2],
+}
+
+impl Placement {
+    const WHOLE: Placement = Placement {
+        centre: [0.0; 2],
+        scale: [1.0; 2],
+    };
+
+    /// The grid `[x, y, w]` (its centre across and down and its width, as shares of the canvas) of
+    /// `columns` by `rows` square cells on a canvas `size` pixels across and down.
+    fn new([x, y, w]: [f32; 3], size: [f32; 2], columns: f32, rows: f32) -> Placement {
+        if w <= 0.0 || size[0] <= 0.0 || size[1] <= 0.0 {
+            return Placement::WHOLE;
+        }
+        Placement {
+            centre: [2.0 * x - 1.0, 1.0 - 2.0 * y],
+            scale: [w, w * size[0] / size[1] * rows / columns],
+        }
+    }
+
+    /// The camera, drawing into the grid's place on the canvas.
+    fn apply(&self, mut camera: Camera) -> Camera {
+        for c in 0..4 {
+            for a in 0..2 {
+                camera.matrix[c][a] *= self.scale[a];
+            }
+        }
+        for a in 0..2 {
+            camera.matrix[3][a] += self.centre[a];
+            camera.per_cell[a] *= self.scale[a];
+        }
+        camera
+    }
+
+    /// The point in the grid's clip units that the canvas shows at `clip`.
+    fn into_grid(&self, clip: [f32; 2]) -> [f32; 2] {
+        [0, 1].map(|a| (clip[a] - self.centre[a]) / self.scale[a])
     }
 }
 
@@ -217,10 +271,10 @@ impl Surface for TreeScene {
                 x,
                 y,
                 ..
-            } if self.canvas[0] > 0.0 => Some(Some([
+            } if self.canvas[0] > 0.0 => Some(Some(self.placed.into_grid([
                 2.0 * x / self.canvas[0] - 1.0,
                 1.0 - 2.0 * y / self.canvas[1],
-            ])),
+            ]))),
             InputEvent::Key {
                 code,
                 down: true,
@@ -244,15 +298,26 @@ impl Surface for TreeScene {
     }
 
     fn bind(&mut self, inputs: &[Value], at_ms: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene, flat] = inputs else {
+        let [scene, flat, grid @ ..] = inputs else {
             return Err(SurfaceError(format!(
-                "expected the scene and whether to view it flat, not {} inputs",
+                "expected the scene, whether to view it flat and where the grid lies, not {} inputs",
                 inputs.len()
             )));
         };
         let Value::Bool(flat) = *flat else {
             return Err(SurfaceError("flat: expected a bool".into()));
         };
+        let [x, y, w] = grid else {
+            return Err(SurfaceError(
+                "grid: expected its centre across and down and its width".into(),
+            ));
+        };
+        let share = |v, what| exact_gpu::json::number(v, what).map(|n| n as f32);
+        self.grid = [
+            share(x, "grid x")?,
+            share(y, "grid y")?,
+            share(w, "grid width")?,
+        ];
         let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
@@ -285,6 +350,9 @@ impl Surface for TreeScene {
         let snowing = timeline.map_or(0.0, |tl| tl.snowing(s));
         self.stage = stage;
         self.canvas = [frame.width, frame.height];
+        self.placed = self.world.as_ref().map_or(Placement::WHOLE, |w| {
+            Placement::new(self.grid, self.canvas, w.columns, w.rows)
+        });
         let settled = self.snow_to(snowing);
         if let Some(world) = self.world.take() {
             let snow = match stage {
@@ -340,7 +408,16 @@ mod tests {
         let text = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
         let bind = |scene: &mut TreeScene, flat: bool, at: f64| {
             scene
-                .bind(&[Value::str(text), Value::Bool(flat)], Some(at))
+                .bind(
+                    &[
+                        Value::str(text),
+                        Value::Bool(flat),
+                        Value::Number(0.5),
+                        Value::Number(0.5),
+                        Value::Number(1.0),
+                    ],
+                    Some(at),
+                )
                 .unwrap()
         };
         let mut scene = TreeScene::new();
@@ -375,6 +452,48 @@ mod tests {
         bind(&mut still, false, 0.0);
         bind(&mut still, true, 100.0);
         assert_eq!(still.view_at(100.0), 1.0, "no turn under Reduce Motion");
+    }
+
+    #[test]
+    fn the_grid_lies_where_the_app_placed_it_on_a_canvas_that_reaches_past_it() {
+        // A grid 40 cells by 55 as wide as a canvas 400 px by 900, its centre 405 px down: 550 px
+        // high, from 130 px down to 680.
+        let placed = Placement::new([0.5, 0.45, 1.0], [400.0, 900.0], 40.0, 55.0);
+        let framing = crate::view::Framing {
+            centre: [0.0; 2],
+            zoom: 1.0,
+        };
+        let face = Camera::at(framing, 40.0, 55.0, 1.0);
+        let camera = placed.apply(Camera::at(framing, 40.0, 55.0, 1.0));
+        let px = |p| {
+            let [x, y] = camera.project(p);
+            [(x + 1.0) * 200.0, (1.0 - y) * 450.0]
+        };
+        for (corner, at) in [
+            ([-20.0, 27.5, 0.0], [0.0, 130.0]),
+            ([20.0, -27.5, 0.0], [400.0, 680.0]),
+        ] {
+            let [x, y] = px(corner);
+            assert!(
+                (x - at[0]).abs() < 1e-2 && (y - at[1]).abs() < 1e-2,
+                "{corner:?} at {x}, {y}"
+            );
+            let back = placed.into_grid(camera.project(corner));
+            let own = face.project(corner);
+            assert!(
+                (0..2).all(|a| (back[a] - own[a]).abs() < 1e-5),
+                "a tap there"
+            );
+        }
+        assert!(
+            (camera.per_cell[1] * 450.0 - 10.0).abs() < 1e-3,
+            "a cell is 10 px high"
+        );
+        assert_eq!(
+            Placement::new([0.0, 0.0, 0.0], [400.0, 900.0], 40.0, 55.0),
+            Placement::WHOLE,
+            "the whole canvas until the app says"
+        );
     }
 
     #[test]

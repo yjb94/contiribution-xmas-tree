@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 17개를 돌린다.
+- `app.test.contract`의 테스트 22개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -86,9 +86,9 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | 바의 제목(`@<name>`) | `title` |
 | 바의 부제(contribution 총합, `2,929 contributions`) | `total` |
 | 구석의 유리 공유 버튼(트리에서만, 접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
-| 트리 격자(캔버스와 상자 격자를 담는다) | `grid` |
+| 트리 격자(상자 격자와 DOM 눈을 담는다. 3D 트리도 이 자리에 그려진다) | `grid` |
 | 상자 격자(WebGPU가 없을 때 보이는 2D 트리) | `boxes` |
-| 3D 트리 캔버스(트리가 선 뒤 탭하면 그 자리에 눈이 내린다. 2D에서도 마운트된 채 숨는다) | `scene` |
+| 3D 트리 캔버스(트리 화면을 바 밑까지 꽉 채운다. 트리가 선 뒤 탭하면 그 자리에 눈이 내린다. 2D에서도 마운트된 채 숨는다) | `scene` |
 | 로드 실패의 유리 `Go back` 버튼(`Couldn't load this tree` 아래) | `tree-error-back` |
 | DOM 눈송이(홈, 그리고 트리의 2D. 3D에서는 투명한 채 마운트돼 있다) | `home-flake-f<n>`, `tree-flake-f<n>` |
 
