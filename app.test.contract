@@ -72,21 +72,43 @@ test "the button opens the tree under the user's name at once, then their year's
   clock settle
   expect tree has "tree"
   expect text "title" == "@octo"
-  expect text "total" == "11 contributions"
   expect state draft == ""
+  clock +5000
+  expect text "total" == "11 contributions"
 
 test "Enter submits too"
   type "username" "octo"
   type "username" key "Enter"
   clock data
-  clock settle
+  clock +5000
   expect text "total" == "11 contributions"
 
 test "a tree link opens on its own"
   at "/tree?userName=octo"
   clock data
   expect text "title" == "@octo"
+  clock +5000
   expect text "total" == "11 contributions"
+
+test "a caption on the calendar says it is loading, then counts the year, and its count flies into the bar as the calendar lifts"
+  hold fetch "https://api.github.com/graphql"
+  at "/tree?userName=octo"
+  clock data
+  clock +300
+  expect tree has "caption"
+  expect text "caption-status" == "Loading contributions"
+  expect tree missing "total"
+  release fetch "https://api.github.com/graphql"
+  clock data
+  clock +100
+  expect text "caption-status" == "11 contributions in the last year"
+  expect text "caption-count" == "11 contributions"
+  expect tree missing "total"
+  clock +2000
+  expect state drawn.stage == "gathering"
+  expect text "total" == "11 contributions"
+  expect tree missing "caption-count"
+  expect text "caption-status" == ""
 
 test "going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home"
   clock data

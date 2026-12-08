@@ -7,7 +7,7 @@
 - `tree-submit-button`은 `submit` 버튼으로 트리 화면에 도달한다.
 - `tree-submit-enter`는 입력창에서 Enter로 같은 곳에 도달한다.
 - `tree-deeplink`는 URL을 직접 열어 트리 화면이 스스로 데이터를 가져오게 한다.
-- `tree-bar`는 바의 제목에 `@<name>`을, 부제에 `<총합> contributions`(천 단위 쉼표)를 보여 준다. 제목은 데이터 전에 나오고 부제는 데이터가 온 뒤에 나온다.
+- `tree-bar`는 바의 제목에 `@<name>`을, 부제에 `<총합> contributions`(천 단위 쉼표)를 보여 준다. 제목은 데이터 전에 나오고, 부제는 장면이 있으면 잔디 표가 들릴 때(`gathering`) 캡션에서 날아오고 없으면 데이터가 온 뒤에 나온다.
 - `tree-shape`은 green day 수에 맞춘 3~5단 전나무를 짓는다. 아래 단일수록 넓고, 줄기는 가운데 아래, 별은 꼭대기, 오너먼트는 단의 아랫자락에 있다. green day가 0이면 줄기와 별만 선다.
 - `tree-shading`은 진한 날을 그늘진 칸에, 옅은 날을 빛 쪽 칸에 놓는다. 3D의 뒤쪽 블록도 같은 규칙이다.
 - `tree-intro`는 잔디 표 깔기(`calendar`, 답을 기다리는 동안 계속), 초록 날과 오너먼트 튀어 오르기(`highlight`, green day가 없으면 건너뛴다), 모으기(`gathering`, 2D에서는 잔디 표가 정면 그대로 바 밑으로 올라간다)를 거쳐 `tree`가 된다. 그동안의 탭은 무시된다. Reduce Motion이면 눈까지 쌓인 트리로 바로 시작한다.
@@ -32,9 +32,11 @@ Preconditions:
 
 테스트는 모두 `bun exact.mjs verify web --shots <dir>` 한 번으로 돈다. 하나만 돌리려면 `bun exact.mjs test web --only "<테스트 이름>"`을 쓴다.
 
-- **버튼 제출.** `the button opens the tree under the user's name at once, then their year's total` 테스트. 제출 10ms 뒤 `title`이 `@octo`이고, 데이터 뒤 `total`이 `11 contributions`이며 `draft`가 비었다. 이름이 입력창에서 제목으로 나는 모습은 `"clock data" "clock +2500" "type username octocat" "tap submit" "screenshot .exact/evidence/fly.png over 600 every 60"`의 프레임으로 본다.
+- **버튼 제출.** `the button opens the tree under the user's name at once, then their year's total` 테스트. 제출 10ms 뒤 `title`이 `@octo`이고, 잔디 표가 들린 뒤 `total`이 `11 contributions`이며 `draft`가 비었다. 이름이 입력창에서 제목으로 나는 모습은 `"clock data" "clock +2500" "type username octocat" "tap submit" "screenshot .exact/evidence/fly.png over 600 every 60"`의 프레임으로 본다.
 - **Enter 제출.** `Enter submits too` 테스트.
 - **딥링크.** `a tree link opens on its own` 테스트가 `at "/tree?userName=octo"`로 열고 `title`과 `total`을 확인한다.
+- **캡션.** `a caption on the calendar says it is loading, then counts the year, and its count flies into the bar as the calendar lifts` 테스트. 응답을 잡아 둔 동안 `caption-status`가 `Loading contributions`이고 `total`이 없다. 응답 뒤 `11 contributions in the last year`와 `caption-count`가 있고, `gathering`에서 `total`이 생기고 `caption-count`가 없다. 날아가는 모습은 `"clock data" "clock +2500" "type username torvalds" "tap submit" "clock data" "clock +4650" "screenshot .exact/evidence/caption/landing.png over 700 every 70"`의 프레임으로 본다(2026-12-09 확인: 숫자가 잔디 표 위에서 바의 부제 자리로 날고, ` in the last year`는 제자리에서 사라진다).
+- **실패의 교차 페이드.** `--url "/tree?userName=no--such--user" "hold fetch https://api.github.com/graphql" "reload" "clock +1500" "release fetch https://api.github.com/graphql" "screenshot .exact/evidence/audit/error.png over 600 every 60"`. 잔디 표, 캡션, 2D/3D 전환이 옅어지며 사라지고 오류가 그 자리에 옅게 나타나야 한다(2026-12-09 확인). `reload` 없이 `hold`하면 첫 조회가 이미 끝나 있다.
 - **1년치 트리와 눈.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. `total`이 `1,573 contributions`이고, `drawn.days`가 365, `drawn.flakes`가 108(빈 날)이다. 40초 뒤 `drawn.snow`가 `settled`, `drawn.grains`가 108 x 13 = 1404, `drawn.perched`가 1 이상이고 `drawn.view`가 `3d`다. 끝 화면 `web-t9-*.png`를 열어 3D 트리, 입체 별, 공, 줄기, 트리와 땅에 쌓인 눈을 본다.
 - **등장 연출.** 다음 세 테스트가 단계를 단언한다.
   - `while GitHub answers, the scene lays the year's calendar down and waits, and the answer pops its days from there`: GitHub 요청을 `hold fetch`로 잡아 두면 장면이 366칸의 빈 잔디 표(`blocks` 0)로 3초 넘게 `calendar`에 머물고, 놓아 주면 7칸이 되어 곧 `highlight`, 1.5초 뒤 `gathering`이 된다.

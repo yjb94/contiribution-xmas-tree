@@ -30,6 +30,7 @@ shape Tree
 
 shape Year
   scene: string
+  weeks: number
 
 shape Time
   seed: number
@@ -153,11 +154,21 @@ component App
   // How far the bar's bottom lies above the grid's centre, in grid widths: the scene lays its sky right under the bar,
   // so the snow starts falling from under it. In widths, so it is known before the tree, which sets the grid's height.
   state underBar = 0.67
+  // Where the calendar's top left corner lies while it lies face on, as shares of the tree screen's width and height:
+  // the caption sits on it.
+  state captionX = 0
+  state captionY = 0
   derive onTree = top(nav).name == "tree"
   // The name the form sent failed to load: the tree goes back to the home once the name has landed in its title.
   derive doomed = sent != "" and sent == userName and failed(tree)
   derive dressed = onTree and (arrival == "dressed" or arrival == "open") and not doomed
   derive opened = still or arrival == "open"
+  // The calendar has begun to lift into the sky, or there is no scene to lift it: the total is the bar's subtitle.
+  derive lifted = still or not home.gpu or (drawn.presented and (drawn.stage == "gathering" or drawn.stage == "tree"))
+  // While the calendar lies face on, a caption over it says what it is, then how many contributions it holds; it
+  // stays, empty, while the calendar lifts, so that its count leaves it alone.
+  derive captioned = (opened and home.gpu and not still and drawn.presented and drawn.stage != "tree" and not failed(tree)
+    and captionX > 0)
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
   derive deep = home.gpu and (homeDrawn.presented or not gaveUp)
@@ -253,7 +264,12 @@ component App
     let bar = frame("bar")
     if grid.width > 0
       underBar = (grid.y + grid.height / 2 - bar.y - bar.height) / grid.width
-  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened}`
+    // The calendar keeps 2.5 % of the grid's width clear at each side and lies across the grid's middle, three and a
+    // half weeks' width above it (gpu/src/intro.rs, Calendar).
+    if grid.width > 0 and screen.width > 0 and screen.height > 0 and year.weeks > 0
+      captionX = (grid.x + 0.025 * grid.width - screen.x) / screen.width
+      captionY = (grid.y + grid.height / 2 - 3.5 * 0.95 * grid.width / year.weeks - screen.y) / screen.height
+  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened} ${year.weeks}`
     change(place)
   action goBack
     sent = ""
@@ -298,15 +314,16 @@ component App
             // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
             if home.gpu and home.scene != ""
               canvas surface=home_scene(home.scene, flat or not risen, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
-                opacity=(homeDrawn.presented ? 1 : 0) inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
+                opacity=(homeDrawn.presented ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
+                inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
             // Until the home knows whether it can draw 3D, nothing shows, so the form does not jump to the bottom.
             column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13
               padding-top=(13 + insetTop) padding-bottom=((deep ? 39 : 13) + insetBottom) overflow="hidden" align-items="center" justify-content=(deep ? "space-between" : "center")
-              opacity=(pending(home) ? 0 : 1)
+              opacity=(pending(home) ? 0 : 1) transition=(still ? "none" : "opacity 300ms ease-out")
               if not deep
                 Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
-              view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(deep ? 0 : 1)
-                role="img" aria-label="Github Christmas Tree" testId="lettering"
+              view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(deep or pending(home) ? 0 : 1)
+                transition=(still ? "none" : "opacity 300ms ease-out") role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
               column position="relative" width="100%" gap=13
                 animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
@@ -324,7 +341,8 @@ component App
             if deep and slow and not risen and not homeDrawn.presented
               // exact-accept lower-colour-one-scheme
               column position="absolute" inset=0 align-items="center" justify-content="center" gap=3 background-color="#25305d"
-                role="status" aria-label="Loading" testId="loader" -exact-exit-animation=(still ? "none" : "fade 450ms both")
+                role="status" aria-label="Loading" testId="loader" animation=(still ? "none" : "appear 300ms both")
+                -exact-exit-animation=(still ? "none" : "fade 450ms both")
                 for r in [0, 1, 2] key=r
                   row gap=3
                     for c in [0, 1, 2] key=c
@@ -348,13 +366,20 @@ component App
                 text `@${userName}` role="heading" aria-level=2 testId="title" align-self="flex-start" max-width="100%"
                   sharedElement="name"
                   -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
-                // The total's line is kept from the start, so the title does not move when it comes in.
-                text (shown ? count(tree.total, "contribution", "contributions") : " ") font-variant-numeric="tabular-nums"
-                  opacity=(dressed and shown ? 1 : 0) aria-hidden=(not (dressed and shown))
-                  transition=(still ? "none" : "opacity 300ms ease-out") testId="total"
+                // The subtitle's line is kept from the start, so the title does not move when the total comes in: it
+                // flies up from the caption as the calendar lifts, or fades in where there is no scene to caption.
+                view position="relative"
+                  text " " aria-hidden=true
+                  if shown and dressed and lifted
+                    text count(tree.total, "contribution", "contributions") position="absolute" left=0 top=0 white-space="nowrap"
+                      font-variant-numeric="tabular-nums" sharedElement="total"
+                      -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
+                      animation=(still or home.gpu ? "none" : "appear 300ms both") testId="total"
+            // The calendar fades out as the error fades in where it lay.
             if failed(tree) and sent != userName
-              EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
-                GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
+              column flex=1 min-height=0 animation=(still ? "none" : "appear 300ms 150ms both")
+                EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
+                  GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
                 view id="grid" position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
@@ -370,8 +395,30 @@ component App
               // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
               if opened and gridW > 0 and not failed(tree) and (shown or year.scene != "")
                 canvas surface=tree_scene((shown ? tree.scene : year.scene), flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
+                  opacity=(drawn.presented ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
+                  -exact-exit-animation=(still ? "none" : "fade 300ms both")
                   inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                   aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
+              // The one caption the app writes over the scene, on the calendar's top left while it lies face on: what
+              // it is while GitHub answers, then how many contributions it holds. As the calendar lifts, the count
+              // flies up into the bar's subtitle and the rest fades where it was. A screen reader hears it from the
+              // status below.
+              // The count that flies lies over the line's own, which keeps its place, so that it leaves alone: a
+              // shared element inside a box that fades out on its way would be named twice.
+              if captioned
+                view position="absolute" left=`${captionX * 100}%` top=`${captionY * 100}%` translate="0px -100%"
+                  padding-bottom=13 pointer-events="none" aria-hidden=true font="-exact-footnote" color="-exact-secondary-label"
+                  white-space="nowrap" animation="appear 300ms both" -exact-exit-animation="fade 300ms both" testId="caption"
+                  text "Loading contributions" opacity=(shown ? 0 : 1) transition="opacity 300ms ease-out"
+                  row position="absolute" left=0 top=0 opacity=(shown and not lifted ? 1 : 0) transition="opacity 300ms ease-out"
+                    text (shown ? count(tree.total, "contribution", "contributions") : "") font-variant-numeric="tabular-nums"
+                      opacity=0
+                    text " in the last year" white-space="pre"
+                  if shown and not lifted
+                    text count(tree.total, "contribution", "contributions") position="absolute" left=0 top=0
+                      font-variant-numeric="tabular-nums" sharedElement="total" animation="appear 300ms both" testId="caption-count"
+            text (captioned and not lifted ? (shown ? `${count(tree.total, "contribution", "contributions")} in the last year` : "Loading contributions") : "")
+              role="status" position="absolute" opacity=0 pointer-events="none" testId="caption-status"
       view position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
         height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip pointer-events="none" z-index=1
         // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going
@@ -385,6 +432,7 @@ component App
           if onTree ? held or drawn.presented : ready
             view pointer-events="auto" animation=(still ? "none" : "pop 350ms ease-out both")
               -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
+              -exact-exit-animation=(still ? "none" : "fade 250ms both")
               GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
                 text (flat ? "3D" : "2D")
           if dressed or sharing

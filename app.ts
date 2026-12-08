@@ -82,14 +82,17 @@ function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[
 
 // The calendar the tree screen lays down while GitHub answers (gpu/src/scene.rs): the days GitHub answers for, its UTC
 // dates from a year before `now` to `now`, a column per week from Sunday, every one blank.
-function calendar(now: number): string {
+function calendar(now: number): { scene: string; weeks: number } {
   const first = Math.floor((now - YEAR_MS) / DAY_MS);
   const count = Math.floor(now / DAY_MS) - first + 1;
   // 1 January 1970 was a Thursday.
   const from = (first + 4) % WEEK;
   const days = Array.from({ length: count }, (_, i) => `day ${Math.floor((from + i) / WEEK)} ${(from + i) % WEEK} e`);
   const blank = EMPTY.slice(1);
-  return [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${blank}`, `paint e empty ${blank}`, ...days].join('\n');
+  return {
+    scene: [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${blank}`, `paint e empty ${blank}`, ...days].join('\n'),
+    weeks: Math.floor((from + count - 1) / WEEK) + 1,
+  };
 }
 
 // GitHub answers a year of days once per user name, so a tree opened again draws at once; a failed answer is
@@ -217,6 +220,6 @@ async function tree(userName: string, seed: number, now: number, native?: Native
 const sources: Sources = {
   loadHome: ([seed], _store, _storage, native) => home(seed, native),
   loadTree: ([userName, seed, now], _store, _storage, native) => tree(userName, seed, now, native),
-  loadCalendar: async ([now]) => ({ scene: calendar(now) }),
+  loadCalendar: async ([now]) => calendar(now),
 };
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

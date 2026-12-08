@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 25개를 돌린다.
+- `app.test.contract`의 테스트 26개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -84,7 +84,10 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | 트리 화면 루트 | `tree` |
 | 바의 유리 뒤로(접근성 이름 `Back`) | `back` |
 | 바의 제목(`@<name>`) | `title` |
-| 바의 부제(contribution 총합, `2,929 contributions`) | `total` |
+| 바의 부제(contribution 총합, `2,929 contributions`). 장면이 있으면 잔디 표가 들릴 때 생긴다 | `total` |
+| 잔디 표 위의 캡션(`Loading contributions`, 그다음 `<총합> contributions in the last year`). 표가 정면으로 누워 있는 동안만 있다 | `caption` |
+| 캡션의 숫자(부제로 날아가는 shared element `total`) | `caption-count` |
+| 캡션의 글을 화면 읽기 프로그램에 알리는 보이지 않는 `role="status"` | `caption-status` |
 | 구석의 유리 공유 버튼(트리에서만, 접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
 | 트리 격자(상자 격자와 DOM 눈을 담는다. 3D 트리도 이 자리에 그려진다) | `grid` |
 | 상자 격자(WebGPU가 없거나 장면이 첫 프레임을 내기 전에만 보이는 2D 트리) | `boxes` |
