@@ -1,6 +1,6 @@
 # Home page
 
-홈 화면은 트리 화면과 같은 밤하늘(`#25305d`)이다. 제목 `Github Christmas Tree`는 밤하늘 위에 초록 칸으로만 쓰여 있고, 눈은 제목과 폼 뒤로 칸 단위로 내린다. 그 아래에 라벨 없는 유리 입력창(placeholder `GitHub username`)과 green-2로 물든 유리 버튼 `Let it snow`가 있다. 존재하지 않는 사용자명을 제출하면 트리로 갔다가 곧 홈으로 돌아온다. 문장 없이 폼이 한 칸씩 좌우로 흔들리고, 입력값은 그대로 남는다.
+홈 화면은 트리 화면과 같은 밤하늘(`#25305d`)이다. 제목 `Github Christmas Tree`는 밤하늘 위에 초록 칸으로만 쓰여 있고, 눈은 제목과 폼 뒤로 칸 단위로 내린다. 그 아래에 라벨 없는 유리 입력창(placeholder `GitHub username`)과 green-2로 물든 유리 버튼 `Let it snow`가 있다. 존재하지 않는 사용자명을 제출하면 이름이 트리의 제목으로 날아갔다가 홈의 입력창으로 날아 돌아온다. 문장 없이 폼이 한 칸씩 좌우로 흔들리고, 입력값은 그대로 남는다.
 
 ## Sub-features
 
@@ -24,8 +24,8 @@ Preconditions:
 - **홈 렌더링.** `home writes the title in green days on the night sky, above the form` 테스트가 확인한다. `username`의 접근성 이름이 `GitHub username`이고 `submit`이 있고 `tree`가 없다. `lettering`의 접근성 이름이 `Github Christmas Tree`다. 글자의 첫 칸(`home.rows.0.cells.0`)이 초록 세 단계 중 하나이고, 글자 사이 칸(`home.rows.1.cells.1`)과 마지막 칸(`home.rows.17.cells.31`)이 `transparent`이고, 눈송이가 365개(`home.flakes.364.id`)다.
 - **WebGPU 없는 홈.** `without WebGPU the home is the 2D title under DOM snow, with no 3D scene, loader or toggle` 테스트가 `answer source loadHome`으로 `gpu: false`인 홈을 넣고, `home-flake-f0`이 있고 6초 뒤에도 `home-scene`, `loader`, `mode-toggle`이 없는지 확인한다. 브라우저의 WebGPU를 끄는 테스트 스위치는 Exact에 없어서 이 경로의 그림은 WebGPU 없는 브라우저로만 본다. 그림은 `verify web --shots <dir>`의 `web-390x844-light.png`와 `web-1280x900-dark.png`를 열어 본다. 첫 화면은 시계 0이라 눈송이가 아직 화면 위에 있다. 내리는 눈은 `bun exact.mjs agent web "clock data" "clock +6000" "screenshot .exact/evidence/home.png"`로 본다.
 - **홈 3D와 여는 순서.** `with WebGPU the home's flat title rises into a tree for each letter as soon as it draws, then offers the toggle` 테스트가 `homeDrawn`의 `presented`, `letters == 19`, `snow == "falling"`, 로더와 전환이 없음을 보고, 0.3초 뒤 `view == "turning"`, 1초 더 지나 `view == "3d"`와 전환 `Show 2D`를 확인한다. 여는 프레임은 `bun exact.mjs agent web --size 390x844 "clock data" "screenshot .exact/evidence/rise.png over 1600 every 200"`으로 본다. 에이전트에서는 장면이 시계 0에 그려지므로 로더는 나오지 않는다. 로더는 느린 기기에서 사람이 본다. 그림은 `bun exact.mjs agent web --size 390x844 "clock data" "clock +3000" "screenshot .exact/evidence/home3d.png" "tap mode-toggle" "screenshot .exact/evidence/home-flat.png over 1400 every 200"`로 본다.
-- **없는 사용자 제출.** `an unknown name goes to the tree, then back into the home's input, which shakes` 테스트가 GitHub 응답을 `{"data":{"user":null}}`로 바꾸고, `username`에 `no--such--user`를 입력해 `submit`을 누른 뒤 `tree`가 없고, `draft`가 그대로이고, `refused`가 켜졌다가 꺼지고, `submit`이 켜져 있는지 확인한다.
-- **흔들림.** `bun exact.mjs agent web "clock data" "type username no--such--user" "tap submit" "clock data" "screenshot .exact/evidence/shake.png over 455 every 65"`로 프레임을 본다. 폼이 한 칸씩 왼쪽, 오른쪽, 왼쪽으로 튄 뒤 제자리로 와야 한다(2026-12-08 확인).
+- **없는 사용자 제출.** `an unknown name goes to the tree, then back into the home's input, which shakes` 테스트가 GitHub 응답을 `{"data":{"user":null}}`로 바꾸고, `username`에 `no--such--user`를 입력해 `submit`을 누른 뒤 트리에 공유가 들어오지 않고, 0.7초 뒤 `tree`가 없고, 이름이 날아 돌아오는 동안 `draft`가 비었다가 그 뒤 그대로이고, `refused`가 켜졌다가 꺼지고, `submit`이 켜져 있는지 확인한다.
+- **흔들림.** `bun exact.mjs agent web "clock data" "type username no--such--user" "tap submit" "clock data" "screenshot .exact/evidence/shake.png over 1700 every 65"`로 프레임을 본다. 이름이 제목으로 날아갔다가 입력창으로 돌아오고(약 1.2초), 그 뒤 폼이 한 칸씩 왼쪽, 오른쪽, 왼쪽으로 튄 뒤 제자리로 와야 한다(2026-12-08 확인).
 - **live.** `bun exact.mjs agent web "type username no--such--user" "tap submit" "clock data" "clock settle" tree "state draft"`를 실행한다. 트리에 `tree`가 없고 `draft`가 `no--such--user`여야 한다.
 
 ## Gotchas

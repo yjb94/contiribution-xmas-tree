@@ -96,8 +96,10 @@ test "going to the tree, the toggle holds its corner until Share grows in and sl
   tap "submit"
   clock +1
   clock data
-  expect tree has "share"
+  expect tree missing "share"
   expect tree has "mode-toggle"
+  clock +500
+  expect tree has "share"
   clock +600
   expect layout "share" right >= layout "corner" right - 1
   expect layout "mode-toggle" right <= layout "share" left - 7
@@ -151,8 +153,14 @@ test "an unknown name goes to the tree, then back into the home's input, which s
   tap "submit"
   clock +1
   clock data
-  clock +10
+  expect tree has "tree"
+  clock +500
+  expect tree has "tree"
+  expect tree missing "share"
+  clock +200
   expect tree missing "tree"
+  expect state draft == ""
+  clock +600
   expect state draft == "no--such--user"
   expect state refused == true
   clock settle
@@ -193,6 +201,7 @@ test "the scene fills the tree screen under its bar, draws the tree where the bo
 test "the tree opens on the year's calendar and gathers into a tree"
   at "/tree?userName=octo"
   clock data
+  clock +120
   expect state drawn.stage == "calendar"
   expect state drawn.days == 7
   expect state drawn.snow == "waiting"
@@ -205,6 +214,7 @@ test "the tree opens on the year's calendar and gathers into a tree"
 test "the busiest day lights up as an ornament between the calendar and the gathering"
   at "/tree?userName=octo"
   clock data
+  clock +120
   expect state drawn.stage == "calendar"
   clock +1500
   expect state drawn.stage == "highlight"
@@ -217,6 +227,7 @@ test "a year without a green day goes from its calendar straight to gathering"
   answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]}]}}}}}
   at "/tree?userName=idle"
   clock data
+  clock +120
   expect state drawn.stage == "calendar"
   clock +1500
   expect state drawn.stage == "gathering"
@@ -276,7 +287,7 @@ test "a press held on the standing tree keeps snow falling, and dragging sweeps 
 test "Enter on the tree lets snow fall too"
   at "/tree?userName=octo"
   clock data
-  clock +8000
+  clock +8200
   expect state drawn.stage == "tree"
   type "scene" key "Enter"
   clock +100
@@ -287,7 +298,7 @@ test "another user's tree opens on its calendar again"
   tap "submit"
   clock +1
   clock data
-  clock +8000
+  clock +8600
   expect state drawn.stage == "tree"
   back
   clock settle
@@ -295,6 +306,7 @@ test "another user's tree opens on its calendar again"
   tap "submit"
   clock +1
   clock data
+  clock +600
   expect state drawn.stage == "calendar"
   clock +8000
   expect state drawn.stage == "tree"
@@ -302,7 +314,7 @@ test "another user's tree opens on its calendar again"
 test "once the scene has drawn, the 2D/3D toggle turns it flat and back, its snow goes on, and a tap snows in 2D too"
   at "/tree?userName=octo"
   clock data
-  clock +8000
+  clock +8200
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
   expect name "mode-toggle" == "Show 2D"

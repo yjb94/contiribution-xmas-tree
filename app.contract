@@ -108,9 +108,15 @@ fn count(n: number, one: string, many: string): string = `${formatNumber(n, "dec
 
 component App
   state draft = ""
-  // The name lifting out of the input as the form sends it, and the name the form sent to the tree.
+  // The name lifting out of the input as the form sends it, the name the form sent to the tree, and the name flying
+  // back into the input when GitHub does not know it.
   state lifting = ""
   state sent = ""
+  state landing = ""
+  // The tree screen comes in in turn: from the form, the name flies into the title over the empty night ("flying");
+  // the bar's controls and the total come in as it lands ("dressed"); then the scene opens on the calendar ("open").
+  // Each starts a little before the last ends, so they read as one motion. A link opens dressed.
+  state arrival = "dressed"
   state copied = false
   state refused = false
   state flat = false
@@ -143,6 +149,10 @@ component App
   // sky right under the bar there, so the snow starts falling from under it.
   state underBar = 0.97
   derive onTree = top(nav).name == "tree"
+  // The name the form sent failed to load: the tree goes back to the home once the name has landed in its title.
+  derive doomed = sent != "" and sent == userName and failed(tree)
+  derive dressed = onTree and (arrival == "dressed" or arrival == "open") and not doomed
+  derive opened = still or arrival == "open"
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
   derive deep = home.gpu and (homeDrawn.presented or not gaveUp)
@@ -174,16 +184,30 @@ component App
   action go
     held = ready
     sent = lifting
+    arrival = "flying"
     nav = push(nav, path("tree") + `?userName=${encodeURIComponent(lifting)}`)
     draft = ""
     lifting = ""
-  // A name the form sent that GitHub does not know, or could not answer for, goes back into the input, which shakes.
-  task refusing when onTree and sent != "" and sent == userName and failed(tree)
+  task arriving when onTree and arrival == "flying"
+    after(still ? 1 : 480, dress)
+  action dress
+    arrival = "dressed"
+  task opening when onTree and arrival == "dressed"
+    after(still ? 1 : 120, openScene)
+  action openScene
+    arrival = "open"
+  // A name the form sent that GitHub does not know, or could not answer for, flies back into the input, which shakes.
+  task refusing when onTree and doomed and opened
     after(1, refuse)
   action refuse
-    draft = sent
+    landing = sent
     sent = ""
     nav = back(nav)
+  task returning when landing != ""
+    after(still ? 1 : 560, land)
+  action land
+    draft = landing
+    landing = ""
     haptic("error")
     refused = true
   action unrefuse
@@ -191,8 +215,8 @@ component App
   task calm when refused
     after(400, unrefuse)
   action followRoute
-    sharing = onTree
-  task following when sharing != onTree
+    sharing = dressed
+  task following when sharing != dressed
     after(1, followRoute)
   action beSlow
     slow = true
@@ -220,12 +244,13 @@ component App
     let bar = frame("bar")
     if grid.height > 0
       underBar = 1 + 2 * (grid.y - bar.y - bar.height) / grid.height
-  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown}`
+  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened}`
     change(place)
   action goBack
     sent = ""
     nav = back(nav)
   action follow(url: string)
+    arrival = "dressed"
     nav = go(nav, url)
   action shareLink
     if device.canShare
@@ -277,15 +302,15 @@ component App
               column position="relative" width="100%" gap=13
                 animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
                 view position="relative"
-                  GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
-                  // The name as it lifts out of the input, laid over the input's own text, to fly into the tree's title.
-                  if lifting != ""
+                  GlassField(value=draft, edit=edit, submit=find, label="GitHub username", hush=(landing != ""), id="username", glass=glass)
+                  // The name laid over the input's own text, as it lifts out to fly into the tree's title or flies back.
+                  if lifting != "" or landing != ""
                     view position="absolute" left=26 top=0 bottom=0 display="flex" align-items="center" pointer-events="none"
                       aria-hidden=true
                       // exact-accept lower-colour-one-scheme
-                      text lifting color="#ebedf0" white-space="nowrap" sharedElement="name"
+                      text (lifting != "" ? lifting : landing) color="#ebedf0" white-space="nowrap" sharedElement="name"
                         -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
-                GlassAction(label="Let it snow", press=find, disabled=(lifting != ""), prominent=true, id="submit", glass=glass)
+                GlassAction(label="Let it snow", press=find, disabled=(lifting != "" or landing != ""), prominent=true, id="submit", glass=glass)
             // Only when the scene is slow to draw: the night with three columns of cells lighting in turn.
             if deep and slow and not risen and not homeDrawn.presented
               // exact-accept lower-colour-one-scheme
@@ -304,21 +329,27 @@ component App
             background-color="#25305d" color-scheme="dark" color="-exact-label" id="tree-screen" testId="tree"
             // The right of the bar is kept for the corner's controls; the bar lies over the scene.
             header id="bar" position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
-              GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
-                image "symbol:back" font-size="-exact-title3"
+              // Back is there from the start, hidden, so the title lands where it stays and the host draws no Back of its
+              // own; it comes in as the name lands.
+              view opacity=(dressed ? 1 : 0) scale=(dressed ? 1 : 0.6) inert=(not dressed)
+                transition=(still ? "none" : "opacity 250ms ease-out, scale 350ms cubic-bezier(0.34, 1.56, 0.64, 1)")
+                GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
+                  image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
                 text `@${userName}` role="heading" aria-level=2 testId="title" align-self="flex-start" max-width="100%"
                   sharedElement="name"
                   -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
-                if shown
-                  text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" testId="total"
+                // The total's line is kept from the start, so the title does not move when it comes in.
+                text (shown ? count(tree.total, "contribution", "contributions") : " ") font-variant-numeric="tabular-nums"
+                  opacity=(dressed and shown ? 1 : 0) aria-hidden=(not (dressed and shown))
+                  transition=(still ? "none" : "opacity 300ms ease-out") testId="total"
             if failed(tree) and sent != userName
               EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
                 GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
                 view id="grid" position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
-                  if shown
+                  if shown and opened
                     // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
                     view animation=(drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
                       Pixels(rows=tree.rows, gap=1)
@@ -328,7 +359,7 @@ component App
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
               // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
               // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
-              if shown and gridW > 0
+              if shown and opened and gridW > 0
                 canvas surface=tree_scene(tree.scene, flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
                   inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                   aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
@@ -347,7 +378,7 @@ component App
               -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
               GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
                 text (flat ? "3D" : "2D")
-          if onTree or sharing
+          if dressed or sharing
             view pointer-events="auto" animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
               -exact-exit-animation=(still ? "none" : "share-out 260ms ease-in both")
               GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
@@ -422,12 +453,14 @@ component GlassField
     edit: action
     submit: action
     label: string
+    // No placeholder while a name flies in to fill the input.
+    hush: bool
     id: string
     glass: string
   view
     if glass == "native"
       view border-radius=999 backgroundMaterial="glass"
-        input value=value input=edit submit=submit placeholder=label autocapitalize="none" autocorrect="off" aria-label=label testId=id
+        input value=value input=edit submit=submit placeholder=(hush ? "" : label) autocapitalize="none" autocorrect="off" aria-label=label testId=id
           appearance="none" min-height=52 padding="0px 26px" border-width=0 background-color="transparent"
     else
       // exact-accept lower-colour-one-scheme
@@ -435,7 +468,7 @@ component GlassField
         background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
         box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
         // exact-accept lower-colour-one-scheme
-        input value=value input=edit submit=submit placeholder=label autocapitalize="none" autocorrect="off" aria-label=label testId=id
+        input value=value input=edit submit=submit placeholder=(hush ? "" : label) autocapitalize="none" autocorrect="off" aria-label=label testId=id
           appearance="none" width="100%" min-height=52 box-sizing="border-box" padding="0px 26px" border-width=0 border-radius=999
           background-color="transparent" color="#ebedf0"
           :focus-visible
