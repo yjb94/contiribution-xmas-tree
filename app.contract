@@ -45,12 +45,15 @@ shape Drawn
   perched: number
   split: number
   snow: string
+  view: string
 
 shape Device
   canShare: bool
+  platform: string
 
 shape Media
   prefersReducedMotion: bool
+  prefersReducedTransparency: bool
 
 keyframes fall
   from translate="0px -100%"
@@ -71,6 +74,7 @@ component App
   state draft = ""
   state copied = false
   state refused = false
+  state flat = false
   resource time = exactTime() as shape Time
   resource device = exactPage() as shape Device
   resource media = exactViewport() as shape Media
@@ -79,6 +83,8 @@ component App
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
   derive shown = tree.userName == userName
+  // The platform's Liquid Glass, or the browser's stand-in for it: "clear", or "frosted" under Reduce Transparency.
+  derive glass = device.platform != "web" ? "native" : media.prefersReducedTransparency ? "frosted" : "clear"
   derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
   derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
     : drawn.stage == "highlight" ? `The ${count(drawn.ornaments, "busiest day lights", "busiest days light")} up as ornaments`
@@ -114,13 +120,15 @@ component App
     else
       copyText(tree.origin + tree.path)
       copied = true
+  action toggleFlat
+    flat = not flat
   action uncopy
     copied = false
   task forget when copied
     after(1000, uncopy)
 
   view
-    main navigationKey=`${top(nav).id}` navigate=follow width="100%" height="100%"
+    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
       for e in stack(nav) key=e.id
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
@@ -128,42 +136,141 @@ component App
             column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13 overflow="hidden"
               align-items="center" justify-content="center"
               Snow(flakes=home.flakes, color=home.snow, settles=false, still=media.prefersReducedMotion, name="home-flake")
-              // exact-accept lower-colour-one-scheme
-              view position="relative" width="100%" max-width="27.625rem" margin-bottom=26 background-color="#25305d"
+              view position="relative" width="100%" max-width="26rem" margin-bottom=26
                 role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
-              column position="relative" width="100%" max-width="27.625rem" gap=13
+              column position="relative" width="100%" max-width="26rem" gap=13
                 animation=(refused and not media.prefersReducedMotion ? "shake 390ms steps(1) both" : "none")
-                input value=draft input=edit submit=find placeholder="GitHub username" autocapitalize="none" autocorrect="off"
-                  aria-label="GitHub username" testId="username"
-                button press=find disabled=pending(found) buttonStyle="filled" testId="submit"
-                  text "Let it snow"
+                GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
+                GlassAction(label="Let it snow", press=find, disabled=pending(found), prominent=true, id="submit", glass=glass)
+            if drawn.presented
+              ModeToggle(flat=flat, toggle=toggleFlat, glass=glass)
         if e.name == "tree"
           // exact-accept lower-colour-one-scheme
-          column navigationKey=`${e.id}` navigationScroll="tree-scroll" position="absolute" inset=0 background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
+          column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" inset=0 background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
             header display="flex" align-items="center" gap=13 padding=13
+              GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
+                image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
                 text `@${userName}` role="heading" aria-level=2 testId="title"
                 if shown
                   text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" testId="total"
-              button press=shareLink disabled=(not shown) aria-label=(copied ? "Copied" : "Share") testId="share"
-                image (copied ? "symbol:checkmark" : "symbol:share")
+              GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
+                image (copied ? "symbol:checkmark" : "symbol:share") font-size="-exact-title3"
             if failed(tree)
               EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
-                button press=goBack testId="tree-error-back"
-                  text "Go back"
+                GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column"
                 view position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   if shown
                     // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
-                    view animation="appear 400ms 600ms both" testId="boxes"
+                    view animation=(flat or drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
                       Pixels(rows=tree.rows, gap=1)
-                    canvas surface=tree_scene(tree.scene) position="absolute" top=0 left=0 width="100%" height="100%"
-                      inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
+                    // Flat, the scene turns to its face, which lies on the boxes, and then gives way to them. Both it
+                    // and the boxes' snow stay as they are while hidden, so neither starts over when it shows again.
+                    canvas surface=tree_scene(tree.scene, flat) position="absolute" top=0 left=0 width="100%" height="100%"
+                      opacity=(flat ? 0 : 1) transition=(media.prefersReducedMotion ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
+                      inert=(flat or not drawn.presented) aria-hidden=flat role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                       aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
-                    if not drawn.presented
+                    view position="absolute" inset=0 pointer-events="none" opacity=(flat or not drawn.presented ? 1 : 0)
+                      transition=(media.prefersReducedMotion ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
                       Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=media.prefersReducedMotion, name="tree-flake")
+            if drawn.presented
+              ModeToggle(flat=flat, toggle=toggleFlat, glass=glass)
+
+// The glass controls. Natively they are Exact's Liquid Glass (buttonStyle, backgroundMaterial). The browser has none,
+// so it draws a stand-in: a tint over a blur that lifts what is under it, a sheen lit from the top, a rim, a lift
+// shadow and a press that sinks the control. Under Reduce Transparency the tint is solid, as the platform's glass is.
+component GlassAction
+  props
+    label: string
+    press: action
+    disabled: bool
+    prominent: bool
+    id: string
+    glass: string
+  view
+    if glass == "native"
+      // The browser never draws this button, so its accent being unreachable there while disabled does not matter.
+      // exact-accept lower-colour-one-scheme forma-unreachable
+      button press=press disabled=disabled buttonStyle=(prominent ? "prominent-glass" : "glass") accent-color="#40c463" testId=id
+        text label
+    else
+      // exact-accept lower-colour-one-scheme
+      button press=press disabled=disabled appearance="none" testId=id min-height=52 box-sizing="border-box" padding="13px 26px" border-width=0 border-radius=999
+        display="flex" align-items="center" justify-content="center" font-weight=600 color=(prominent ? "#000000" : "#ebedf0")
+        background-color=(prominent ? (glass == "frosted" ? "#40c463" : "rgba(64,196,99,0.86)") : (glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)"))
+        backdrop-filter="blur(14px) saturate(180%)"
+        background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
+        box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
+        :active
+          -exact-press-scale = 0.96
+        :focus-visible
+          box-shadow = "0px 0px 0px 3px #9be9a8"
+        text label
+
+component GlassRound
+  props
+    label: string
+    press: action
+    disabled: bool
+    id: string
+    glass: string
+  slot
+  view
+    if glass == "native"
+      button id=id press=press disabled=disabled aria-label=label buttonStyle="glass" testId=id
+        children
+    else
+      // exact-accept lower-colour-one-scheme
+      button id=id press=press disabled=disabled aria-label=label appearance="none" testId=id min-width=44 min-height=44 box-sizing="border-box" padding="0px 8px"
+        border-width=0 border-radius=999 flex-shrink=0 display="flex" align-items="center" justify-content="center" font-weight=600
+        color=(disabled ? "rgba(235,237,240,0.4)" : "#ebedf0") background-color=(glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)")
+        backdrop-filter="blur(14px) saturate(180%)"
+        background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
+        box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
+        :active
+          -exact-press-scale = 0.92
+        :focus-visible
+          box-shadow = "0px 0px 0px 3px #9be9a8"
+        children
+
+component GlassField
+  props
+    value: string
+    edit: action
+    submit: action
+    label: string
+    id: string
+    glass: string
+  view
+    if glass == "native"
+      view border-radius=999 backgroundMaterial="glass"
+        input value=value input=edit submit=submit placeholder=label autocapitalize="none" autocorrect="off" aria-label=label testId=id
+          appearance="none" min-height=52 padding="0px 26px" border-width=0 background-color="transparent"
+    else
+      // exact-accept lower-colour-one-scheme
+      view border-radius=999 background-color=(glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)") backdrop-filter="blur(14px) saturate(180%)"
+        background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
+        box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
+        // exact-accept lower-colour-one-scheme
+        input value=value input=edit submit=submit placeholder=label autocapitalize="none" autocorrect="off" aria-label=label testId=id
+          appearance="none" width="100%" min-height=52 box-sizing="border-box" padding="0px 26px" border-width=0 border-radius=999
+          background-color="transparent" color="#ebedf0"
+          :focus-visible
+            box-shadow = "0px 0px 0px 3px #9be9a8"
+
+// The way between the 3D scene and its 2D boxes, shown once the scene has drawn.
+component ModeToggle
+  props
+    flat: bool
+    toggle: action
+    glass: string
+  view
+    view position="absolute" right=13 bottom=13
+      GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggle, disabled=false, id="mode-toggle", glass=glass)
+        text (flat ? "3D" : "2D")
 
 component Pixels
   props

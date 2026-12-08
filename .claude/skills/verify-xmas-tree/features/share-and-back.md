@@ -1,13 +1,13 @@
 # Share and back
 
-트리 화면의 바 오른쪽에 공유 버튼(`symbol:share`) 하나가 있고, 왼쪽에 플랫폼이 그리는 Back이 있다. 공유는 브라우저에 공유 시트가 있으면(`exactPage().canShare`) 현재 트리의 주소로 공유 시트를 연다. 없으면 주소를 클립보드에 복사하고 버튼이 1초 동안 체크 표시(접근성 이름 `Copied`)로 바뀐다. Back은 홈으로 돌아간다.
+트리 화면의 투명한 바 오른쪽에 유리 공유 버튼(`symbol:share`) 하나가 있고, 왼쪽에 유리 Back(`back`)이 있다. 공유는 브라우저에 공유 시트가 있으면(`exactPage().canShare`) 현재 트리의 주소로 공유 시트를 연다. 없으면 주소를 클립보드에 복사하고 버튼이 1초 동안 체크 표시(접근성 이름 `Copied`)로 바뀐다. Back은 홈으로 돌아간다.
 
 ## Sub-features
 
 - `share-sheet`는 `<페이지 origin>/tree?userName=<name>`으로 플랫폼의 공유 시트를 연다.
 - `share-copy`는 공유 시트가 없을 때 같은 주소를 클립보드에 쓴다.
 - `share-feedback`은 복사한 뒤 버튼을 1초 동안 `symbol:checkmark`와 접근성 이름 `Copied`로 바꿨다가 `Share`로 되돌린다.
-- `back-home`은 바의 Back으로 홈에 돌아간다.
+- `back-home`은 바의 유리 Back으로 홈에 돌아간다.
 
 ## How to get to it (user POV)
 
@@ -19,7 +19,7 @@ Preconditions:
 
 - Baseline preconditions를 충족했다.
 
-- **공유 시트와 복귀.** `Share hands the platform's share sheet a link with only the user name, and Back returns home` 테스트. `/tree?userName=octo&__EXPO_ROUTER_key=abc`로 열어 `tree.path`가 `/tree?userName=octo`이고 `tree.origin`이 빌드 설정 기본값(`http://127.0.0.1:8765`)이 아닌지 확인한다. `share`를 누른 뒤 `tap "@share" shared`가 공유 시트의 응답을 기다리던 요청에 답한다. 요청이 없으면 이 줄에서 실패한다. 그다음 `back` 동작 뒤 `tree`가 없고 `username`이 있는지 확인한다.
+- **공유 시트와 복귀.** `Share hands the platform's share sheet a link with only the user name, and Back returns home` 테스트. `/tree?userName=octo&__EXPO_ROUTER_key=abc`로 열어 `tree.path`가 `/tree?userName=octo`이고 `tree.origin`이 빌드 설정 기본값(`http://127.0.0.1:8765`)이 아닌지 확인한다. `share`를 누른 뒤 `tap "@share" shared`가 공유 시트의 응답을 기다리던 요청에 답한다. 요청이 없으면 이 줄에서 실패한다. 그다음 `back`의 접근성 이름이 `Back`이고, `tap "back"` 뒤 `tree`가 없고 `username`이 있는지 확인한다.
 - **복사.** `without a share sheet, Share copies the link and turns into a check for a second` 테스트. `prefer can-share false`로 공유 시트를 없애고, `share`를 누르면 접근성 이름이 `Copied`가 되고 `clock +1000` 뒤 `Share`로 돌아오는지 확인한다.
 - **live.** SKILL.md Drive 절의 셋째 명령이 실제 사용자로 복사 경로와 Back을 구동한다. 트리에서 `share`의 이름이 `Copied`이고, Back 뒤 트리에 `username`이 있어야 한다.
 - **홈에서 들어온 뒤의 복귀.** `another user's tree opens on its calendar again` 테스트가 홈에서 제출해 들어온 뒤 `back` 동작으로 홈에 돌아가 다시 제출한다.
@@ -28,7 +28,7 @@ Preconditions:
 ## Gotchas
 
 - 공유 시트에 넘긴 주소와 클립보드에 쓴 내용은 Exact의 테스트와 agent로 읽을 수 없다. agent의 공유 시트는 응답을 기다리는 요청일 뿐이고 `logs`에 `share: shared`만 남긴다. 테스트는 넘기는 값(`tree.origin`, `tree.path`)과 버튼 상태로 증명한다.
-- Back은 플랫폼이 그려서 testId가 없다. 테스트와 agent는 `back` 동작을 쓴다.
+- Back은 앱이 그리는 유리 버튼(`back`)이고 `main`의 `navigationBack`이 가리킨다. 그래서 웹 호스트는 자기 Back을 그리지 않고, `back` 동작도 이 버튼을 누른다. iOS에서는 같은 버튼이 시스템 Back이 된다.
 - 링크의 앞부분은 웹에서 페이지의 실제 origin이다(`modules/web/index.js`). 테스트 서버의 포트는 실행마다 달라서 테스트는 링크 전체를 고정값과 비교하지 못하고 origin과 path를 따로 확인한다.
 - 네이티브 호스트에는 페이지 모듈이 없어서 빌드 설정 `SITE_URL`을 쓴다. 이 경로는 빌드해 본 적이 없다.
 - fixture는 `fake-week`다. 되돌릴 것은 없다.

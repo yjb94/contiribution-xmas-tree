@@ -1,10 +1,10 @@
 # Home page
 
-홈 화면은 트리 화면과 같은 밤하늘(`#25305d`)이다. 제목 `Github Christmas Tree`는 빈 날(`#3a4675`) 칸으로 된 잔디 그래프 위에 초록 칸으로 쓰여 있고, 눈은 그 그래프와 폼 뒤로 칸 단위로 내린다. 그 아래에 라벨 없는 사용자명 입력창(placeholder `GitHub username`)과 filled 버튼 `Let it snow`가 있다. 존재하지 않는 사용자명을 제출하면 문장 없이 폼이 한 칸씩 좌우로 흔들리고, 화면과 입력값은 그대로 남는다.
+홈 화면은 트리 화면과 같은 밤하늘(`#25305d`)이다. 제목 `Github Christmas Tree`는 밤하늘 위에 초록 칸으로만 쓰여 있고, 눈은 제목과 폼 뒤로 칸 단위로 내린다. 그 아래에 라벨 없는 유리 입력창(placeholder `GitHub username`)과 green-2로 물든 유리 버튼 `Let it snow`가 있다. 존재하지 않는 사용자명을 제출하면 문장 없이 폼이 한 칸씩 좌우로 흔들리고, 화면과 입력값은 그대로 남는다.
 
 ## Sub-features
 
-- `home-render`는 제목 그래프, 눈, 입력창, 버튼을 그린다. 화면은 라이트와 다크에서 같다(`color-scheme="dark"`).
+- `home-render`는 제목, 눈, 유리 입력창, 유리 버튼을 그린다. 화면은 라이트와 다크에서 같다(`color-scheme="dark"`). 2D/3D 전환은 홈에 아직 3D 장면이 없어서 나오지 않는다.
 - `home-unknown-user`는 없는 사용자명 제출 뒤 폼을 흔들고 홈에 머문다. 버튼은 다시 눌린다.
 
 ## How to get to it (user POV)
@@ -18,7 +18,7 @@ Preconditions:
 
 - Baseline preconditions를 충족했다.
 
-- **홈 렌더링.** `home writes the title in green days on a graph of empty ones, under snow, above the form` 테스트가 확인한다. `username`의 접근성 이름이 `GitHub username`이고 `submit`이 있고 `tree`가 없다. `lettering`의 접근성 이름이 `Github Christmas Tree`다. 그래프의 가장자리 칸(`home.rows.0.cells.0`, `home.rows.19.cells.33`)과 글자 사이 칸(`home.rows.1.cells.4`)이 빈 날 색이고, 글자의 첫 칸(`home.rows.1.cells.1`)이 초록 세 단계 중 하나다. 눈송이 `home-flake-f0`부터 `home-flake-f364`까지 있다. 그림은 `verify web --shots <dir>`의 `web-390x844-light.png`와 `web-1280x900-dark.png`를 열어 본다. 첫 화면은 시계 0이라 눈송이가 아직 화면 위에 있다. 내리는 눈은 `bun exact.mjs agent web "clock data" "clock +6000" "screenshot .exact/evidence/home.png"`로 본다.
+- **홈 렌더링.** `home writes the title in green days on the night sky, under snow, above the form` 테스트가 확인한다. `username`의 접근성 이름이 `GitHub username`이고 `submit`이 있고 `tree`와 `mode-toggle`이 없다. `lettering`의 접근성 이름이 `Github Christmas Tree`다. 글자의 첫 칸(`home.rows.0.cells.0`)이 초록 세 단계 중 하나이고, 글자 사이 칸(`home.rows.1.cells.1`)과 마지막 칸(`home.rows.17.cells.31`)이 `transparent`다. 눈송이 `home-flake-f0`부터 `home-flake-f364`까지 있다. 그림은 `verify web --shots <dir>`의 `web-390x844-light.png`와 `web-1280x900-dark.png`를 열어 본다. 첫 화면은 시계 0이라 눈송이가 아직 화면 위에 있다. 내리는 눈은 `bun exact.mjs agent web "clock data" "clock +6000" "screenshot .exact/evidence/home.png"`로 본다.
 - **없는 사용자 제출.** `an unknown name stays on the home screen` 테스트가 GitHub 응답을 `{"data":{"user":null}}`로 바꾸고, `username`에 `no--such--user`를 입력해 `submit`을 누른 뒤 `tree`가 없고, `draft`가 그대로이고, `submit`이 켜져 있는지 확인한다.
 - **흔들림.** `bun exact.mjs agent web "clock data" "type username no--such--user" "tap submit" "clock data" "screenshot .exact/evidence/shake.png over 455 every 65"`로 프레임을 본다. 폼이 한 칸씩 왼쪽, 오른쪽, 왼쪽으로 튄 뒤 제자리로 와야 한다(2026-12-08 확인).
 - **live.** `bun exact.mjs agent web "type username no--such--user" "tap submit" "clock data" "clock settle" tree "state draft"`를 실행한다. 트리에 `tree`가 없고 `draft`가 `no--such--user`여야 한다.

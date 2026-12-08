@@ -2,14 +2,15 @@
 //! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
 //! to the 3D view as the calendar rises into the sky, where it stays while the snow (`snow.rs`)
 //! falls from the sky and settles; then it draws no more frames. Once the tree stands, a tap, or
-//! Enter or Space, drops more snow from the sky.
+//! Enter or Space, drops more snow from the sky. Asked for the flat view, the camera turns to it
+//! and back over `TURN`, the world and its snow going on as they were.
 
 use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
 
 use crate::intro::Stage;
 use crate::scene::Scene;
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
-use crate::view::Camera;
+use crate::view::{ease_in_out_cubic, Camera};
 use crate::world::{Instance, Look, Posed, World};
 
 /// The calendar's half gap and corner radius, in CSS pixels.
@@ -19,6 +20,11 @@ const SAMPLES: u32 = 4;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const STRIDE: u64 = 44;
 const UNIFORMS: u64 = 112;
+/// Seconds the camera takes to turn between the 3D view and the flat one the app asks for. Back
+/// from flat it waits `SHOWN`, while the app fades the canvas in over its boxes, so the turn
+/// starts from the face that lies on them.
+const TURN: f32 = 0.8;
+const SHOWN: f32 = 0.3;
 
 pub struct TreeScene {
     text: String,
@@ -30,6 +36,12 @@ pub struct TreeScene {
     reduce: bool,
     /// When the intro began, on the frame clock.
     intro_from: Option<f64>,
+    /// Whether the app asks for the flat view, and the turn toward it: where the last frame's view
+    /// stood (0 the 3D view, 1 flat), where the turn began and when, on the frame clock.
+    flat: bool,
+    view: f32,
+    turn_from: f32,
+    turn_at: Option<f64>,
     /// The stage and canvas size of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
@@ -71,6 +83,10 @@ impl TreeScene {
             rested: (0, 0),
             reduce: false,
             intro_from: None,
+            flat: false,
+            view: 0.0,
+            turn_from: 0.0,
+            turn_at: None,
             stage: Stage::Calendar,
             canvas: [0.0; 2],
             taps: Vec::new(),
@@ -107,6 +123,21 @@ impl TreeScene {
         }
     }
 
+    /// The view at `now`, turning from where the last change of view found it; a person who would
+    /// rather not watch it turn sees it there at once, as does a scene that opens flat.
+    fn view_at(&mut self, now: f64) -> f32 {
+        let to = if self.flat { 1.0 } else { 0.0 };
+        let at = *self.turn_at.get_or_insert(now);
+        let wait = if self.flat { 0.0 } else { SHOWN };
+        let k = if self.reduce {
+            1.0
+        } else {
+            ((((now - at) / 1000.0) as f32 - wait) / TURN).clamp(0.0, 1.0)
+        };
+        self.view = self.turn_from + (to - self.turn_from) * ease_in_out_cubic(k);
+        self.view
+    }
+
     /// Brings the snow to `snowing` seconds on its clock and lets the taps since the last frame drop
     /// theirs there; whether it has stopped. No frame comes while the snow rests, so its clock is
     /// caught up first: a tap's flakes start when it came, not when the snow last moved.
@@ -139,10 +170,10 @@ impl TreeScene {
 
     /// The record the app reads as `exactSurface("tree_scene")`, kept for when it changes. The
     /// grains are counted when the snow stops, so the record does not change every frame.
-    fn publish(&mut self, world: &World, stage: Stage, snow: &str) {
+    fn publish(&mut self, world: &World, stage: Stage, snow: &str, view: &str) {
         let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
         let record = format!(
-            "{{\"stage\":\"{}\",\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\"}}",
+            "{{\"stage\":\"{}\",\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
             stage.name(),
             count(Look::Block),
             count(Look::Ball),
@@ -242,16 +273,25 @@ impl Surface for TreeScene {
         self.published.take()
     }
 
-    fn bind(&mut self, inputs: &[Value], _: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene] = inputs else {
+    fn bind(&mut self, inputs: &[Value], at_ms: Option<f64>) -> Result<(), SurfaceError> {
+        let [scene, flat] = inputs else {
             return Err(SurfaceError(format!(
-                "expected the scene, not {} inputs",
+                "expected the scene and whether to view it flat, not {} inputs",
                 inputs.len()
             )));
         };
+        let Value::Bool(flat) = *flat else {
+            return Err(SurfaceError("flat: expected a bool".into()));
+        };
+        let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
             self.set_scene(scene)?;
+        }
+        if flat != self.flat || opening {
+            self.flat = flat;
+            self.turn_from = if opening && flat { 1.0 } else { self.view };
+            self.turn_at = at_ms;
         }
         Ok(())
     }
@@ -268,7 +308,10 @@ impl Surface for TreeScene {
         let s = self.seconds(frame.now_ms);
         let timeline = self.world.as_ref().map(|w| w.timeline);
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
+        let view = self.view_at(frame.now_ms);
+        let turning = view != if self.flat { 1.0 } else { 0.0 };
         let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
+        let t = t + (1.0 - t) * view;
         let snowing = timeline.map_or(0.0, |tl| tl.snowing(s));
         self.stage = stage;
         self.canvas = [frame.width, frame.height];
@@ -279,7 +322,12 @@ impl Surface for TreeScene {
                 _ if settled => "settled",
                 _ => "falling",
             };
-            self.publish(&world, stage, snow);
+            let view = match view {
+                0.0 => "3d",
+                1.0 => "flat",
+                _ => "turning",
+            };
+            self.publish(&world, stage, snow, view);
             self.world = Some(world);
         }
 
@@ -374,7 +422,7 @@ impl Surface for TreeScene {
         }
         drop(pass);
 
-        stage != Stage::Tree || !settled
+        stage != Stage::Tree || !settled || turning
     }
 }
 
@@ -519,6 +567,48 @@ mod tests {
         )
         .validate(&module)
         .unwrap();
+    }
+
+    #[test]
+    fn asked_for_the_flat_view_the_camera_turns_there_and_back_and_the_world_goes_on() {
+        let text = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
+        let bind = |scene: &mut TreeScene, flat: bool, at: f64| {
+            scene
+                .bind(&[Value::str(text), Value::Bool(flat)], Some(at))
+                .unwrap()
+        };
+        let mut scene = TreeScene::new();
+        bind(&mut scene, false, 0.0);
+        let world = scene.world.as_ref().map(|w| w.days);
+        assert_eq!(scene.view_at(5000.0), 0.0, "it opens on the 3D view");
+        bind(&mut scene, true, 5000.0);
+        let half = scene.view_at(5400.0);
+        assert!(
+            half > 0.0 && half < 1.0,
+            "half way through the turn, {half}"
+        );
+        assert_eq!(scene.view_at(5800.0), 1.0, "flat once the turn is done");
+        assert_eq!(scene.world.as_ref().map(|w| w.days), world);
+        bind(&mut scene, false, 6000.0);
+        assert_eq!(
+            scene.view_at(6300.0),
+            1.0,
+            "the turn back waits for the canvas to show"
+        );
+        assert_eq!(scene.view_at(7100.0), 0.0);
+
+        let mut opened_flat = TreeScene::new();
+        bind(&mut opened_flat, true, 0.0);
+        assert_eq!(
+            opened_flat.view_at(0.0),
+            1.0,
+            "a scene that opens flat does not turn"
+        );
+        let mut still = TreeScene::new();
+        still.reduced_motion(true);
+        bind(&mut still, false, 0.0);
+        bind(&mut still, true, 100.0);
+        assert_eq!(still.view_at(100.0), 1.0, "no turn under Reduce Motion");
     }
 
     #[test]

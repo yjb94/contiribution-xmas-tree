@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources } from './app.contract.d.ts';
 import { LETTERING } from './constants.ts';
-import { colourOf, EMPTY, generator, GREENS, plant, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
+import { colourOf, generator, GREENS, plant, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
 
 const GITHUB = 'https://api.github.com';
 const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
@@ -112,16 +112,16 @@ function days(userName: string, now: number): Promise<Day[]> {
   return pending;
 }
 
-// The darkest green hardly shows on an empty cell, so the title is written in the lighter three.
+// The darkest green hardly shows on the night sky, so the title is written in the lighter three.
 const TITLE_GREENS = GREENS.slice(0, 3);
 
-// The title is contributions on a graph of empty days one cell wider than the lettering all round.
+// The title is contributions on the night sky: the lettering's cells and clear ones between them.
 function home(seed: number): Result<'loadHome'> {
   const next = generator(seed);
   const xs = LETTERING.map(([x]) => x);
   const ys = LETTERING.map(([, y]) => y);
-  const [left, top] = [Math.min(...xs) - 1, Math.min(...ys) - 1];
-  const grid = Array.from({ length: Math.max(...ys) - top + 2 }, () => Array<string>(Math.max(...xs) - left + 2).fill(EMPTY));
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const grid = Array.from({ length: Math.max(...ys) - top + 1 }, () => Array<string>(Math.max(...xs) - left + 1).fill('transparent'));
   for (const [x, y] of LETTERING) grid[y - top][x - left] = TITLE_GREENS[Math.floor(next() * TITLE_GREENS.length)];
   return { rows: rows(grid), flakes: snow(FLAKES, next), snow: SNOW };
 }

@@ -1,15 +1,15 @@
 answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"THIRD_QUARTILE"}]}]}}}}}
 
-test "home writes the title in green days on a graph of empty ones, under snow, above the form"
+test "home writes the title in green days on the night sky, under snow, above the form"
   expect tree has "username"
   expect name "username" == "GitHub username"
   expect tree has "submit"
   expect tree missing "tree"
+  expect tree missing "mode-toggle"
   expect name "lettering" == "Github Christmas Tree"
-  expect state home.rows.0.cells.0 == "#3a4675"
-  expect state home.rows.1.cells.1 in "#9be9a8" "#40c463" "#30a14e"
-  expect state home.rows.1.cells.4 == "#3a4675"
-  expect state home.rows.19.cells.33 == "#3a4675"
+  expect state home.rows.0.cells.0 in "#9be9a8" "#40c463" "#30a14e"
+  expect state home.rows.1.cells.1 == "transparent"
+  expect state home.rows.17.cells.31 == "transparent"
   expect tree has "home-flake-f0"
   expect tree has "home-flake-f364"
 
@@ -46,7 +46,8 @@ test "Share hands the platform's share sheet a link with only the user name, and
   tap "@share" shared
   clock data
   expect name "share" == "Share"
-  back
+  expect name "back" == "Back"
+  tap "back"
   clock settle
   expect tree missing "tree"
   expect tree has "username"
@@ -65,6 +66,7 @@ test "a tree that fails to load says so in the scene's place and goes back from 
   at "/tree?userName=octo"
   clock data
   expect tree missing "scene"
+  expect tree missing "mode-toggle"
   expect disabled "share"
   tap "tree-error-back"
   clock settle
@@ -94,7 +96,7 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.split == 13
   expect state drawn.grains == 1404
   expect state drawn.perched >= 1
-  expect tree missing "tree-flake-f0"
+  expect state drawn.view == "3d"
 
 test "the tree opens on the year's calendar and gathers into a tree"
   at "/tree?userName=octo"
@@ -144,6 +146,9 @@ test "Reduce Motion opens on the finished tree with its snow down"
   expect state drawn.dropped == 6
   expect state drawn.snow == "settled"
   expect state drawn.grains == 4771
+  tap "mode-toggle"
+  clock +100
+  expect state drawn.view == "flat"
 
 test "tapping the standing tree lets more snow fall on it, and the total stays"
   at "/tree?userName=octo"
@@ -188,3 +193,27 @@ test "another user's tree opens on its calendar again"
   expect state drawn.stage == "calendar"
   clock +8000
   expect state drawn.stage == "tree"
+
+test "once the scene has drawn, the 2D/3D toggle turns it flat onto its boxes and back, and the snow goes on"
+  at "/tree?userName=octo"
+  clock data
+  clock +8000
+  expect state drawn.stage == "tree"
+  expect state drawn.snow == "falling"
+  expect name "mode-toggle" == "Show 2D"
+  tap "mode-toggle"
+  clock +100
+  expect state drawn.view == "turning"
+  clock +1000
+  expect state drawn.view == "flat"
+  expect name "mode-toggle" == "Show 3D"
+  expect state drawn.stage == "tree"
+  expect state drawn.snow == "falling"
+  tap "mode-toggle"
+  clock +1200
+  expect state drawn.view == "3d"
+  expect state drawn.stage == "tree"
+  clock +40000
+  expect state drawn.snow == "settled"
+  expect state drawn.grains == 4693
+  expect state drawn.dropped == 0
