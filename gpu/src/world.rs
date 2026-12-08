@@ -1,7 +1,7 @@
-//! The tree as pieces in space, built once from the scene. Each row of the pixel tree turns about
-//! the axis column: a leaf `dx` columns from it stacks `sqrt(r² - dx²)` blocks of its colour in
-//! front and behind, `r` being the row's farthest cell but the star's. The flat view squashes that
-//! depth, so every cell shows its nearest piece, which has the cell's colour.
+//! The tree as pieces in space, built once from the scene. Every cell but the star's stands as the
+//! blocks its stack names, from behind the grid to in front of it; the data module turned each row
+//! about the axis and shaded the blocks by the same light as the leaves. The flat view squashes
+//! that depth, so every cell shows its nearest piece, which has the cell's colour.
 //!
 //! The pieces also know how they enter (`intro.rs`): a green day's square flies from the calendar
 //! to its cell's front block, everything else grows in, and the days without a contribution
@@ -159,7 +159,6 @@ impl World {
     pub fn new(scene: &Scene) -> World {
         let columns = scene.columns as f32;
         let rows = scene.rows as f32;
-        let axis = scene.axis as i32;
         let ground = ground(scene);
         let last_trunk = (0..scene.rows)
             .rev()
@@ -170,14 +169,6 @@ impl World {
         let mut front = vec![None; scene.columns * scene.rows];
         let mut star: Vec<(Vec3, Rgb)> = Vec::new();
         for row in 0..scene.rows {
-            let reach = scene
-                .row(row)
-                .iter()
-                .enumerate()
-                .filter(|(_, c)| c.is_some_and(|c| c.kind != Kind::Star))
-                .map(|(x, _)| (x as i32 - axis).abs())
-                .max()
-                .unwrap_or(0);
             for column in 0..scene.columns {
                 let spot = Spot { column, row };
                 let Some(Cell { kind, rgb }) = scene.cell(spot) else {
@@ -188,8 +179,8 @@ impl World {
                     rows / 2.0 - row as f32 - 0.5,
                     0.0,
                 ];
-                let dx = column as i32 - axis;
-                let deep = ((reach * reach - dx * dx).max(0) as f32).sqrt().floor() as i32;
+                let blocks = scene.blocks(spot);
+                let deep = (blocks.len() / 2) as i32;
                 let below = if kind == Kind::Trunk && row + 1 == scene.rows {
                     ground
                 } else {
@@ -202,24 +193,22 @@ impl World {
                     };
                     first + BEHIND * (deep - z) as f32
                 };
-                let column_of = |rgb: Rgb| {
-                    (-deep..=deep).map(move |z| Piece {
-                        look: Look::Block,
-                        fold: Fold::Both,
-                        rgb,
-                        at: [at[0], at[1], z as f32],
-                        size: 1.0,
-                        below,
-                        enter: Enter::Grow {
-                            from: from(z),
-                            over: GROW,
-                        },
-                    })
-                };
+                let stack = blocks.into_iter().zip(-deep..).map(|(rgb, z)| Piece {
+                    look: Look::Block,
+                    fold: Fold::Both,
+                    rgb,
+                    at: [at[0], at[1], z as f32],
+                    size: 1.0,
+                    below,
+                    enter: Enter::Grow {
+                        from: from(z),
+                        over: GROW,
+                    },
+                });
                 match kind {
-                    Kind::Leaf | Kind::Trunk => pieces.extend(column_of(rgb)),
+                    Kind::Leaf | Kind::Trunk => pieces.extend(stack),
                     Kind::Ornament => {
-                        pieces.extend(column_of(fill(scene, spot).unwrap_or(rgb)));
+                        pieces.extend(stack);
                         front[row * scene.columns + column] = Some(pieces.len() - 1);
                         pieces.push(Piece {
                             look: Look::Ball,
@@ -502,20 +491,6 @@ fn scatter(n: usize) -> f32 {
     (n as f32 * 0.618_034).fract()
 }
 
-/// The leaf colour nearest an ornament, its row's first, which fills its cell behind the ball.
-fn fill(scene: &Scene, spot: Spot) -> Option<Rgb> {
-    (0..scene.rows)
-        .flat_map(|row| (0..scene.columns).map(move |column| Spot { column, row }))
-        .filter_map(|s| {
-            scene
-                .cell(s)
-                .filter(|c| c.kind == Kind::Leaf)
-                .map(|c| (s, c.rgb))
-        })
-        .min_by_key(|(s, _)| (s.row.abs_diff(spot.row), s.column.abs_diff(spot.column)))
-        .map(|(_, rgb)| rgb)
-}
-
 /// The farthest any leaf, ornament or trunk cell lies from the axis, in columns.
 fn widest(scene: &Scene) -> i32 {
     (0..scene.rows)
@@ -576,8 +551,24 @@ mod tests {
     }
 
     #[test]
-    fn an_ornament_is_one_ball_on_leaves_of_its_row() {
-        let world = World::new(&scene(&["..s..", ".mlo.", "..t.."]));
+    fn a_cell_stands_as_its_stack_and_an_ornament_hangs_a_ball_in_front() {
+        let mut text = String::from(HEAD);
+        text += "row ..s..\nrow .mlo.\nrow ..t..\nstack 2 1 mml\nstack 3 1 lml\n";
+        let world = World::new(&Scene::parse(&text).unwrap());
+        let column = |x: f32| {
+            let mut blocks: Vec<_> = world
+                .pieces
+                .iter()
+                .filter(|p| p.look == Look::Block && p.at[0] == x && p.at[1] == 0.0)
+                .map(|p| (p.at[2], p.rgb))
+                .collect();
+            blocks.sort_by(|a, b| a.0.total_cmp(&b.0));
+            blocks
+        };
+        let (green, dark) = ([0, 0xff, 0], [0, 0xaa, 0]);
+        // The middle row's leaf at the axis, and the ornament one column to its right.
+        assert_eq!(column(0.0), vec![(-1.0, dark), (0.0, dark), (1.0, green)]);
+        assert_eq!(column(1.0), vec![(-1.0, green), (0.0, dark), (1.0, green)]);
         let balls: Vec<_> = world
             .pieces
             .iter()
@@ -585,20 +576,10 @@ mod tests {
             .collect();
         assert_eq!(balls.len(), 1);
         assert_eq!(balls[0].rgb, [0xff, 0, 0]);
-        assert!(world
-            .pieces
-            .iter()
-            .filter(|p| p.look == Look::Block)
-            .all(|p| p.rgb != [0xff, 0, 0]));
-        // The ornament's column is one to the right of the axis in a row that reaches 1: no depth.
-        let ornament_x = 3.5 - 2.5;
-        let fill: Vec<_> = world
-            .pieces
-            .iter()
-            .filter(|p| p.look == Look::Block && p.at[0] == ornament_x)
-            .collect();
-        assert_eq!(fill.len(), 1);
-        assert_eq!(fill[0].rgb, [0, 0xff, 0]);
+        assert!(
+            balls[0].at[2] > 1.0,
+            "the ball hangs in front of its front block"
+        );
     }
 
     #[test]

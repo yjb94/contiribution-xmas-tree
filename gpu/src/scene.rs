@@ -8,6 +8,9 @@
 //! axis 20                     the column the rows and the trunk centre on
 //! paint a leaf 9be9a8         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
 //! row ..aab..                 a row of cells from the top, `.` for the sky
+//! stack 21 40 aacaa           a cell's (column, row) blocks in the 3D view, back to front: leaves, or trunk
+//!                             for a trunk cell. A leaf's or trunk's front block is the cell's own colour;
+//!                             an ornament's are leaves behind its ball. A cell without one is one block.
 //! day 3 0 a 21 40             week, weekday, paint (leaf or empty), and the cell (column, row) it became, if any
 //! flake 12.5 -0.3 1200 6400 7 centre column, depth from -1 (back) to 1 (front), delay and fall in ms,
 //!                             and the empty day (counted from 0) it falls from, if any
@@ -64,6 +67,7 @@ pub struct Scene {
     pub columns: usize,
     pub rows: usize,
     cells: Vec<Option<Cell>>,
+    stacks: Vec<Option<Vec<Rgb>>>,
     pub days: Vec<Day>,
     pub flakes: Vec<Flake>,
 }
@@ -75,6 +79,16 @@ impl Scene {
 
     pub fn row(&self, row: usize) -> &[Option<Cell>] {
         &self.cells[row * self.columns..(row + 1) * self.columns]
+    }
+
+    /// The cell's blocks in the 3D view, back to front; the middle one sits on the grid's plane.
+    pub fn blocks(&self, spot: Spot) -> Vec<Rgb> {
+        let at = spot.row * self.columns + spot.column;
+        match (&self.stacks[at], self.cells[at]) {
+            (Some(stack), _) => stack.clone(),
+            (None, Some(cell)) => vec![cell.rgb],
+            (None, None) => Vec::new(),
+        }
     }
 
     /// The calendar's columns.
@@ -94,6 +108,40 @@ impl Scene {
             return Err("scene: rows of different lengths, or none".into());
         }
         let rows = read.grid.len();
+        let cells: Vec<Option<Cell>> = std::mem::take(&mut read.grid)
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut stacks = vec![None; cells.len()];
+        for (spot, keys) in &read.stacks {
+            let spot = *spot;
+            let at = spot.row * columns + spot.column;
+            let cell = (spot.column < columns && spot.row < rows)
+                .then(|| cells[at])
+                .flatten()
+                .filter(|c| c.kind != Kind::Star)
+                .ok_or_else(|| {
+                    format!("scene: a stack at {spot:?} stands on no leaf, ornament or trunk")
+                })?;
+            let paints = keys
+                .iter()
+                .map(|&k| read.paint(k))
+                .collect::<Result<Vec<_>, String>>()?;
+            let blocks = match cell.kind {
+                Kind::Trunk => Kind::Trunk,
+                _ => Kind::Leaf,
+            };
+            if paints.len() % 2 == 0
+                || paints.iter().any(|&(kind, _)| kind != Some(blocks))
+                || (cell.kind != Kind::Ornament && paints.last().map(|p| p.1) != Some(cell.rgb))
+                || std::mem::replace(&mut stacks[at], Some(paints.iter().map(|p| p.1).collect()))
+                    .is_some()
+            {
+                return Err(format!(
+                    "scene: the stack at {spot:?} does not fit its {cell:?}"
+                ));
+            }
+        }
         let scene = Scene {
             sky: read.sky.ok_or("scene: no sky")?,
             snow: read.snow.ok_or("scene: no snow")?,
@@ -103,7 +151,8 @@ impl Scene {
                 .ok_or("scene: no axis in the grid")?,
             columns,
             rows,
-            cells: read.grid.into_iter().flatten().collect(),
+            cells,
+            stacks,
             days: read.days,
             flakes: read.flakes,
         };
@@ -147,6 +196,7 @@ struct Reader {
     /// A paint without a kind colours days only.
     paints: Vec<(char, Option<Kind>, Rgb)>,
     grid: Vec<Vec<Option<Cell>>>,
+    stacks: Vec<(Spot, Vec<char>)>,
     days: Vec<Day>,
     flakes: Vec<Flake>,
 }
@@ -194,6 +244,13 @@ impl Reader {
                     .collect::<Result<_, String>>()?;
                 self.grid.push(row);
             }
+            ["stack", column, row, keys] => self.stacks.push((
+                Spot {
+                    column: number(column)?,
+                    row: number(row)?,
+                },
+                keys.chars().collect(),
+            )),
             ["day", week, weekday, key, home @ ..] => {
                 let home = match home {
                     [] => None,
@@ -267,7 +324,7 @@ fn rgb(hex: &str) -> Result<Rgb, String> {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\nrow .a.\nrow .b.\nday 0 6 c\nday 1 0 a 1 0\nflake 2.5 -0.5 100 5000 0";
+    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\nrow .a.\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a 1 0\nflake 2.5 -0.5 100 5000 0";
 
     #[test]
     fn reads_every_record() {
@@ -292,6 +349,14 @@ mod tests {
             }
         );
         assert_eq!(s.days[1].home, Some(Spot { column: 1, row: 0 }));
+        assert_eq!(
+            s.blocks(Spot { column: 1, row: 0 }),
+            vec![[0x21, 0x6e, 0x39], [0x21, 0x6e, 0x39], [0x9b, 0xe9, 0xa8]]
+        );
+        assert_eq!(
+            s.blocks(Spot { column: 1, row: 1 }),
+            vec![[0x79, 0x55, 0x48]]
+        );
         assert_eq!(s.weeks(), 2);
         assert_eq!(
             s.flakes,
@@ -323,6 +388,23 @@ mod tests {
             (format!("{TEXT}\nflake 1 0 0 1000 0"), "no empty day"),
             (TEXT.replace("day 0 6 c", "day 0 6 b"), "a leaf or empty"),
             (TEXT.replace("axis 1", "axis 3"), "no axis"),
+            (
+                TEXT.replace("stack 1 0 dda", "stack 0 0 dda"),
+                "stands on no",
+            ),
+            (
+                TEXT.replace("stack 1 0 dda", "stack 1 0 da"),
+                "does not fit",
+            ),
+            (
+                TEXT.replace("stack 1 0 dda", "stack 1 0 dad"),
+                "does not fit",
+            ),
+            (
+                TEXT.replace("stack 1 0 dda", "stack 1 0 bba"),
+                "does not fit",
+            ),
+            (format!("{TEXT}\nstack 1 0 a"), "does not fit"),
             (format!("{TEXT}\ncloud 1"), "not a record"),
         ] {
             let error = Scene::parse(&bad).unwrap_err();
