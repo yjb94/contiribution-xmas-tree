@@ -266,7 +266,7 @@ async function flakesTold(page) {
 
 // Taps on the standing tree: one over it lets six more flakes fall and settle on it, then the scene
 // stops again, the stats as they were; Enter does the same; and taps go on adding snow until the
-// scene holds 6000 grains (750 flakes), after which a tap adds none.
+// scene holds MOST_FLAKES flakes' grains, after which a tap adds none.
 async function judgeTaps(page, box, green) {
   const [n0, , p0] = (await page.ev(DESCRIPTION)).match(RESTING).slice(1).map(Number);
   const stats = JSON.stringify(await page.ev(STATS));
@@ -280,7 +280,7 @@ async function judgeTaps(page, box, green) {
   const still = await settled(page, box, "3-tapped.png");
   const [n1, g1, p1] = (landed?.match(RESTING) ?? []).slice(1).map(Number);
   const same = JSON.stringify(await page.ev(STATS)) === stats;
-  judge(fell !== null && moving > 0 && still !== null && n1 === n0 + 6 && g1 === n1 * 8 && (green === 0 || p1 > p0) && same,
+  judge(fell !== null && moving > 0 && still !== null && n1 === n0 + 6 && g1 === n1 * CUBES && (green === 0 || p1 > p0) && same,
     `3. a tap over the standing tree lets snow fall on it: announced "${fell}", ${percent(moving)} of pixels changed as it fell, then "${landed}" and the scene stopped again; ${n0} -> ${n1} flakes, ${g1} grains, ${p0} -> ${p1} on the tree${green === 0 ? " (no leaves to land on)" : ""}; stats unchanged: ${same} (3-tapped.png)`);
 
   await page.ev(`document.querySelector('[data-testid="scene"]').focus()`);
@@ -307,8 +307,8 @@ async function judgeTaps(page, box, green) {
   const [nf, gf] = (full?.match(RESTING) ?? []).slice(1).map(Number);
   await tapAt(page, box.x + box.width / 2, box.y + box.height / 3);
   const after = await until(page, /snowflakes? falling/, 1);
-  judge(nf === 750 && gf === 6000 && after === null && (await flakesTold(page)) === 750,
-    `3. the snow holds at most 6000 grains: ${taps} taps until two added nothing, then "${full}"; one more tap: ${after === null ? "nothing fell" : `"${after}"`}`);
+  judge(nf === MOST_FLAKES && gf === MOST_FLAKES * CUBES && after === null && (await flakesTold(page)) === MOST_FLAKES,
+    `3. the snow holds at most ${MOST_FLAKES * CUBES} grains: ${taps} taps until two added nothing, then "${full}"; one more tap: ${after === null ? "nothing fell" : `"${after}"`}`);
 }
 
 async function followIntro(page, box) {
@@ -514,6 +514,10 @@ function snowOnBranches(image, cell) {
 }
 
 const RESTING = /(\d+) snowflakes? settled as (\d+) grains? of snow, (\d+) on the tree/;
+// A snowflake is a crystal of this many cubes, the grains it breaks into, and the scene takes at
+// most this many flakes' grains.
+const CUBES = 13;
+const MOST_FLAKES = 750;
 
 // Polls the scene's description until it matches; the scene announces its state, so nothing
 // here waits a fixed time.
@@ -656,14 +660,14 @@ async function withWebGpu() {
       `7. the snow settles and the scene stops: announced "${landed}" ${stoppedAfter} ms after the tree stood, then two screenshots 150 ms apart were identical`);
     const [, restingFlakes, grains, perched] = (landed?.match(RESTING) ?? []).map(Number);
     const branches = start ? snowOnBranches(start, cell) : { n: 0 };
-    const counted = grains === restingFlakes * 8 && restingFlakes === flakes;
+    const counted = grains === restingFlakes * CUBES && restingFlakes === flakes;
     // A year with few flakes may by chance put none on the tree; the tap check drops some on it.
     const expectation = green === 0 ? "no leaves, only the trunk, so snow on it is not required"
       : flakes < 20 ? `${flakes} flakes are too few to require snow on the tree here`
       : "snow must lie on the tree";
     const onTree = green === 0 || flakes < 20 || (perched > 0 && branches.n > 0);
     judge(counted && onTree,
-      `17. the snow lands on the tree and the ground in grains: ${grains} grains for ${restingFlakes} flakes x 8, ${perched} of them on the tree; ${branches.n} snow pixels above the lowest leaves in 1-3d.png; ${expectation}`);
+      `17. the snow lands on the tree and the ground in grains: ${grains} grains for ${restingFlakes} flakes x ${CUBES}, ${perched} of them on the tree; ${branches.n} snow pixels above the lowest leaves in 1-3d.png; ${expectation}`);
     const colours = new Set();
     for (let i = 0; i < start.rgb.length; i += 3) colours.add((start.rgb[i] << 16) | (start.rgb[i + 1] << 8) | start.rgb[i + 2]);
     judge(colours.size > 1, `1. the 3D canvas is drawn: ${colours.size} distinct colours (1-3d.png)`);

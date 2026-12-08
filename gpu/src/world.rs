@@ -22,10 +22,10 @@ const STAR_REACH: f32 = 0.7;
 const STAR_FACING: f32 = YAW - 0.4;
 /// How much trunk the 3D view shows below the lowest leaves, in cells.
 const TRUNK_SHOWN: f32 = 2.5;
-/// A snowflake is about a cell across, as a day's cell is: a clump of its grains a little larger
-/// or smaller, a little looser or tighter, each. It falls in still air at its own speed between
-/// these, in cells a second. It lands at most this far beyond the lowest branches, in front or
-/// behind, and the snow reaches this far above the grid.
+/// A snowflake is a crystal of cubes a little over a cell across, its cubes a little closer or
+/// farther apart each. It falls in still air at its own speed between these, in cells a second. It
+/// lands at most this far beyond the lowest branches, in front or behind, and the snow reaches
+/// this far above the grid.
 pub const FLAKE: f32 = 1.0;
 const FLAKE_SIZES: (f32, f32) = (0.9, 1.15);
 const TERMINAL: (f32, f32) = (3.5, 5.5);
@@ -34,8 +34,8 @@ const SNOW_ABOVE: f32 = 3.0;
 /// Room for the snow to spread in depth beyond where it falls, so its heaps slope away before the
 /// box's walls would cut them.
 const SNOW_SPREAD: f32 = 5.0;
-/// The snow holds at most this many grains, the year's and those taps drop.
-pub const MOST_GRAINS: usize = 6000;
+/// The snow holds at most this many flakes' grains, the year's and those taps drop.
+pub const MOST_GRAINS: usize = 750 * snow::GRAINS_PER_FLAKE;
 /// A tap drops this many flakes from just above the 3D view, over a spot this many cells across and
 /// deep around where it lands, one after another this many seconds apart.
 const DROPS: usize = 6;
@@ -378,6 +378,7 @@ impl World {
             snow::SNOW,
             snow::AIR,
             MOST_GRAINS,
+            turn(YAW, PITCH),
         );
         stand(&pieces, &mut snowfall);
         let flat = Camera::at(framing, columns, rows, 1.0);
@@ -422,8 +423,8 @@ impl World {
                 at: f.start,
                 from: f.falls,
                 terminal: f.terminal,
-                // A day's flake waits as the day's square; the others as their grains packed tight.
-                held: if f.from.is_some() { calendar.square / framing.zoom } else { 2.0 * snow::GRAIN },
+                // A day's flake lets go as wide as the day's square; the others from a speck.
+                held: if f.from.is_some() { calendar.square / framing.zoom } else { 0.0 },
                 size: f.size,
             });
         }
@@ -459,7 +460,7 @@ impl World {
                     at: [x, above_view(self.framing, self.rows, x, z), z],
                     from: now + k as f32 * DROP_EVERY,
                     terminal: between(TERMINAL, draw(2)),
-                    held: 2.0 * snow::GRAIN,
+                    held: 0.0,
                     size: between(FLAKE_SIZES, draw(3)),
                 }
             })
@@ -580,26 +581,24 @@ impl World {
             }
         }
         // An empty day's square whitens where it is and stays there on the canvas, the same size,
-        // while the camera turns; once the tree stands the snow draws it, as its grains packed into
-        // that square, until it falls.
-        if self.timeline.standing(s) < 0.0 {
-            let (flat, now) = (self.camera(1.0), self.camera(t));
-            let zoom = self.framing.zoom + (1.0 - self.framing.zoom) * t;
-            for f in &self.snow {
-                let Some((from, rgb)) = f.from else {
-                    continue;
-                };
-                let w = ((g - f.white + WHITEN) / WHITEN).clamp(0.0, 1.0);
-                posed.blocks.push(Instance {
-                    at: now.unproject(flat.project(from), f.start[2]),
-                    size: self.square / zoom,
-                    below: 0.0,
-                    spin: 0.0,
-                    boxed: t,
-                    rgb: mix_rgb(rgb, self.snow_rgb, w),
-                    tilt: [0.0; 2],
-                });
-            }
+        // while the camera turns and until it lets go; then the snow draws it, a crystal as wide.
+        let (flat, now) = (self.camera(1.0), self.camera(t));
+        let zoom = self.framing.zoom + (1.0 - self.framing.zoom) * t;
+        let standing = self.timeline.standing(s);
+        for f in self.snow.iter().filter(|f| standing < f.falls) {
+            let Some((from, rgb)) = f.from else {
+                continue;
+            };
+            let w = ((g - f.white + WHITEN) / WHITEN).clamp(0.0, 1.0);
+            posed.blocks.push(Instance {
+                at: now.unproject(flat.project(from), f.start[2]),
+                size: self.square / zoom,
+                below: 0.0,
+                spin: 0.0,
+                boxed: t,
+                rgb: mix_rgb(rgb, self.snow_rgb, w),
+                tilt: [0.0; 2],
+            });
         }
         posed
     }
@@ -819,35 +818,41 @@ mod tests {
         assert_eq!(lowest, floor + snow::GRAIN / 2.0, "the rest lie on the ground");
     }
 
+    /// How wide a crystal is: its farthest two cubes are opposite corners of its pattern.
+    fn across(cubes: &[snow::Piece]) -> f32 {
+        let far = cubes
+            .iter()
+            .flat_map(|a| cubes.iter().map(move |b| (0..3).map(|i| (a.at[i] - b.at[i]).powi(2)).sum::<f32>().sqrt()))
+            .fold(0.0, f32::max);
+        far / 2f32.sqrt() + cubes[0].size
+    }
+
     #[test]
-    fn a_flake_is_about_a_cell_across_and_its_grains_smaller() {
+    fn a_flake_is_a_crystal_a_little_over_a_cell_across_and_its_grains_smaller() {
         let mut text = String::from(HEAD);
         text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow ..t..\nflake 0.5 0 0 2000\nflake 4.5 0 9000 2000\n";
         let world = World::new(&Scene::parse(&text).unwrap(), 1);
         let mut snow = world.snowfall();
         let mut tick = 0;
+        let mut seen = 0;
         while snow.grain_count() == 0 {
             tick += 1;
             snow.advance(tick);
-            let falling: Vec<_> = snow.falling(0.0).take(snow::GRAINS_PER_FLAKE).collect();
+            let falling: Vec<_> = snow.falling(0.0).collect();
             if tick as f32 * snow::TICK < 0.5 || snow.grain_count() > 0 {
                 continue;
             }
-            // Its grains, apart and turning: the farthest two are the clump's diagonal, whichever
-            // way it has turned.
+            assert_eq!(falling.len(), snow::GRAINS_PER_FLAKE, "the second has not let go");
             assert!(falling.iter().all(|p| p.size == snow::FLYING));
-            let far = falling
-                .iter()
-                .flat_map(|a| falling.iter().map(move |b| (0..3).map(|i| (a.at[i] - b.at[i]).powi(2)).sum::<f32>().sqrt()))
-                .fold(0.0, f32::max);
-            let across = far / 3f32.sqrt() + snow::FLYING;
-            assert!((FLAKE_SIZES.0 - 1e-4..=FLAKE_SIZES.1 + 1e-4).contains(&across) && FLAKE == 1.0, "about a cell: {across}");
+            let across = across(&falling);
+            assert!((1.3..1.9).contains(&across) && FLAKE == 1.0, "a little over a cell: {across}");
+            seen += 1;
         }
-        assert!(tick as f32 * snow::TICK > 0.6, "it fell a while, grown");
+        assert!(seen > 5, "it fell a while, grown");
         let mut posed = Posed::default();
         world.pose_snow(&snow, 0.0, &mut posed);
         assert_eq!(snow.in_air().count(), 1, "the second still waits");
-        assert!(posed.blocks.iter().all(|b| b.size <= snow::GRAIN) && snow::GRAIN < FLAKE_SIZES.0);
+        assert!(posed.blocks.iter().all(|b| b.size <= snow::GRAIN) && snow::GRAIN < FLAKE);
     }
 
     #[test]
@@ -969,18 +974,19 @@ mod tests {
         }
         assert!(seen > 50);
         assert_eq!(world.pose(0.0, DONE).blocks.iter().filter(|b| b.rgb == [0xff; 3]).count(), 0);
-        // The snow takes it up as its eight grains packed into that same block, not turned.
+        // The snow takes it up as a crystal as wide as that block, where it was.
         let (t, held) = last.unwrap();
         assert!(t < 1e-3);
         let snow = world.snowfall();
         assert_eq!(snow.in_air().next().unwrap(), world.snow[0].start, "where the snow takes it up");
         assert!((0..3).all(|i| (held.at[i] - world.snow[0].start[i]).abs() < 1e-3));
-        let grains: Vec<_> = snow.falling(0.0).collect();
-        assert_eq!(grains.len(), snow::GRAINS_PER_FLAKE);
-        for g in grains {
-            assert!((g.size * 2.0 - held.size).abs() < 1e-4 && g.spin == 0.0 && g.tilt[1] == 0.0);
-            assert!((0..3).all(|i| ((g.at[i] - held.at[i]).abs() - held.size / 4.0).abs() < 1e-3), "{g:?} in {held:?}");
-        }
+        let cubes: Vec<_> = snow.falling(0.0).collect();
+        assert_eq!(cubes.len(), snow::GRAINS_PER_FLAKE);
+        // As wide as the block, or whole if the block is wider (this small grid is drawn large).
+        let whole = cubes[0].size >= snow::FLYING - 1e-6;
+        assert!((across(&cubes) - held.size).abs() < 1e-3 || whole && across(&cubes) < held.size, "{} against {}", across(&cubes), held.size);
+        let mid = (0..3).map(|i| cubes.iter().map(|c| c.at[i]).sum::<f32>() / cubes.len() as f32);
+        assert!(mid.zip(held.at).all(|(m, h)| (m - h).abs() < 0.2 * held.size));
     }
 
     /// A day that becomes the leaf at the top, then one that becomes the ornament below it.

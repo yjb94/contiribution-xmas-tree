@@ -69,8 +69,8 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.days == 365
   expect state drawn.flakes == 108
   expect state drawn.snow == "settled"
-  expect state drawn.split == 8
-  expect state drawn.grains == 864
+  expect state drawn.split == 13
+  expect state drawn.grains == 1404
   expect state drawn.perched >= 1
   expect tree missing "tree-flake-f0"
 
@@ -115,13 +115,13 @@ test "Reduce Motion opens on the finished tree with its snow down"
   expect state drawn.stage == "tree"
   expect state drawn.snow == "settled"
   expect state drawn.flakes == 361
-  expect state drawn.grains == 2888
+  expect state drawn.grains == 4693
   expect state drawn.dropped == 0
   tap "scene"
   clock +100
   expect state drawn.dropped == 6
   expect state drawn.snow == "settled"
-  expect state drawn.grains == 2936
+  expect state drawn.grains == 4771
 
 test "tapping the standing tree lets more snow fall on it, and the stats stay"
   at "/tree?userName=octo"
@@ -132,7 +132,7 @@ test "tapping the standing tree lets more snow fall on it, and the stats stay"
   clock +25000
   expect state drawn.dropped == 0
   expect state drawn.snow == "settled"
-  expect state drawn.grains == 2888
+  expect state drawn.grains == 4693
   tap "scene"
   clock +100
   expect state drawn.dropped == 6
@@ -140,7 +140,7 @@ test "tapping the standing tree lets more snow fall on it, and the stats stay"
   expect state told == "A tree of 6 blocks and 1 ornament; 367 snowflakes falling"
   clock +20000
   expect state drawn.snow == "settled"
-  expect state drawn.grains == 2936
+  expect state drawn.grains == 4771
   expect text "snowy" == "Snowy days: 361"
 
 test "Enter on the tree lets snow fall too"
