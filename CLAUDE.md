@@ -27,11 +27,9 @@ bun exact.mjs contract build app.contract --json --errors-only   # 컴파일 게
 bun exact.mjs web-build --out dist   # 정적 사이트 산출물
 bun exact.mjs agent web "<op>" ...   # 화면을 직접 구동(tree, tap, type, state, clock, screenshot)
 bun test                             # tree.test.ts: 트리 알고리즘(tree.ts)의 성질, 1초 안에 끝난다
-bun .claude/skills/verify-xmas-tree/scripts/tree-preview.ts   # 가짜 1년치 트리들을 브라우저 없이 PNG로(--help 대신 파일 머리 주석)
 cargo fmt --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu   # gpu/ 포맷, verify가 unformatted라고 하면
 cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release  # gpu/ 단위 테스트(장면 읽기, 조각, 등장 연출, 눈, 셰이더 검증), 약 30초
 cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release snow_on_the_tree -- --nocapture   # 눈이 닿고 쌓이는 움직임의 측정값을 출력한다
-.claude/skills/verify-xmas-tree/scripts/scene-live.sh   # 진짜 Chrome에서 등장 연출, 3D 장면, 탭한 자리의 눈, 3D 눈을 판정
 bash netlify/build.sh                # 깨끗한 머신에서 dist/까지. Netlify의 빌드 명령이다
 ```
 
