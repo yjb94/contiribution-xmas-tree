@@ -25,6 +25,7 @@ const LINE_APART = 10;
 type Tree = Result<'loadTree'>;
 type Row = Tree['rows'][number];
 type Flake = Tree['flakes'][number];
+type Square = Tree['days'][number];
 
 const QUERY = `query($username: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $username) {
@@ -44,6 +45,78 @@ const snow = (count: number, next: () => number): Flake[] =>
     duration: 5000 + Math.round(next() * 7000),
     depth: Math.round((next() * 2 - 1) * 1000) / 1000,
   }));
+
+// Without WebGPU the contract plays the scene's intro (gpu/src/intro.rs) with a box for each day of the calendar: the
+// calendar lays down in a wave, its green days pop one at a time in the year's order, then its ornament days, and then
+// the green days fly to their cells and the empty ones whiten and fall as snow. In milliseconds, each from when its
+// part starts: the pops from when the calendar has settled and GitHub has answered, the rest from the gathering.
+const LAY_SPREAD = 400;
+const SLANT = 1.5;
+const GREEN_BEAT = 30;
+const GREEN_SPREAD = 1800;
+const QUICKEST = 150;
+const POPPED = 400;
+const BALL_BEAT = 60;
+const BALL_SPREAD = 450;
+const GATHER_SPREAD = 1300;
+const STAGGER = 250;
+const FALL = 700;
+// The calendar keeps this many per cent of the grid's width clear at each side, as the scene's does.
+const MARGIN = 2.5;
+
+// A day's box in the calendar, which lies across the grid's middle: from its left in per cent of the grid's width,
+// and down from the grid's middle in per cent of the box's own height, so it needs no grid height before the tree.
+function laid(week: number, weekday: number, weeks: number): Square {
+  const w = (100 - 2 * MARGIN) / weeks;
+  const x = MARGIN + w * week;
+  const y = (weekday - 3.5) * 100;
+  const lay = Math.round((LAY_SPREAD * (week + SLANT * weekday)) / (weeks - 1 + SLANT * 6));
+  return {
+    id: `w${week}d${weekday}`, x, w, y, lay, colour: '', ball: '', pop: 0, ballAt: 0,
+    tx: x, tw: w, ty: y, go: 0, fall: 0, steps: 1, whiten: 0, snowy: false, gone: false,
+  };
+}
+
+// Each day's box through the intro: a green day pops on its beat, an ornament day pops into its ball after them all,
+// and at the gathering a green day flies to its cell, lowest rows first, and a snow day whitens and falls to the floor.
+function squares({ grid, roles, homes, columns }: Planted, all: Day[], flakes: Flake[], next: () => number) {
+  const weeks = Math.max(...all.map((d) => d.week)) + 1;
+  const rows = grid.length;
+  const green = all.filter((d) => homes.has(d));
+  const balls = green.filter((d) => roles.get(d) === 'ornament');
+  const beat = Math.min(GREEN_BEAT, GREEN_SPREAD / Math.max(1, green.length - 1));
+  const popMs = Math.round(Math.min(POPPED, Math.max(QUICKEST, (POPPED * beat) / GREEN_BEAT)));
+  const greened = green.length ? beat * (green.length - 1) + popMs : 0;
+  const ballBeat = Math.min(BALL_BEAT, BALL_SPREAD / Math.max(1, balls.length - 1));
+  const pops = Math.round(greened + (balls.length ? ballBeat * (balls.length - 1) + POPPED : 0));
+  const homeRows = green.map((d) => homes.get(d)![0]);
+  const [lowest, highest] = [Math.max(...homeRows), Math.min(...homeRows)];
+  const born = all.filter((d) => roles.get(d) === 'snow');
+  const unborn = flakes.length - born.length;
+  let lands = 0;
+  const days = all.map((d): Square => {
+    const box = laid(d.week, d.weekday, weeks);
+    const home = homes.get(d);
+    if (home) {
+      const [r, c] = home;
+      const go = Math.round((GATHER_SPREAD * (lowest - r)) / Math.max(1, lowest - highest) + STAGGER * next());
+      lands = Math.max(lands, go + FALL);
+      const ball = roles.get(d) === 'ornament' ? grid[r][c]!.color : '';
+      return {
+        ...box, colour: colourOf(d), ball, pop: Math.round(beat * green.indexOf(d)),
+        ballAt: ball ? Math.round(greened + ballBeat * balls.indexOf(d)) : 0,
+        tx: (100 * c) / columns, tw: 100 / columns, ty: (r - rows / 2) * 100, go,
+      };
+    }
+    const k = born.indexOf(d);
+    if (k < 0 || unborn + k >= flakes.length) return { ...box, gone: true };
+    const f = flakes[unborn + k];
+    // Down to the grid's floor: half its height, in the box's own heights, less the box.
+    const ty = ((rows / 2 / columns) * weeks * 100) / (100 - 2 * MARGIN) * 100 - 100;
+    return { ...box, snowy: true, ty, whiten: f.delay, fall: f.duration, steps: Math.max(1, Math.round((ty - box.y) / 100)) };
+  });
+  return { days, popMs, pops, lands };
+}
 
 // The tree screen's GPU surface reads this text (gpu/src/scene.rs), one record per line.
 function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[], flakes: Flake[]): string {
@@ -82,16 +155,18 @@ function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[
 
 // The calendar the tree screen lays down while GitHub answers (gpu/src/scene.rs): the days GitHub answers for, its UTC
 // dates from a year before `now` to `now`, a column per week from Sunday, every one blank.
-function calendar(now: number): { scene: string; weeks: number } {
+function calendar(now: number): { scene: string; weeks: number; days: Square[] } {
   const first = Math.floor((now - YEAR_MS) / DAY_MS);
   const count = Math.floor(now / DAY_MS) - first + 1;
   // 1 January 1970 was a Thursday.
   const from = (first + 4) % WEEK;
   const days = Array.from({ length: count }, (_, i) => `day ${Math.floor((from + i) / WEEK)} ${(from + i) % WEEK} e`);
   const blank = EMPTY.slice(1);
+  const weeks = Math.floor((from + count - 1) / WEEK) + 1;
   return {
     scene: [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${blank}`, `paint e empty ${blank}`, ...days].join('\n'),
-    weeks: Math.floor((from + count - 1) / WEEK) + 1,
+    weeks,
+    days: Array.from({ length: count }, (_, i) => laid(Math.floor((from + i) / WEEK), (from + i) % WEEK, weeks)),
   };
 }
 
@@ -214,6 +289,7 @@ async function tree(userName: string, seed: number, now: number, native?: Native
     scene: scene(planted, all, flakes),
     snow: SNOW,
     flakes,
+    ...squares(planted, all, flakes, next),
   };
 }
 

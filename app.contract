@@ -18,6 +18,29 @@ shape Home
   scene: string
   gpu: bool
 
+// A day's box where there is no WebGPU, which plays the scene's intro (app.ts `squares`): where it lies in the
+// calendar and in the tree, in per cent of the grid's width across and of its own height down from the grid's middle,
+// and when, in ms, it lays down, pops, pops into its ball, flies to its cell or whitens and falls as snow.
+shape Square
+  id: string
+  x: number
+  w: number
+  y: number
+  lay: number
+  colour: string
+  ball: string
+  pop: number
+  ballAt: number
+  tx: number
+  tw: number
+  ty: number
+  go: number
+  fall: number
+  steps: number
+  whiten: number
+  snowy: bool
+  gone: bool
+
 shape Tree
   userName: string
   origin: string
@@ -27,10 +50,15 @@ shape Tree
   scene: string
   snow: string
   flakes: Flake[]
+  days: Square[]
+  popMs: number
+  pops: number
+  lands: number
 
 shape Year
   scene: string
   weeks: number
+  days: Square[]
 
 shape Time
   seed: number
@@ -70,6 +98,24 @@ keyframes fall
   from translate="0px -100%"
 keyframes appear
   from opacity=0
+// The boxes' intro without WebGPU: a day's box springs up from nothing, a green day kicks out and flashes from blank to
+// its green, and an ornament's ball kicks out over it, as the scene's do (gpu/src/intro.rs).
+keyframes lay
+  0% scale=0
+  70% scale=1.1
+  100% scale=1
+keyframes green-pop
+  0% background-color="#3a4675"
+  14% scale=1.8 background-color="#ebedf0"
+  40% scale=0.85
+  65% scale=1.06
+  100% scale=1
+keyframes ball-pop
+  0% scale=0
+  20% scale=1.6
+  45% scale=0.9
+  70% scale=1.05
+  100% scale=1
 keyframes pop
   from opacity=0 scale=0.6
 keyframes share-in
@@ -135,6 +181,11 @@ component App
   state risen = false
   state ready = false
   state gaveUp = false
+  // Without WebGPU the boxes play the scene's intro: the calendar has settled; its days have popped and gather; the
+  // box grid has come in under them with the trunk and the star.
+  state settledBoxes = false
+  state gatheredBoxes = false
+  state treeBoxes = false
   resource time = exactTime() as shape Time
   resource device = exactPage() as shape Device
   resource media = exactViewport() as shape Media
@@ -163,12 +214,16 @@ component App
   derive doomed = sent != "" and sent == userName and failed(tree)
   derive dressed = onTree and (arrival == "dressed" or arrival == "open") and not doomed
   derive opened = still or arrival == "open"
-  // The calendar has begun to lift into the sky, or there is no scene to lift it: the total is the bar's subtitle.
-  derive lifted = still or not home.gpu or (drawn.presented and (drawn.stage == "gathering" or drawn.stage == "tree"))
+  // Without WebGPU, once the home knows, the tree is boxes; until then it is the scene, which draws at once if it can.
+  derive boxed = not home.gpu and not pending(home)
+  derive popping = still or (settledBoxes and shown)
+  derive gathered = still or gatheredBoxes
+  // The calendar has begun to lift into the sky, or its boxes to gather: the total is the bar's subtitle.
+  derive lifted = still or (boxed ? gatheredBoxes : drawn.presented and (drawn.stage == "gathering" or drawn.stage == "tree"))
   // While the calendar lies face on, a caption over it says what it is, then how many contributions it holds; it
   // stays, empty, while the calendar lifts, so that its count leaves it alone.
-  derive captioned = (opened and home.gpu and not still and drawn.presented and drawn.stage != "tree" and not failed(tree)
-    and captionX > 0)
+  derive captioned = (opened and not still and not failed(tree) and captionX > 0
+    and (boxed ? not treeBoxes : drawn.presented and drawn.stage != "tree"))
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
   derive deep = home.gpu and (homeDrawn.presented or not gaveUp)
@@ -215,6 +270,22 @@ component App
     after(still ? 1 : 120, openScene)
   action openScene
     arrival = "open"
+    settledBoxes = false
+    gatheredBoxes = false
+    treeBoxes = false
+  // The boxes' intro keeps the scene's time: the calendar settles in 0.8 s, then the pops, then the gathering.
+  task settlingBoxes when boxed and opened and not settledBoxes
+    after(800, settleBoxes)
+  action settleBoxes
+    settledBoxes = true
+  task gatheringBoxes when boxed and popping and not gatheredBoxes
+    after(tree.pops, gatherBoxes)
+  action gatherBoxes
+    gatheredBoxes = true
+  task standingBoxes when boxed and gathered and not treeBoxes
+    after(tree.lands, standBoxes)
+  action standBoxes
+    treeBoxes = true
   // A name the form sent that GitHub does not know, or could not answer for, flies back into the input, which shakes,
   // as the form does when sent without a name.
   task refusing when onTree and doomed and opened
@@ -373,8 +444,7 @@ component App
                   if shown and dressed and lifted
                     text count(tree.total, "contribution", "contributions") position="absolute" left=0 top=0 white-space="nowrap"
                       font-variant-numeric="tabular-nums" sharedElement="total"
-                      -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
-                      animation=(still or home.gpu ? "none" : "appear 300ms both") testId="total"
+                      -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)") testId="total"
             // The calendar fades out as the error fades in where it lay.
             if failed(tree) and sent != userName
               column flex=1 min-height=0 animation=(still ? "none" : "appear 300ms 150ms both")
@@ -384,16 +454,44 @@ component App
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
                 view id="grid" position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   if shown and opened
-                    // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
-                    view animation=(drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
+                    // The box grid stands in for a scene that cannot draw, which opens on the calendar; it waits the
+                    // moment the scene takes to draw. Without WebGPU it comes in under the days' boxes as they land,
+                    // with the trunk and the star.
+                    view opacity=(not boxed or still or treeBoxes ? 1 : 0) transition=(still ? "none" : "opacity 400ms ease-out")
+                      animation=(boxed or drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
                       Pixels(rows=tree.rows, gap=1)
-                    view position="absolute" inset=0 pointer-events="none" opacity=(drawn.presented ? 0 : 1)
-                      transition=(still ? "none" : "opacity 300ms")
-                      Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
+                    if not boxed
+                      view position="absolute" inset=0 pointer-events="none" opacity=(drawn.presented ? 0 : 1)
+                        transition=(still ? "none" : "opacity 300ms")
+                        Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
+                  // Without WebGPU the calendar is a box for each day across the grid's middle, which plays the scene's
+                  // intro: it lays down while GitHub answers, its green days pop one at a time, then its ornament
+                  // days, and the green days fly to their cells while the empty ones whiten and fall as snow.
+                  if boxed and opened and not failed(tree)
+                    view position="absolute" left=0 right=0 top="50%" pointer-events="none" aria-hidden=true
+                      -exact-exit-animation=(still ? "none" : "fade 300ms both") testId="days"
+                      for d in (shown ? tree.days : year.days) key=d.id
+                        view position="absolute" top=0 left=`${(gathered and not d.snowy ? d.tx : d.x)}%`
+                          width=`${(gathered and not d.snowy ? d.tw : d.w)}%` aspect-ratio="1"
+                          translate=`0px ${(gathered ? d.ty : d.y)}%` opacity=(gathered and d.gone ? 0 : 1)
+                          transition=(still or not gathered ? "none"
+                            : d.snowy ? `translate ${d.fall}ms steps(${d.steps}) ${d.whiten + 300}ms`
+                            : `left 700ms ease-in-out ${d.go}ms, width 700ms ease-in-out ${d.go}ms, translate 700ms ease-in-out ${d.go}ms, opacity 300ms`)
+                          animation=(still ? "none" : `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both`)
+                          testId=`day-${d.id}`
+                          // exact-accept lower-colour-one-scheme
+                          view position="absolute" inset=(gathered and not d.snowy ? "0.5px" : "9%") border-radius=2
+                            background-color=(popping and d.colour != "" ? d.colour : gathered and d.snowy ? tree.snow : "#3a4675")
+                            transition=(still or not gathered ? "none" : `inset 700ms ease-in-out ${d.go}ms, background-color 300ms ${d.whiten}ms`)
+                            animation=(still or not popping or d.colour == "" ? "none" : `green-pop ${tree.popMs}ms linear ${d.pop}ms both`)
+                          if popping and d.ball != ""
+                            view position="absolute" inset=(gathered ? "0.5px" : "9%") border-radius=2 background-color=d.ball
+                              transition=(still ? "none" : `inset 700ms ease-in-out ${d.go}ms`)
+                              animation=(still ? "none" : `ball-pop 400ms linear ${d.ballAt}ms both`)
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
               // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
               // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
-              if opened and gridW > 0 and not failed(tree) and (shown or year.scene != "")
+              if not boxed and opened and gridW > 0 and not failed(tree) and (shown or year.scene != "")
                 canvas surface=tree_scene((shown ? tree.scene : year.scene), flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
                   opacity=(drawn.presented ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
                   -exact-exit-animation=(still ? "none" : "fade 300ms both")

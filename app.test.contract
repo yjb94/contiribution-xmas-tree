@@ -90,6 +90,27 @@ test "a tree link opens on its own"
   clock +5000
   expect text "total" == "11 contributions"
 
+test "without WebGPU the calendar's boxes lay down, pop, then gather into the box tree"
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#40c463","transparent"]}],"flakes":[],"snow":"#ebedf0","scene":"sky 25305d","gpu":false}
+  at "/tree?userName=octo"
+  clock data
+  expect state popping == false
+  clock +300
+  expect tree missing "scene"
+  expect tree has "days"
+  expect tree has "caption"
+  clock +700
+  expect state popping == true
+  expect state gathered == false
+  expect tree missing "total"
+  clock +1000
+  expect state gathered == true
+  expect text "total" == "11 contributions"
+  expect state treeBoxes == false
+  clock +2500
+  expect state treeBoxes == true
+  expect tree missing "caption"
+
 test "a caption on the calendar says it is loading, then counts the year, and its count flies into the bar as the calendar lifts"
   hold fetch "https://api.github.com/graphql"
   at "/tree?userName=octo"
