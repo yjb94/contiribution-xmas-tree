@@ -64,24 +64,35 @@ const FALL = 700;
 // The calendar keeps this many per cent of the grid's width clear at each side, as the scene's does.
 const MARGIN = 2.5;
 
-// A day's box in the calendar, which lies across the grid's middle: from its left in per cent of the grid's width,
-// and down from the grid's middle in per cent of the box's own height, so it needs no grid height before the tree.
+// A box `b` per cent of the grid's width across, whose square is `side` per cent of it across, its top left `x` per cent
+// of the grid's width from its left and `y` of those per cent down from the grid's middle: where it moves to, in per
+// cent of the box, and how far it scales. The box moves and scales about its middle, so that it only translates and
+// scales, which every host animates.
+const pose = (b: number, side: number, x: number, y: number) => {
+  const s = side / b;
+  return { x: 100 * (x / b + s / 2 - 0.5), y: 100 * (y / b + s / 2 - 0.5), s };
+};
+
+// A day's box in the calendar, which lies across the grid's middle as the scene's does, before there is a tree: a box
+// as wide as a day's place.
 function laid(week: number, weekday: number, weeks: number): Square {
   const w = (100 - 2 * MARGIN) / weeks;
-  const x = MARGIN + w * week;
-  const y = (weekday - 3.5) * 100;
+  const at = pose(w, w, MARGIN + w * week, (weekday - 3.5) * w);
   const lay = Math.round((LAY_SPREAD * (week + SLANT * weekday)) / (weeks - 1 + SLANT * 6));
   return {
-    id: `w${week}d${weekday}`, x, w, y, lay, colour: '', ball: '', pop: 0, ballAt: 0,
-    tx: x, tw: w, ty: y, go: 0, fall: 0, steps: 1, whiten: 0, snowy: false, gone: false,
+    id: `w${week}d${weekday}`, b: w, cx: at.x, cy: at.y, cs: at.s, tx: at.x, ty: at.y, ts: at.s, lay,
+    colour: '', ball: '', pop: 0, ballAt: 0, go: 0, fall: 0, steps: 1, whiten: 0, snowy: false, gone: false,
   };
 }
 
-// Each day's box through the intro: a green day pops on its beat, an ornament day pops into its ball after them all,
-// and at the gathering a green day flies to its cell, lowest rows first, and a snow day whitens and falls to the floor.
+// Each day's box through the intro, now as wide as a cell of the tree: a green day pops on its beat, an ornament day
+// pops into its ball after them all, and at the gathering a green day flies to its cell, lowest rows first, and a snow
+// day whitens and falls a day's place at a time to the grid's floor.
 function squares({ grid, roles, homes, columns }: Planted, all: Day[], flakes: Flake[], next: () => number) {
   const weeks = Math.max(...all.map((d) => d.week)) + 1;
   const rows = grid.length;
+  const b = 100 / columns;
+  const w = (100 - 2 * MARGIN) / weeks;
   const green = all.filter((d) => homes.has(d));
   const balls = green.filter((d) => roles.get(d) === 'ornament');
   const beat = Math.min(GREEN_BEAT, GREEN_SPREAD / Math.max(1, green.length - 1));
@@ -95,25 +106,28 @@ function squares({ grid, roles, homes, columns }: Planted, all: Day[], flakes: F
   const unborn = flakes.length - born.length;
   let lands = 0;
   const days = all.map((d): Square => {
-    const box = laid(d.week, d.weekday, weeks);
+    const left = MARGIN + w * d.week;
+    const from = pose(b, w, left, (d.weekday - 3.5) * w);
+    const box = { ...laid(d.week, d.weekday, weeks), b, cx: from.x, cy: from.y, cs: from.s, tx: from.x, ty: from.y, ts: from.s };
     const home = homes.get(d);
     if (home) {
       const [r, c] = home;
+      const to = pose(b, b, b * c, b * (r - rows / 2));
       const go = Math.round((GATHER_SPREAD * (lowest - r)) / Math.max(1, lowest - highest) + STAGGER * next());
       lands = Math.max(lands, go + FALL);
       const ball = roles.get(d) === 'ornament' ? grid[r][c]!.color : '';
       return {
-        ...box, colour: colourOf(d), ball, pop: Math.round(beat * green.indexOf(d)),
-        ballAt: ball ? Math.round(greened + ballBeat * balls.indexOf(d)) : 0,
-        tx: (100 * c) / columns, tw: 100 / columns, ty: (r - rows / 2) * 100, go,
+        ...box, tx: to.x, ty: to.y, ts: to.s, colour: colourOf(d), ball, pop: Math.round(beat * green.indexOf(d)),
+        ballAt: ball ? Math.round(greened + ballBeat * balls.indexOf(d)) : 0, go,
       };
     }
     const k = born.indexOf(d);
     if (k < 0 || unborn + k >= flakes.length) return { ...box, gone: true };
     const f = flakes[unborn + k];
-    // Down to the grid's floor: half its height, in the box's own heights, less the box.
-    const ty = ((rows / 2 / columns) * weeks * 100) / (100 - 2 * MARGIN) * 100 - 100;
-    return { ...box, snowy: true, ty, whiten: f.delay, fall: f.duration, steps: Math.max(1, Math.round((ty - box.y) / 100)) };
+    // Down to the grid's floor, half its height below its middle, by whole day's places.
+    const steps = Math.max(1, Math.round((b * rows) / 2 / w - 1 - (d.weekday - 3.5)));
+    const to = pose(b, w, left, (d.weekday - 3.5) * w + steps * w);
+    return { ...box, ty: to.y, snowy: true, whiten: f.delay, fall: f.duration, steps };
   });
   return { days, popMs, pops, lands };
 }

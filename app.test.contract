@@ -207,6 +207,7 @@ test "an unknown name goes to the tree, then back into the home's input, which s
   tap "submit"
   clock +1
   clock data
+  expect refusal "tree"
   expect tree has "tree"
   clock +500
   expect tree has "tree"

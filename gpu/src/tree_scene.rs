@@ -303,9 +303,9 @@ impl Placement {
 
     /// The camera, drawing into the grid's place on the canvas.
     fn apply(&self, mut camera: Camera) -> Camera {
-        for c in 0..4 {
+        for column in &mut camera.matrix {
             for a in 0..2 {
-                camera.matrix[c][a] *= self.scale[a];
+                column[a] *= self.scale[a];
             }
         }
         for a in 0..2 {
@@ -316,7 +316,7 @@ impl Placement {
     }
 
     /// The point in the grid's clip units that the canvas shows at `clip`.
-    fn into_grid(&self, clip: [f32; 2]) -> [f32; 2] {
+    fn to_grid(self, clip: [f32; 2]) -> [f32; 2] {
         [0, 1].map(|a| (clip[a] - self.centre[a]) / self.scale[a])
     }
 }
@@ -351,7 +351,7 @@ impl Surface for TreeScene {
             InputEvent::Pointer {
                 id, phase, x, y, ..
             } if self.canvas[0] > 0.0 => {
-                let clip = self.placed.into_grid([
+                let clip = self.placed.to_grid([
                     2.0 * x / self.canvas[0] - 1.0,
                     1.0 - 2.0 * y / self.canvas[1],
                 ]);
@@ -580,7 +580,7 @@ mod tests {
                 (x - at[0]).abs() < 1e-2 && (y - at[1]).abs() < 1e-2,
                 "{corner:?} at {x}, {y}"
             );
-            let back = placed.into_grid(camera.project(corner));
+            let back = placed.to_grid(camera.project(corner));
             let own = face.project(corner);
             assert!(
                 (0..2).all(|a| (back[a] - own[a]).abs() < 1e-5),

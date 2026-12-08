@@ -18,22 +18,24 @@ shape Home
   scene: string
   gpu: bool
 
-// A day's box where there is no WebGPU, which plays the scene's intro (app.ts `squares`): where it lies in the
-// calendar and in the tree, in per cent of the grid's width across and of its own height down from the grid's middle,
-// and when, in ms, it lays down, pops, pops into its ball, flies to its cell or whitens and falls as snow.
+// A day's box where there is no WebGPU, which plays the scene's intro (app.ts `squares`): `b` per cent of the grid's
+// width across, its middle at the grid's; how it translates, in per cent of itself, and scales to lie in the calendar
+// (`c`) and in the tree (`t`); and when, in ms, it lays down, pops, pops into its ball, flies to its cell or whitens
+// and falls as snow.
 shape Square
   id: string
-  x: number
-  w: number
-  y: number
+  b: number
+  cx: number
+  cy: number
+  cs: number
+  tx: number
+  ty: number
+  ts: number
   lay: number
   colour: string
   ball: string
   pop: number
   ballAt: number
-  tx: number
-  tw: number
-  ty: number
   go: number
   fall: number
   steps: number
@@ -437,14 +439,13 @@ component App
                 text `@${userName}` role="heading" aria-level=2 testId="title" align-self="flex-start" max-width="100%"
                   sharedElement="name"
                   -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
-                // The subtitle's line is kept from the start, so the title does not move when the total comes in: it
-                // flies up from the caption as the calendar lifts, or fades in where there is no scene to caption.
-                view position="relative"
+                // The subtitle's line is kept from the start by a blank, so the title does not move when the total
+                // takes its place: it flies up from the caption as the calendar lifts or its boxes gather.
+                if shown and dressed and lifted
+                  text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" sharedElement="total"
+                    -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)") testId="total"
+                else
                   text " " aria-hidden=true
-                  if shown and dressed and lifted
-                    text count(tree.total, "contribution", "contributions") position="absolute" left=0 top=0 white-space="nowrap"
-                      font-variant-numeric="tabular-nums" sharedElement="total"
-                      -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)") testId="total"
             // The calendar fades out as the error fades in where it lay.
             if failed(tree) and sent != userName
               column flex=1 min-height=0 animation=(still ? "none" : "appear 300ms 150ms both")
@@ -471,22 +472,22 @@ component App
                     view position="absolute" left=0 right=0 top="50%" pointer-events="none" aria-hidden=true
                       -exact-exit-animation=(still ? "none" : "fade 300ms both") testId="days"
                       for d in (shown ? tree.days : year.days) key=d.id
-                        view position="absolute" top=0 left=`${(gathered and not d.snowy ? d.tx : d.x)}%`
-                          width=`${(gathered and not d.snowy ? d.tw : d.w)}%` aspect-ratio="1"
-                          translate=`0px ${(gathered ? d.ty : d.y)}%` opacity=(gathered and d.gone ? 0 : 1)
+                        view position="absolute" top=0 left=0 width=`${d.b}%` aspect-ratio="1"
+                          translate=`${(gathered ? d.tx : d.cx)}% ${(gathered ? d.ty : d.cy)}%` scale=(gathered ? d.ts : d.cs)
+                          opacity=(gathered and d.gone ? 0 : 1)
                           transition=(still or not gathered ? "none"
                             : d.snowy ? `translate ${d.fall}ms steps(${d.steps}) ${d.whiten + 300}ms`
-                            : `left 700ms ease-in-out ${d.go}ms, width 700ms ease-in-out ${d.go}ms, translate 700ms ease-in-out ${d.go}ms, opacity 300ms`)
-                          animation=(still ? "none" : `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both`)
+                            : `translate 700ms ease-in-out ${d.go}ms, scale 700ms ease-in-out ${d.go}ms, opacity 300ms`)
                           testId=`day-${d.id}`
                           // exact-accept lower-colour-one-scheme
-                          view position="absolute" inset=(gathered and not d.snowy ? "0.5px" : "9%") border-radius=2
+                          view position="absolute" inset="9%" border-radius=2
                             background-color=(popping and d.colour != "" ? d.colour : gathered and d.snowy ? tree.snow : "#3a4675")
-                            transition=(still or not gathered ? "none" : `inset 700ms ease-in-out ${d.go}ms, background-color 300ms ${d.whiten}ms`)
-                            animation=(still or not popping or d.colour == "" ? "none" : `green-pop ${tree.popMs}ms linear ${d.pop}ms both`)
+                            transition=(still or not gathered ? "none" : `background-color 300ms ${d.whiten}ms`)
+                            animation=(still ? "none"
+                              : popping and d.colour != "" ? `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both, green-pop ${tree.popMs}ms linear ${d.pop}ms both`
+                              : `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both`)
                           if popping and d.ball != ""
-                            view position="absolute" inset=(gathered ? "0.5px" : "9%") border-radius=2 background-color=d.ball
-                              transition=(still ? "none" : `inset 700ms ease-in-out ${d.go}ms`)
+                            view position="absolute" inset="9%" border-radius=2 background-color=d.ball
                               animation=(still ? "none" : `ball-pop 400ms linear ${d.ballAt}ms both`)
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
               // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
@@ -504,9 +505,9 @@ component App
               // The count that flies lies over the line's own, which keeps its place, so that it leaves alone: a
               // shared element inside a box that fades out on its way would be named twice.
               if captioned
-                view position="absolute" left=`${captionX * 100}%` top=`${captionY * 100}%` translate="0px -100%"
-                  padding-bottom=13 pointer-events="none" aria-hidden=true font="-exact-footnote" color="-exact-secondary-label"
-                  white-space="nowrap" animation="appear 300ms both" -exact-exit-animation="fade 300ms both" testId="caption"
+                view position="absolute" left=`${captionX * 100}%` right=`${captionX * 100}%` top=`${captionY * 100}%`
+                  translate="0px -100%" padding-bottom=13 pointer-events="none" aria-hidden=true font="-exact-footnote"
+                  color="-exact-secondary-label" animation="appear 300ms both" -exact-exit-animation="fade 300ms both" testId="caption"
                   text "Loading contributions" opacity=(shown ? 0 : 1) transition="opacity 300ms ease-out"
                   row position="absolute" left=0 top=0 opacity=(shown and not lifted ? 1 : 0) transition="opacity 300ms ease-out"
                     text (shown ? count(tree.total, "contribution", "contributions") : "") font-variant-numeric="tabular-nums"

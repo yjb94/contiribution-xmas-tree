@@ -1181,7 +1181,7 @@ impl Snowfall {
             self.step(g);
         }
         self.sink();
-        if self.ticks % SWEEP == 0 {
+        if self.ticks.is_multiple_of(SWEEP) {
             self.bake(BAKE_AFTER);
         }
         #[cfg(test)]
