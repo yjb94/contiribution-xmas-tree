@@ -7,10 +7,12 @@ shape Flake
   left: number
   delay: number
   duration: number
+  depth: number
 
 shape Home
   rows: Row[]
   flakes: Flake[]
+  snow: string
 
 shape Tree
   userName: string
@@ -20,6 +22,8 @@ shape Tree
   green: number
   snowy: number
   rows: Row[]
+  scene: string
+  snow: string
   flakes: Flake[]
 
 shape Found
@@ -28,6 +32,19 @@ shape Found
 shape Time
   seed: number
   epochAtZero: number
+
+shape Drawn
+  presented: bool
+  stage: string
+  blocks: number
+  ornaments: number
+  days: number
+  flakes: number
+  dropped: number
+  grains: number
+  perched: number
+  split: number
+  snow: string
 
 keyframes fall
   from translate="0px -100%"
@@ -38,6 +55,8 @@ routes nav
   home "/"
     tree "/tree"
 
+fn count(n: number, one: string, many: string): string = `${n} ${n == 1 ? one : many}`
+
 component App
   state draft = ""
   state copied = false
@@ -45,6 +64,13 @@ component App
   resource home = loadHome() with time.seed as shape Home else empty()
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
+  resource drawn = exactSurface("tree_scene") as shape Drawn
+  derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
+  derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
+    : drawn.stage == "highlight" ? `The ${count(drawn.ornaments, "busiest day lights", "busiest days light")} up as ornaments`
+    : drawn.stage == "gathering" ? "The green days gather into a tree"
+    : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes + drawn.dropped, "snowflake", "snowflakes")} ${lying}`
+    : "")
   mutation found as shape Found then afterFind
 
   action edit(v: string)
@@ -78,7 +104,7 @@ component App
             column position="relative" width="100%" max-width="33.75rem" height="100%" overflow="hidden"
               view position="absolute" top=0 left=0 right=0
                 Pixels(rows=home.rows, radius=0)
-              Snow(flakes=home.flakes, settles=false, name="home-flake")
+              Snow(flakes=home.flakes, color=home.snow, settles=false, name="home-flake")
               column position="relative" margin-top="44vh" padding=16 gap=16
                 column gap=8 animation="appear 1s 300ms both"
                   // exact-accept lower-colour-one-scheme
@@ -91,10 +117,16 @@ component App
           column navigationKey=`${e.id}` navigationBar="none" navigationScroll="tree-scroll" position="absolute" inset=0 align-items="center" testId="tree"
             scroll id="tree-scroll" width="100%" max-width="33.75rem" flex=1 min-height=0
               // exact-accept lower-colour-one-scheme
-              view position="relative" background-color="#000000" testId="grid"
-                Pixels(rows=tree.rows, radius=2)
+              view position="relative" background-color="#25305d" testId="grid"
                 if tree.userName == userName
-                  Snow(flakes=tree.flakes, settles=true, name="tree-flake")
+                  // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
+                  view animation="appear 400ms 600ms both" testId="boxes"
+                    Pixels(rows=tree.rows, radius=2)
+                  canvas surface=tree_scene(tree.scene) position="absolute" top=0 left=0 width="100%" height="100%"
+                    inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
+                    aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
+                  if not drawn.presented
+                    Snow(flakes=tree.flakes, color=tree.snow, settles=true, name="tree-flake")
               if failed(tree)
                 column padding=16 gap=12
                   text "Couldn't load this tree." testId="tree-error"
@@ -125,6 +157,7 @@ component Pixels
 component Snow
   props
     flakes: Flake[]
+    color: string
     settles: bool
     name: string
   view
@@ -132,5 +165,4 @@ component Snow
       for f in flakes key=f.id
         view position="absolute" top=0 bottom=0 left=`${f.left}%` width="2.5%"
           animation=`fall ${f.duration}ms linear ${f.delay}ms ${settles ? "1" : "infinite"} both`
-          // exact-accept lower-colour-one-scheme
-          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color="#ebedf0" opacity=0.8 testId=`${name}-${f.id}`
+          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color=color opacity=0.8 testId=`${name}-${f.id}`
