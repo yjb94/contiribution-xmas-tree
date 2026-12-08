@@ -2,7 +2,8 @@
 // Plants the tree (tree.ts) for made-up years and draws each as the flat grid and a rough 3D view
 // of its blocks, side by side in one PNG, without building the app.
 //   bun .claude/skills/verify-xmas-tree/scripts/tree-preview.ts [--seed N] [--out file.png] [--only text] [--panel px] [--reply github.json]
-// --reply draws a GitHub GraphQL contributions reply (as scene-live.sh saves it) instead of the made-up years.
+// --reply draws a saved GitHub GraphQL reply to app.ts's contributions query instead of the made-up years.
+// Without --out it writes .exact/evidence/tree-preview.png. Each case's size and crown row widths go to stdout.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
