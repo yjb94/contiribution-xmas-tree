@@ -23,378 +23,381 @@ row ...........a...........
 row ..........aaa..........
 row ...........a...........
 row ...........b...........
-row ..........ccd..........
+row ..........bcd..........
 row ..........bce..........
-row .........cccde.........
-row .........cfcee.........
-row ........ccdddde........
+row .........bbbde.........
+row .........fcceg.........
+row ........dcccddd........
 row ..........eee..........
-row .........cdcde.........
-row ........ccbcdde........
-row .......bfcbbccde.......
-row ......bbbcbcdbgdd......
-row ......dcddddeddee......
-row .......ddeddeeee.......
-row ......cccbcbddcde......
-row .....ccbgcbcccfdde.....
-row ....bbbbbbbccbddcde....
-row ...ccgbccdccddddcgde...
-row ...bcddd..hhh...ddee...
-row ...dd.....hhh.....ee...
+row .........cdcee.........
+row ........cgbcdfd........
+row .......bbbccccdd.......
+row .....cbbgccbgbcfdd.....
+row ......dddeededdeee.....
+row ........ddeeeee........
+row ......gbcfccdgdee......
+row .....cbbbcccdccgde.....
+row ....cbcfbcccfccddee....
+row ...bgbbdcddddddccfde...
+row ...dcdd...hhh..edede...
+row ...df.....hhh......d...
 row ..........hhh..........
 row ..........hhh..........
 stack 11 12 dcc
-stack 11 13 ebc
-stack 10 14 dcc
-stack 11 14 deccc
+stack 11 13 ecc
+stack 10 14 ccb
+stack 11 14 deccb
 stack 12 14 eed
-stack 10 15 ecb
+stack 9 15 b
+stack 10 15 dbc
 stack 11 15 eeecc
 stack 12 15 eee
-stack 9 16 dddcc
-stack 10 16 deddd
-stack 11 16 deeeddd
+stack 13 15 e
+stack 9 16 ddddc
+stack 10 16 deddc
+stack 11 16 deeeddc
 stack 12 16 eeeed
-stack 13 16 eeeed
+stack 13 16 eeedd
 stack 11 17 eee
 stack 10 18 ddd
-stack 11 18 eeedc
-stack 12 18 eed
-stack 9 19 ddcbc
-stack 10 19 eecbb
-stack 11 19 eeeeccc
+stack 11 18 eeddc
+stack 12 18 eee
+stack 9 19 ccbbb
+stack 10 19 ddcbb
+stack 11 19 deeeccc
 stack 12 19 eeedd
-stack 13 19 eeedd
+stack 13 19 eeedc
 stack 8 20 ccccb
-stack 9 20 dddcbcc
-stack 10 20 deeeecb
-stack 11 20 deeeeeccb
-stack 12 20 eeeeedc
+stack 9 20 ddddccb
+stack 10 20 deeeecc
+stack 11 20 deeeeeccc
+stack 12 20 eeeeeec
 stack 13 20 eeeeedc
 stack 14 20 eeeed
-stack 7 21 cbccccb
-stack 8 21 cdcdcccbb
-stack 9 21 ddeeeebbc
-stack 10 21 eeeeeeebb
-stack 11 21 deeeeeeedcc
-stack 12 21 eeeeeeeed
-stack 13 21 eeeeeeedb
-stack 14 21 eeeeeeecd
-stack 15 21 eeeeedd
-stack 7 22 ddedddc
-stack 8 22 eeeeeeedd
-stack 9 22 eeeeeeeed
-stack 10 22 eeeeeeeed
-stack 11 22 eeeeeeeeedd
-stack 12 22 eeeeeeeee
-stack 13 22 eeeeeeeed
-stack 14 22 eeeeeeeed
-stack 15 22 eeeeeee
-stack 8 23 eeeed
-stack 9 23 eeeeeee
-stack 10 23 eeeeeed
-stack 11 23 eeeeeeeed
-stack 12 23 eeeeeee
-stack 13 23 eeeeeee
-stack 14 23 eeeee
-stack 7 24 ccdbccc
-stack 8 24 eeeddddcc
-stack 9 24 eeeeeeddb
-stack 10 24 eeeeeeedc
-stack 11 24 eeeeeeeedcb
+stack 6 21 cbccbbb
+stack 7 21 cccdbbbbb
+stack 8 21 ddcddcbcbbb
+stack 9 21 ddddeeecbcc
+stack 10 21 deeeeeeeccc
+stack 11 21 ddeeeeeeeccbb
+stack 12 21 edeeeeeedcc
+stack 13 21 edeeeeeedcb
+stack 14 21 dedeeeeecdc
+stack 15 21 eddeedccd
+stack 16 21 ededcdd
+stack 7 22 eeeeeed
+stack 8 22 eeeeeeeed
+stack 9 22 eeeeeeeee
+stack 10 22 eeeeeeeee
+stack 11 22 eeeeeeeeeeedd
+stack 12 22 eeeeeeeeeee
+stack 13 22 eeeeeeeeeed
+stack 14 22 eeeeeeeeeed
+stack 15 22 deeeeeeee
+stack 16 22 deeeeee
+stack 9 23 eeeed
+stack 10 23 eeeee
+stack 11 23 eeeeeee
+stack 12 23 eeeee
+stack 13 23 eeeee
+stack 6 24 c
+stack 7 24 cddcccb
+stack 8 24 dddddddcc
+stack 9 24 edddddddc
+stack 10 24 ddeeeeddc
+stack 11 24 ddeeeeeddcc
 stack 12 24 eeeeeeedd
-stack 13 24 eeeeeeedd
-stack 14 24 eeeeeeedc
-stack 15 24 eeeeeed
-stack 6 25 cbcccbc
-stack 7 25 dccecccbb
-stack 8 25 deeeeeeeccc
+stack 13 24 ddeeeeedd
+stack 14 24 eedeeeddd
+stack 15 24 edeeede
+stack 6 25 dbdcccb
+stack 7 25 cdcdccccb
+stack 8 25 cdeeeeeeccb
 stack 9 25 eeeeeeeeecc
-stack 10 25 eeeeeeeeecb
-stack 11 25 eeeeeeeeeecbc
-stack 12 25 eeeeeeeeeec
-stack 13 25 eeeeeeeeedc
-stack 14 25 eeeeeeeeedc
-stack 15 25 eeeeeeeed
+stack 10 25 eeeeeeeeebc
+stack 11 25 eeeeeeeeeeccc
+stack 12 25 eeeeeeeeedd
+stack 13 25 deeeeeeeedc
+stack 14 25 eeeeeeeeddc
+stack 15 25 eeeeeeeec
 stack 16 25 eeeeeed
-stack 5 26 dbcccbb
-stack 6 26 cccdcccbb
-stack 7 26 dedeeeeecbb
-stack 8 26 cedeeeeeeebbb
-stack 9 26 eeeeeeeeeeecb
-stack 10 26 deeeeeeeeeebb
-stack 11 26 eeeeeeeeeeeecbc
-stack 12 26 eeeeeeeeeeedc
-stack 13 26 eeeeeeeeeeebb
-stack 14 26 eeeeeeeeeeedd
-stack 15 26 eeeeeeeeeed
-stack 16 26 eeeeeeeec
-stack 17 26 eeeeeed
-stack 4 27 ccdcbcc
-stack 5 27 cccbdcbcbbb
-stack 6 27 dcdeeeeeecbbb
-stack 7 27 deeeeeeeeeddc
+stack 5 26 cccbcbb
+stack 6 26 cccdcbccc
+stack 7 26 dedeeeeebcc
+stack 8 26 ddeeeeeeeeccb
+stack 9 26 eeeeeeeeeeecc
+stack 10 26 ddeeeeeeeeecc
+stack 11 26 dedeeeeeeeeeccc
+stack 12 26 eeeeeeeeeeedd
+stack 13 26 deeeeeeeeeecc
+stack 14 26 eeeeeeeeeeedc
+stack 15 26 eeeeeeeeddd
+stack 16 26 eeeeeeeed
+stack 17 26 eeeeeee
+stack 4 27 cbccbcc
+stack 5 27 bcdcdbcbbbb
+stack 6 27 ddeeeeeeeddbb
+stack 7 27 deeeeeeeeeddd
 stack 8 27 deeeeeeeeeeeddc
-stack 9 27 eeeeeeeeeeeeedd
-stack 10 27 eeeeeeeeeeeeedc
-stack 11 27 deeeeeeeeeeeeeddc
-stack 12 27 eeeeeeeeeeeeeed
+stack 9 27 deeeeeeeeeeeedd
+stack 10 27 eeeeeeeeeeeeedd
+stack 11 27 deeeeeeeeeeeeeddd
+stack 12 27 deeeeeeeeeeeeed
 stack 13 27 eeeeeeeeeeeeedd
 stack 14 27 eeeeeeeeeeeeedd
-stack 15 27 eeeeeeeeeeeed
-stack 16 27 eeeeeeeeeedcc
-stack 17 27 eeeeeeeeedd
+stack 15 27 eeeeeeeeeeedc
+stack 16 27 deeeeeeeedddc
+stack 17 27 edeeeedeedd
 stack 18 27 eeeeeed
 stack 4 28 ddedddc
-stack 5 28 deeeeeeeddd
-stack 6 28 eeeeeeeeeeedd
-stack 7 28 eeeeeeeeeeeed
+stack 5 28 ddeeeeeeddd
+stack 6 28 deeeeeeeeeedd
 stack 11 28 hhh
+stack 15 28 eeeeeeeeeeeee
 stack 16 28 eeeeeeeeeeeed
-stack 17 28 eeeeeeeeeed
-stack 18 28 eeeeeee
-stack 4 29 ddedddd
+stack 17 28 eeeeeeeeeee
+stack 18 28 eeeeded
+stack 4 29 ddddddd
 stack 11 29 hhh
-stack 18 29 eeeeeee
 stack 11 30 hhh
 stack 11 31 hhh
-day 0 6 b leaf 3 28
-day 1 0 b leaf 10 20
+day 0 6 b leaf 9 20
+day 1 0 b leaf 6 25
 day 1 1 i
 day 1 2 i
-day 1 3 c leaf 10 27
-day 1 4 d leaf 17 28
-day 1 5 b leaf 8 21
+day 1 3 c leaf 16 27
+day 1 4 d leaf 15 20
+day 1 5 b leaf 7 20
 day 1 6 i
 day 2 0 i
 day 2 1 i
 day 2 2 i
 day 2 3 i
-day 2 4 e leaf 15 23
+day 2 4 e ornament 4 27
 day 2 5 i
-day 2 6 c leaf 4 28
+day 2 6 c leaf 14 25
 day 3 0 i
 day 3 1 i
-day 3 2 c leaf 12 20
-day 3 3 c leaf 7 22
+day 3 2 c leaf 9 25
+day 3 3 c leaf 15 27
 day 3 4 i
-day 3 5 c leaf 11 14
-day 3 6 b leaf 5 26
+day 3 5 c leaf 14 26
+day 3 6 b leaf 7 25
 day 4 0 i
-day 4 1 e leaf 13 14
+day 4 1 e ornament 4 29
 day 4 2 i
-day 4 3 d leaf 10 23
-day 4 4 e leaf 18 26
-day 4 5 d leaf 12 24
-day 4 6 e ornament 5 27
+day 4 3 d leaf 14 16
+day 4 4 e leaf 13 23
+day 4 5 d leaf 18 28
+day 4 6 e leaf 12 23
 day 5 0 i
 day 5 1 i
-day 5 2 d leaf 15 24
-day 5 3 e leaf 17 25
+day 5 2 d leaf 14 19
+day 5 3 e leaf 10 22
 day 5 4 i
 day 5 5 i
 day 5 6 i
 day 6 0 i
 day 6 1 i
-day 6 2 c leaf 14 24
+day 6 2 c leaf 9 18
 day 6 3 i
-day 6 4 d leaf 12 18
+day 6 4 d leaf 19 29
 day 6 5 i
 day 6 6 i
 day 7 0 i
 day 7 1 i
-day 7 2 d leaf 8 23
+day 7 2 d ornament 6 24
 day 7 3 i
 day 7 4 i
-day 7 5 c leaf 9 21
+day 7 5 c leaf 9 26
 day 7 6 i
-day 8 0 c leaf 12 25
-day 8 1 e leaf 12 22
-day 8 2 c leaf 12 26
-day 8 3 d leaf 13 24
-day 8 4 d leaf 10 18
+day 8 0 c leaf 13 20
+day 8 1 e leaf 14 23
+day 8 2 c leaf 11 16
+day 8 3 d leaf 16 25
+day 8 4 d leaf 8 23
 day 8 5 i
 day 8 6 i
-day 9 0 c leaf 13 20
-day 9 1 d leaf 13 22
-day 9 2 d leaf 14 22
+day 9 0 c leaf 11 24
+day 9 1 d leaf 9 23
+day 9 2 d ornament 7 26
 day 9 3 i
-day 9 4 e leaf 16 24
+day 9 4 e leaf 12 22
 day 9 5 i
-day 9 6 c leaf 11 27
+day 9 6 c leaf 12 20
 day 10 0 i
-day 10 1 c leaf 16 26
+day 10 1 c leaf 10 16
 day 10 2 i
-day 10 3 e leaf 14 23
+day 10 3 e leaf 9 22
 day 10 4 i
-day 10 5 d leaf 11 22
-day 10 6 d leaf 16 25
+day 10 5 d leaf 14 24
+day 10 6 d leaf 12 24
 day 11 0 i
 day 11 1 i
 day 11 2 i
-day 11 3 e leaf 19 27
+day 11 3 e leaf 19 28
 day 11 4 i
 day 11 5 i
 day 11 6 i
-day 12 0 b leaf 13 21
-day 12 1 c leaf 11 25
-day 12 2 d leaf 3 29
+day 12 0 b leaf 8 20
+day 12 1 c leaf 10 24
+day 12 2 d leaf 10 18
 day 12 3 i
 day 12 4 i
 day 12 5 i
-day 12 6 c leaf 9 14
-day 13 0 b leaf 7 21
+day 12 6 c ornament 8 21
+day 13 0 b leaf 6 27
 day 13 1 i
 day 13 2 i
 day 13 3 i
-day 13 4 b leaf 9 24
-day 13 5 b leaf 7 20
+day 13 4 b leaf 9 14
+day 13 5 b leaf 11 14
 day 13 6 i
 day 14 0 i
 day 14 1 i
 day 14 2 i
 day 14 3 i
 day 14 4 i
-day 14 5 d leaf 16 28
+day 14 5 d leaf 13 16
 day 14 6 i
 day 15 0 i
 day 15 1 i
 day 15 2 i
-day 15 3 b leaf 13 26
-day 15 4 c leaf 10 24
-day 15 5 e leaf 12 13
-day 15 6 d leaf 10 22
-day 16 0 e leaf 13 23
-day 16 1 c leaf 8 27
+day 15 3 b leaf 10 19
+day 15 4 c leaf 4 28
+day 15 5 e leaf 11 23
+day 15 6 d leaf 7 22
+day 16 0 e leaf 19 27
+day 16 1 c leaf 11 20
 day 16 2 i
 day 16 3 i
 day 16 4 i
 day 16 5 i
 day 16 6 i
-day 17 0 e leaf 15 20
+day 17 0 e leaf 13 14
 day 17 1 i
 day 17 2 i
 day 17 3 i
-day 17 4 c leaf 16 27
+day 17 4 c leaf 11 19
 day 17 5 i
-day 17 6 c leaf 9 15
+day 17 6 c leaf 8 27
 day 18 0 i
 day 18 1 i
-day 18 2 e leaf 16 22
+day 18 2 e ornament 9 15
 day 18 3 i
 day 18 4 i
 day 18 5 i
 day 18 6 i
 day 19 0 i
 day 19 1 i
-day 19 2 b leaf 6 27
+day 19 2 b leaf 10 14
 day 19 3 i
 day 19 4 i
 day 19 5 i
 day 19 6 i
-day 20 0 e leaf 18 28
+day 20 0 e leaf 11 17
 day 20 1 i
-day 20 2 c leaf 6 24
-day 20 3 c leaf 3 27
+day 20 2 c leaf 11 15
+day 20 3 c leaf 4 26
 day 20 4 i
 day 20 5 i
-day 20 6 e ornament 8 20
+day 20 6 e ornament 9 19
 day 21 0 i
-day 21 1 c leaf 11 18
-day 21 2 e leaf 13 15
-day 21 3 c leaf 9 19
-day 21 4 d leaf 9 22
-day 21 5 d leaf 8 22
-day 21 6 c leaf 7 24
-day 22 0 d leaf 6 28
+day 21 1 c leaf 10 15
+day 21 2 e leaf 18 26
+day 21 3 c leaf 11 18
+day 21 4 d leaf 6 28
+day 21 5 d leaf 18 27
+day 21 6 c leaf 13 26
+day 22 0 d leaf 14 22
 day 22 1 i
 day 22 2 i
-day 22 3 d leaf 18 27
+day 22 3 d leaf 6 22
 day 22 4 i
-day 22 5 b leaf 7 26
-day 22 6 b leaf 10 25
+day 22 5 b leaf 11 11
+day 22 6 b leaf 13 21
 day 23 0 i
 day 23 1 i
 day 23 2 i
 day 23 3 i
 day 23 4 i
-day 23 5 c leaf 11 15
+day 23 5 c ornament 9 24
 day 23 6 c leaf 5 25
 day 24 0 i
 day 24 1 i
-day 24 2 e leaf 13 18
+day 24 2 e leaf 17 26
 day 24 3 i
 day 24 4 i
 day 24 5 i
 day 24 6 i
 day 25 0 i
 day 25 1 i
-day 25 2 d leaf 16 21
+day 25 2 d leaf 17 21
 day 25 3 i
 day 25 4 i
-day 25 5 d leaf 12 14
+day 25 5 d leaf 12 12
 day 25 6 i
-day 26 0 b leaf 10 26
+day 26 0 b leaf 10 13
 day 26 1 i
 day 26 2 i
 day 26 3 i
 day 26 4 i
 day 26 5 i
 day 26 6 i
-day 27 0 e leaf 11 17
+day 27 0 e leaf 17 25
 day 27 1 i
 day 27 2 i
-day 27 3 b leaf 10 19
-day 27 4 d leaf 17 26
-day 27 5 b leaf 11 24
+day 27 3 b leaf 10 12
+day 27 4 d leaf 16 28
+day 27 5 b leaf 3 27
 day 27 6 i
-day 28 0 d leaf 7 23
+day 28 0 d ornament 12 21
 day 28 1 i
 day 28 2 i
-day 28 3 d leaf 7 28
+day 28 3 d leaf 13 22
 day 28 4 i
-day 28 5 d leaf 12 16
+day 28 5 d leaf 12 14
 day 28 6 i
-day 29 0 c leaf 9 25
-day 29 1 b leaf 9 26
+day 29 0 c ornament 12 26
+day 29 1 b leaf 7 21
 day 29 2 i
-day 29 3 e leaf 12 23
+day 29 3 e leaf 10 17
 day 29 4 i
 day 29 5 i
 day 29 6 i
 day 30 0 i
 day 30 1 i
 day 30 2 i
-day 30 3 b leaf 10 21
+day 30 3 b leaf 11 21
 day 30 4 i
 day 30 5 i
-day 30 6 b leaf 8 26
+day 30 6 b leaf 8 25
 day 31 0 i
 day 31 1 i
-day 31 2 c leaf 8 16
-day 31 3 c leaf 9 18
+day 31 2 c leaf 8 19
+day 31 3 c leaf 8 24
 day 31 4 i
 day 31 5 i
 day 31 6 i
 day 32 0 i
 day 32 1 i
-day 32 2 c leaf 13 25
-day 32 3 c leaf 11 13
+day 32 2 c leaf 11 26
+day 32 3 c leaf 9 21
 day 32 4 i
 day 32 5 i
 day 32 6 i
 day 33 0 i
-day 33 1 e ornament 8 25
+day 33 1 e ornament 13 15
 day 33 2 i
 day 33 3 i
 day 33 4 i
-day 33 5 e leaf 18 29
+day 33 5 e leaf 15 22
 day 33 6 i
-day 34 0 e leaf 19 29
+day 34 0 e leaf 16 24
 day 34 1 i
 day 34 2 i
-day 34 3 d leaf 14 20
-day 34 4 e ornament 10 15
+day 34 3 d leaf 8 22
+day 34 4 e leaf 17 22
 day 34 5 i
 day 34 6 i
 day 35 0 i
@@ -405,58 +408,58 @@ day 35 4 c leaf 11 12
 day 35 5 i
 day 35 6 i
 day 36 0 e leaf 12 17
-day 36 1 e leaf 14 19
+day 36 1 e leaf 16 22
 day 36 2 i
-day 36 3 e leaf 19 28
+day 36 3 e leaf 17 28
 day 36 4 i
-day 36 5 c leaf 10 12
+day 36 5 c leaf 11 13
 day 36 6 i
-day 37 0 e leaf 15 22
+day 37 0 e ornament 13 19
 day 37 1 e leaf 12 15
 day 37 2 i
 day 37 3 i
 day 37 4 i
 day 37 5 i
 day 37 6 i
-day 38 0 b leaf 7 25
+day 38 0 b leaf 5 27
 day 38 1 i
-day 38 2 d leaf 4 29
+day 38 2 d leaf 14 27
 day 38 3 i
-day 38 4 c leaf 11 26
-day 38 5 c leaf 6 25
+day 38 4 c leaf 14 21
+day 38 5 c leaf 13 25
 day 38 6 i
 day 39 0 i
-day 39 1 d leaf 12 27
-day 39 2 c leaf 9 16
-day 39 3 c leaf 9 20
-day 39 4 d leaf 6 22
+day 39 1 d leaf 9 27
+day 39 2 c leaf 5 21
+day 39 3 c leaf 10 25
+day 39 4 d leaf 13 27
 day 39 5 i
 day 39 6 i
 day 40 0 i
 day 40 1 i
-day 40 2 b leaf 11 11
+day 40 2 b ornament 13 24
 day 40 3 i
-day 40 4 b leaf 6 26
+day 40 4 b leaf 7 24
 day 40 5 i
 day 40 6 i
 day 41 0 i
-day 41 1 e leaf 9 23
+day 41 1 e leaf 13 18
 day 41 2 i
-day 41 3 d leaf 15 21
+day 41 3 d leaf 12 16
 day 41 4 i
 day 41 5 i
-day 41 6 d leaf 5 28
+day 41 6 d leaf 14 20
 day 42 0 i
 day 42 1 i
-day 42 2 d leaf 13 16
-day 42 3 c leaf 11 19
+day 42 2 d leaf 12 27
+day 42 3 c leaf 6 26
 day 42 4 i
-day 42 5 d leaf 12 19
+day 42 5 d leaf 11 22
 day 42 6 i
 day 43 0 i
 day 43 1 i
 day 43 2 i
-day 43 3 d leaf 15 27
+day 43 3 d leaf 10 27
 day 43 4 i
 day 43 5 i
 day 43 6 i
@@ -465,278 +468,278 @@ day 44 1 i
 day 44 2 i
 day 44 3 i
 day 44 4 i
-day 44 5 e leaf 10 17
+day 44 5 e leaf 15 28
 day 44 6 i
-day 45 0 c leaf 10 14
+day 45 0 c leaf 10 26
 day 45 1 i
 day 45 2 i
 day 45 3 i
-day 45 4 b leaf 10 13
-day 45 5 d leaf 15 26
-day 45 6 b leaf 11 20
+day 45 4 b leaf 5 26
+day 45 5 d ornament 15 21
+day 45 6 b leaf 8 26
 day 46 0 i
 day 46 1 i
-day 46 2 c leaf 11 21
-day 46 3 d leaf 10 16
+day 46 2 c leaf 10 21
+day 46 3 d leaf 16 26
 day 46 4 i
 day 46 5 b leaf 6 21
 day 46 6 i
-day 47 0 d leaf 13 27
-day 47 1 b leaf 4 26
+day 47 0 d leaf 16 21
+day 47 1 b ornament 15 25
 day 47 2 i
-day 47 3 d leaf 12 12
-day 47 4 d leaf 13 19
+day 47 3 d leaf 15 26
+day 47 4 d leaf 8 16
 day 47 5 i
-day 47 6 d leaf 14 27
+day 47 6 d leaf 7 27
 day 48 0 i
 day 48 1 i
 day 48 2 i
 day 48 3 i
 day 48 4 i
-day 48 5 d leaf 11 16
+day 48 5 d leaf 5 28
 day 48 6 i
 day 49 0 i
-day 49 1 c leaf 7 27
+day 49 1 c leaf 11 25
 day 49 2 i
-day 49 3 d leaf 15 25
-day 49 4 d leaf 12 21
+day 49 3 d leaf 11 27
+day 49 4 d leaf 3 29
 day 49 5 i
 day 49 6 i
 day 50 0 i
-day 50 1 e ornament 14 21
+day 50 1 e leaf 12 18
 day 50 2 i
-day 50 3 c leaf 8 24
+day 50 3 c leaf 10 20
 day 50 4 i
-day 50 5 e ornament 14 25
-day 50 6 d leaf 14 26
-day 51 0 d leaf 9 27
-day 51 1 c leaf 8 19
+day 50 5 e leaf 15 24
+day 50 6 d leaf 3 28
+day 51 0 d leaf 12 19
+day 51 1 c ornament 17 27
 day 51 2 i
-day 51 3 c leaf 4 27
+day 51 3 c leaf 9 16
 day 51 4 i
-day 51 5 e ornament 17 27
+day 51 5 e leaf 12 13
 day 51 6 i
 day 52 0 i
 day 52 1 i
-day 52 2 d leaf 11 23
+day 52 2 d leaf 12 25
 day 52 3 i
-day 52 4 e leaf 14 16
+day 52 4 e leaf 10 23
 day 52 5 i
 day 52 6 i
-flake 0.9315 0.243 3591 10290 2
-flake 11.5345 -0.963 3063 5915 3
-flake 15.996500000000001 -0.67 751 6418 7
-flake 2.8865 0.03 2990 7868 8
-flake 8.153500000000001 -0.142 3770 8894 9
-flake 7.3025 -0.099 1873 10040 10
-flake 21.2635 0.618 3305 6773 11
-flake 18.3885 -0.198 39 7742 13
-flake 9.5795 0.724 353 7753 15
-flake 21.8385 -0.45 3111 5342 16
-flake 11.5345 0.824 1062 10179 19
-flake 1.6215 0.308 1828 10041 22
-flake 5.0025 -0.227 1437 10183 24
-flake 9.1425 -0.311 1641 7132 29
-flake 3.6225 0.81 3362 7432 30
-flake 17.192500000000003 0.569 2381 5670 33
-flake 16.2495 0.744 2531 8994 34
-flake 7.785500000000001 -0.732 2095 11452 35
-flake 14.892499999999998 -0.723 3693 9677 36
-flake 18.6415 0.155 2303 11842 37
-flake 3.8525 -0.13 1909 7232 39
-flake 10.2235 -0.502 3354 9206 41
-flake 8.0845 0.395 3855 10544 42
-flake 5.1635 -0.458 1682 7631 43
-flake 16.1345 0.107 3932 9179 44
-flake 16.203500000000002 -0.153 3399 10896 46
-flake 15.628499999999999 0.424 910 6514 47
-flake 8.429499999999999 0.921 3183 9339 49
-flake 21.4015 0.037 2564 6027 55
-flake 22.0915 0.84 1976 6260 56
-flake 17.4915 -0.503 1160 10886 60
-flake 3.6685 0.538 397 9991 62
-flake 2.9555000000000002 -0.159 3149 5177 64
-flake 6.6125 -0.309 569 8592 66
-flake 3.2545 -0.888 3316 5476 68
-flake 19.906499999999998 0.519 2191 10536 71
-flake 10.131499999999999 -0.672 262 7199 72
-flake 8.613500000000002 -0.454 3500 11319 73
-flake 6.658499999999999 0.243 2142 5145 75
-flake 5.4855 -0.819 1899 6285 76
-flake 12.6385 0.461 659 5240 77
-flake 22.551499999999997 0.883 2222 10580 81
-flake 16.9165 0.441 3403 5805 82
-flake 2.1505 0.97 2709 7938 83
-flake 20.665499999999998 -0.82 43 10678 86
-flake 16.8245 -0.531 446 8686 87
-flake 19.9525 0.997 2048 8159 88
-flake 15.5365 -0.791 2471 7021 91
-flake 5.8765 -0.82 2053 10835 92
-flake 4.1975 0.78 1005 5889 93
-flake 21.424500000000002 0.551 2161 5044 94
-flake 2.7715 0.524 2405 7225 95
-flake 15.1455 -0.243 2856 6640 96
-flake 19.8835 -0.252 2129 5556 98
-flake 16.4795 -0.146 128 8357 99
-flake 19.5155 -0.179 1174 8437 100
-flake 21.1255 0.563 3980 11700 101
-flake 20.8955 -0.85 515 9537 108
-flake 15.1685 0.418 995 5665 109
-flake 14.501499999999998 -0.777 1048 7859 110
-flake 10.131499999999999 0.471 3666 6087 111
-flake 19.837500000000002 0.344 3640 11827 112
-flake 8.429499999999999 -0.356 1025 7397 114
-flake 1.8745 0.092 943 8595 115
-flake 12.2705 -0.856 1863 11946 116
-flake 0.3565 0.055 1332 7104 118
-flake 21.424500000000002 0.134 2839 8981 120
-flake 5.0715 -0.914 1757 7558 121
-flake 12.247499999999999 -0.231 2851 11454 123
-flake 1.0465 -0.979 1198 10997 124
-flake 22.0915 0.148 1948 5039 125
-flake 15.996500000000001 0.009 977 7744 126
-flake 21.9995 -0.323 826 9256 127
-flake 5.6465 -0.145 1685 9399 128
-flake 11.8335 -0.993 565 8254 130
-flake 8.1995 -0.312 734 5529 131
-flake 17.0085 0.129 689 9971 132
-flake 8.9125 0.651 2422 10921 133
-flake 12.1555 0.379 2237 9084 135
-flake 12.4775 -0.859 3452 10472 138
-flake 14.7085 0.975 3106 9221 139
-flake 20.4585 -0.435 1683 11453 141
-flake 3.1854999999999998 0.497 1783 8988 149
-flake 0.6785 -0.309 3214 11949 150
-flake 2.6104999999999996 -0.982 1661 9282 152
-flake 19.2625 0.331 3065 9609 155
-flake 0.7705000000000001 0.411 3266 9762 156
-flake 13.6735 0.052 203 9106 157
-flake 1.4835 0.021 396 9515 158
-flake 14.7775 0.296 485 5437 159
-flake 2.0815 -0.953 890 5143 162
-flake 21.9995 0.22 2867 10421 163
-flake 11.0745 -0.709 3978 7233 165
-flake 7.923500000000001 0.942 2472 8556 166
-flake 10.0165 -0.377 2438 9382 167
-flake 6.5435 -0.806 3172 5289 168
-flake 3.1165000000000003 -0.967 2731 11190 169
-flake 21.8615 0.456 1959 10908 170
-flake 17.4225 0.664 206 9983 172
-flake 21.6545 -0.878 2302 9193 173
-flake 5.5775 -0.822 778 9474 175
-flake 11.994499999999999 0.575 2053 5270 177
-flake 17.790499999999998 -0.776 1850 6027 178
-flake 14.7775 -0.877 3204 9871 179
-flake 7.3255 -0.34 45 11353 180
-flake 7.8085 0.698 2664 9488 181
-flake 6.1985 0.872 2498 8254 182
-flake 13.627500000000001 -0.556 1601 8904 184
-flake 20.6425 0.997 1702 5316 185
-flake 13.121500000000001 0.883 3455 8368 189
-flake 14.478500000000002 0.548 3242 8400 191
-flake 13.903500000000001 -0.588 368 9199 192
-flake 19.6075 0.463 2524 11558 194
-flake 16.4795 0.95 2302 10482 196
-flake 6.5435 -0.29 746 7302 199
-flake 11.1665 -0.993 3464 9495 201
-flake 10.7985 0.038 3644 6434 202
-flake 11.764499999999998 -0.961 2478 8924 203
-flake 22.206500000000002 -0.128 2650 8853 204
-flake 18.0205 0.63 3547 5755 205
-flake 8.6595 -0.856 2405 6055 206
-flake 5.9455 0.637 353 7932 208
-flake 7.647500000000001 -0.321 1588 9176 209
-flake 21.079500000000003 0.849 577 7926 211
-flake 19.7915 -0.281 3195 5299 212
-flake 17.7215 -0.126 3937 8430 215
-flake 21.3555 0.977 2234 8601 216
-flake 15.5135 0.26 2717 6703 217
-flake 0.4714999999999999 0.77 2268 6880 218
-flake 9.4185 -0.149 3525 5204 219
-flake 20.2975 -0.741 2624 5934 222
-flake 14.7085 -0.454 3585 6633 223
-flake 8.636499999999998 -0.69 1491 8301 224
-flake 5.3245 0.876 895 8316 225
-flake 9.8325 0.75 2571 7668 227
-flake 3.5765 0.343 819 11409 228
-flake 7.0725 -0.494 1342 6705 229
-flake 1.4375 -0.903 1730 10055 231
-flake 14.869500000000002 0.083 3684 6984 233
-flake 1.4835 0.742 3901 10794 234
-flake 8.0385 0.486 3624 9405 237
-flake 9.4645 0.473 3914 10428 238
-flake 22.551499999999997 0.503 3905 9788 239
-flake 1.8515000000000001 -0.721 406 5373 240
-flake 14.363500000000002 -0.716 3726 7111 241
-flake 21.3785 -0.987 3729 6417 242
-flake 14.754500000000002 0.368 2182 5308 244
-flake 3.8294999999999995 0.794 1992 11261 245
-flake 7.8775 -0.227 1591 10713 248
-flake 3.1625 0.374 1402 11500 250
-flake 0.5175 0.468 458 8500 252
-flake 12.3395 0.046 3849 5646 255
-flake 12.7765 -0.134 3526 11162 256
-flake 0.9085 -0.94 3308 11289 257
-flake 4.9795 0.823 2088 6498 258
-flake 7.0264999999999995 -0.925 3880 7957 259
-flake 15.1455 -0.866 1962 8201 261
-flake 21.3555 -0.599 1137 9148 263
-flake 0.9085 -0.484 1201 11032 266
-flake 17.3765 0.265 717 7051 267
-flake 13.5355 0.594 1061 11372 272
-flake 17.974500000000003 0.026 2952 11706 273
-flake 22.275499999999997 -0.635 790 5762 274
-flake 5.6925 0.765 885 6675 275
-flake 20.044500000000003 0.667 2885 6117 277
-flake 11.994499999999999 0.193 3744 11968 279
-flake 15.628499999999999 0.81 3108 9840 280
-flake 19.1475 0.953 1967 7617 281
-flake 10.0165 0.041 2909 6262 283
-flake 17.8365 -0.56 2632 5690 285
-flake 12.362499999999999 -0.452 3294 9654 286
-flake 19.676499999999997 -0.115 1037 8109 288
-flake 19.7915 0.669 3332 6714 289
-flake 7.1415 0.231 2326 6329 292
-flake 1.6215 0.21 3158 5415 294
-flake 1.7595 -0.512 3677 11206 295
-flake 6.2675 -0.163 2716 6318 296
-flake 9.7865 0.893 3854 11883 297
-flake 13.811499999999999 -0.971 3810 11808 299
-flake 16.7785 -0.887 1781 8256 300
-flake 12.5465 0.424 906 10092 301
-flake 4.841500000000001 -0.576 3757 6669 302
-flake 20.3205 0.27 352 8643 303
-flake 20.5505 -0.971 3217 10498 304
-flake 21.9995 -0.14 1383 6593 305
-flake 20.1595 0.28 2432 5733 306
-flake 16.456500000000002 0.161 3800 8486 308
-flake 4.2435 0.069 3312 8671 310
-flake 4.7725 0.466 45 10900 311
-flake 18.9865 -0.281 2154 6714 312
-flake 17.169500000000003 0.358 1705 7141 316
-flake 15.2605 0.642 505 6008 317
-flake 7.4175 0.548 1611 5591 320
-flake 15.0305 -0.419 2061 5576 322
-flake 3.4154999999999998 0.379 3874 9723 325
-flake 17.330499999999997 -0.771 3814 10134 328
-flake 5.2555000000000005 0.585 3059 9138 330
-flake 20.8955 -0.268 3453 8493 331
-flake 8.5905 -0.759 628 10342 332
-flake 12.615499999999999 0.678 2210 6882 333
-flake 7.3025 0.499 3198 10350 334
-flake 16.7785 0.003 946 7344 336
-flake 3.6225 -0.662 3716 5547 337
-flake 12.0865 -0.498 2296 8593 339
-flake 9.8785 -0.898 3749 8501 342
-flake 5.7845 -0.523 237 6634 343
-flake 21.0565 -0.445 1967 6564 344
-flake 7.1875 0.974 2335 5611 346
-flake 20.182499999999997 -0.298 3018 5734 348
-flake 0.9545 -0.246 706 6319 353
-flake 19.676499999999997 -0.741 2089 10173 355
-flake 22.459500000000002 0.197 949 11984 357
-flake 4.4045 -0.933 3014 8798 358
-flake 11.2355 -0.14 396 7859 359
-flake 9.8785 0.656 2339 8178 361
-flake 7.716499999999999 -0.067 3627 10395 363
-flake 18.825499999999998 0.896 3337 9786 364
+flake 1.3915 -0.469 1100 8509 2
+flake 16.8705 -0.086 3648 5413 3
+flake 16.433500000000002 -0.282 2617 6473 7
+flake 16.8935 -0.179 1546 7765 8
+flake 7.1185 0.681 1378 6039 9
+flake 8.0845 0.19 3620 10278 10
+flake 2.4265000000000003 0.266 3138 9979 11
+flake 13.0755 0.048 3487 7342 13
+flake 20.9645 0.846 535 9560 15
+flake 15.2605 0.151 555 10729 16
+flake 22.206500000000002 -0.046 2310 6110 19
+flake 7.4405 0.677 1741 8101 22
+flake 13.765500000000001 0.928 996 7431 24
+flake 18.043499999999998 -0.159 2789 6520 29
+flake 8.7055 0.966 1084 9944 30
+flake 13.6735 0.699 2214 9970 33
+flake 19.170499999999997 -0.545 1694 9786 34
+flake 5.1405 0.591 2849 7538 35
+flake 14.179499999999999 0.282 3843 11592 36
+flake 3.5765 -0.012 2075 11806 37
+flake 4.3355 -0.42 3681 10371 39
+flake 19.1475 -0.802 995 6054 41
+flake 16.2725 0.575 3077 5833 42
+flake 0.8624999999999999 -0.715 1683 6973 43
+flake 11.7875 0.658 1382 5927 44
+flake 1.8055 0.095 224 11124 46
+flake 18.0205 -0.869 3038 8074 47
+flake 7.3255 0.75 656 7599 49
+flake 20.5275 0.071 1093 6987 55
+flake 0.7475 -0.05 2487 6626 56
+flake 4.4045 -0.671 361 8852 60
+flake 1.0465 0.111 2922 11949 62
+flake 18.1585 0.701 3765 10187 64
+flake 2.8635 0.355 2882 5582 66
+flake 9.6945 -0.978 3941 11361 68
+flake 18.4805 -0.777 359 10163 71
+flake 12.0865 0.024 938 11138 72
+flake 10.4075 0.235 3994 9758 73
+flake 6.750500000000001 0.027 418 6748 75
+flake 18.9865 -0.498 359 6218 76
+flake 3.1395000000000004 0.08 3560 11595 77
+flake 0.42550000000000004 0.203 3103 5772 81
+flake 7.4175 0.428 3048 9641 82
+flake 5.5315 0.065 1514 11120 83
+flake 2.0585 -0.936 1496 10052 86
+flake 11.051499999999999 -0.413 1709 11003 87
+flake 11.304499999999999 0.99 1642 11501 88
+flake 21.7465 -0.742 3126 11432 91
+flake 14.823500000000001 -0.502 300 9646 92
+flake 2.4265000000000003 -0.476 2836 9434 93
+flake 9.4415 0.833 446 8070 94
+flake 3.7605 0.82 2943 11105 95
+flake 22.1605 -0.487 2689 7538 96
+flake 7.969499999999999 -0.529 1288 5494 98
+flake 11.810500000000001 -0.069 2184 8740 99
+flake 22.5285 -0.334 288 5019 100
+flake 7.0264999999999995 0.419 2110 11597 101
+flake 13.0295 -0.122 2268 6494 108
+flake 8.4755 0.425 173 8735 109
+flake 20.9645 -0.401 1538 5235 110
+flake 19.4925 -0.026 41 11808 111
+flake 0.4025 -0.512 2297 9901 112
+flake 9.073500000000001 -0.587 2018 11777 114
+flake 13.926499999999999 -0.157 1354 6676 115
+flake 14.386499999999998 -0.717 1711 8606 116
+flake 10.7065 -0.633 14 7467 118
+flake 1.9895000000000003 -0.656 1377 10222 120
+flake 16.203500000000002 0.211 2259 7694 121
+flake 19.2625 0.119 3303 8705 123
+flake 13.374500000000001 0.726 2758 8802 124
+flake 17.8135 0.553 283 9501 125
+flake 13.811499999999999 -0.159 3951 11299 126
+flake 20.9645 -0.108 1130 5908 127
+flake 13.0525 0.607 2994 5121 128
+flake 22.551499999999997 -0.17 1383 5729 130
+flake 13.995500000000002 0.532 36 10922 131
+flake 15.053500000000001 0.633 2661 5153 132
+flake 15.5365 -0.899 2822 9181 133
+flake 13.4435 -0.802 2105 5377 135
+flake 14.754500000000002 -0.758 2042 9522 138
+flake 1.6905 -0.555 2592 5562 139
+flake 0.7475 0.433 94 11779 141
+flake 17.6525 0.989 2439 8371 149
+flake 7.4405 0.236 582 7382 150
+flake 11.6725 0.219 3884 8039 152
+flake 14.3175 0.586 1245 6950 155
+flake 1.2075 0.365 388 5884 156
+flake 20.113500000000002 -0.021 66 11736 157
+flake 19.2165 -0.897 2911 10349 158
+flake 16.2495 0.151 3328 11669 159
+flake 13.7195 -0.611 243 6651 162
+flake 14.616499999999998 0.026 355 8656 163
+flake 1.1615 -0.075 3149 10466 165
+flake 3.5765 0.602 448 9524 166
+flake 15.8815 -0.978 245 7195 167
+flake 20.6425 0.332 1320 7347 168
+flake 14.6625 0.249 3395 6843 169
+flake 10.7065 -0.199 3744 9161 170
+flake 12.7995 -0.149 887 11356 172
+flake 1.2995 0.727 3994 9006 173
+flake 11.0745 0.621 3765 9429 175
+flake 11.189499999999999 -0.816 3096 9250 177
+flake 13.742500000000001 0.262 824 11029 178
+flake 21.2865 0.151 2927 10058 179
+flake 17.8595 -0.627 3901 6953 180
+flake 7.6705000000000005 0.732 1419 8398 181
+flake 14.685500000000001 0.822 13 8278 182
+flake 4.8875 0.239 2075 8586 184
+flake 12.8685 0.325 78 11841 185
+flake 12.6385 0.774 1745 10538 189
+flake 2.7024999999999997 0.202 3259 7614 191
+flake 3.6685 -0.823 287 6768 192
+flake 9.6715 -0.206 3274 7298 194
+flake 13.6735 -0.712 1358 11493 196
+flake 9.6715 0.597 3698 11089 199
+flake 1.2535 0.968 1438 10442 201
+flake 11.2815 0.117 1749 11573 202
+flake 11.8335 0.358 3955 9754 203
+flake 5.7385 0.134 2521 5057 204
+flake 6.3134999999999994 0.763 3540 7847 205
+flake 0.9315 0.312 1701 11245 206
+flake 3.2775 0.792 518 9503 208
+flake 5.5315 -0.255 1092 7604 209
+flake 10.8675 -0.552 620 6570 211
+flake 10.9135 0.285 3752 7981 212
+flake 8.8435 -0.591 3500 6027 215
+flake 20.8265 -0.329 2687 7120 216
+flake 5.7615 -0.135 1012 5356 217
+flake 16.4795 0.842 193 9551 218
+flake 6.6355 0.95 2166 5377 219
+flake 18.8485 0.812 3484 7420 222
+flake 14.4095 0.957 2971 7866 223
+flake 17.6755 0.952 2946 11948 224
+flake 15.628499999999999 -0.797 3006 5491 225
+flake 1.4835 0.863 559 9393 227
+flake 7.0495 0.865 567 11580 228
+flake 4.8185 0.091 25 9516 229
+flake 1.2765 -0.004 2736 6104 231
+flake 20.343500000000002 -0.205 3589 7369 233
+flake 18.5955 -0.299 1546 5900 234
+flake 21.1025 -0.771 2749 5074 237
+flake 11.511499999999998 0.925 2936 8765 238
+flake 2.3575 0.763 2091 8902 239
+flake 20.0215 0.654 1732 5197 240
+flake 20.435499999999998 0.044 119 6466 241
+flake 5.094499999999999 0.94 3646 7103 242
+flake 9.7635 -0.019 150 9641 244
+flake 10.5455 -0.431 269 11573 245
+flake 13.5815 -0.399 803 5192 248
+flake 19.6075 -0.642 1032 10331 250
+flake 6.8655 -0.47 2531 9137 252
+flake 20.6885 0.476 3187 10522 255
+flake 21.7695 -0.605 2053 11864 256
+flake 2.7255 -0.557 730 6685 257
+flake 5.6465 0.442 3531 11169 258
+flake 3.8755 0.872 3334 8654 259
+flake 22.6205 0.554 2387 9791 261
+flake 15.789500000000002 -0.016 3621 10885 263
+flake 8.6595 0.455 3906 8039 266
+flake 4.3355 0.316 2083 10475 267
+flake 2.4955 0.647 881 8771 272
+flake 15.1915 -0.481 1096 11055 273
+flake 10.2465 0.666 1770 11088 274
+flake 5.7845 0.163 3339 7143 275
+flake 4.5425 0.579 2462 5414 277
+flake 1.6215 0.838 2421 5459 279
+flake 20.1595 0.358 976 6865 280
+flake 4.5195 0.927 1673 7965 281
+flake 22.3445 0.905 3785 9219 283
+flake 22.0915 -0.11 59 10148 285
+flake 10.7295 -0.547 226 8829 286
+flake 16.5945 0.878 2848 6419 288
+flake 5.6235 -0.824 848 11250 289
+flake 11.948500000000001 0.608 2540 11328 292
+flake 17.9055 -0.309 58 11777 294
+flake 5.3934999999999995 0.216 1719 11200 295
+flake 2.6334999999999997 0.9 2559 10049 296
+flake 11.4655 0.656 2322 6232 297
+flake 12.0405 -0.977 2138 6403 299
+flake 19.1935 0.077 2932 10839 300
+flake 5.7845 -0.147 1438 10272 301
+flake 7.1415 -0.748 2716 9677 302
+flake 3.5075 -0.195 3284 7222 303
+flake 2.1734999999999998 0.031 3095 9600 304
+flake 2.1275 0.937 1162 5979 305
+flake 15.4215 0.907 2758 10317 306
+flake 16.7325 0.53 458 6553 308
+flake 13.5355 0.727 3170 11431 310
+flake 11.488500000000002 -0.686 1463 7589 311
+flake 17.3995 0.105 482 8846 312
+flake 6.3134999999999994 0.599 3355 7190 316
+flake 17.4225 -0.527 2998 10149 317
+flake 7.785500000000001 0.858 2005 6040 320
+flake 2.0355 0.148 676 8685 322
+flake 11.7875 0.874 1004 7997 325
+flake 11.511499999999998 -0.881 203 6718 328
+flake 5.5315 -0.016 954 11482 330
+flake 5.3015 0.168 1110 7154 331
+flake 2.2425 0.509 3948 11209 332
+flake 2.6334999999999997 -0.647 1405 5205 333
+flake 4.5195 0.045 1508 11051 334
+flake 16.8705 -0.526 517 11918 336
+flake 22.6665 0.507 2394 6283 337
+flake 12.4545 -0.802 133 8417 339
+flake 9.4415 0.169 1720 7991 342
+flake 10.4765 0.814 3312 7320 343
+flake 17.560499999999998 0.669 1866 10786 344
+flake 15.628499999999999 -0.9 3791 6251 346
+flake 18.7795 0.576 2937 11022 348
+flake 20.0215 -0.761 3785 6515 353
+flake 10.7295 -0.383 2409 5931 355
+flake 6.1985 -0.903 2742 9412 357
+flake 7.1875 -0.282 253 10299 358
+flake 7.5095 0.109 3352 6660 359
+flake 2.2885 -0.856 2205 9395 361
+flake 3.3695 -0.001 1524 5176 363
+flake 6.1065000000000005 -0.18 1876 11911 364

@@ -182,7 +182,7 @@ component App
   derive glass = device.platform != "web" ? "native" : media.prefersReducedTransparency ? "frosted" : "clear"
   derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
   derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
-    : drawn.stage == "highlight" ? `The ${count(drawn.ornaments, "busiest day lights", "busiest days light")} up as ornaments`
+    : drawn.stage == "highlight" ? `The green days light up, then ${count(drawn.ornaments, "becomes an ornament", "become ornaments")}`
     : drawn.stage == "gathering" ? "The green days gather into a tree"
     : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes + drawn.dropped, "snowflake", "snowflakes")} ${lying}`
     : "")

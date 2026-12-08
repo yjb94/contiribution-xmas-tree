@@ -17,12 +17,8 @@ function year(green: number, levels: Level[] = LEVELS): Day[] {
 
 const greenOf = (days: Day[]) => days.filter((d) => d.count > 0);
 const ORNAMENTS = ['#E53935', '#2979FF'];
-// The green days with the most contributions, the most recent first among equals: 5 % of them, at least one.
-function biggest(days: Day[]): Day[] {
-  const green = greenOf(days);
-  return green.map((d) => ({ d, at: days.indexOf(d) })).sort((a, b) => b.d.count - a.d.count || b.at - a.at)
-    .slice(0, green.length ? Math.max(1, Math.floor(green.length * 0.05)) : 0).map(({ d }) => d);
-}
+// The green days a tree made ornaments.
+const ballsOf = (t: Planted, days: Day[]) => new Set(greenOf(days).filter((d) => t.roles.get(d) === 'ornament'));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const cells = (t: Planted) => t.grid.flatMap((row, r) => row.map((cell, c) => ({ r, c, cell })))
   .filter((x): x is { r: number; c: number; cell: Cell } => x.cell !== null);
@@ -54,9 +50,10 @@ describe.each(SIZES)('a year with %d green days', (green) => {
   const days = year(green);
   const trees = SEEDS.map((seed) => plant(days, generator(seed)));
 
-  test('has a cell per green day: its biggest days ornaments, the rest leaves in their level colours', () => {
-    const balls = new Set(biggest(days));
+  test('has a cell per green day: one ornament for every nine, the rest leaves in their level colours', () => {
     for (const t of trees) {
+      const balls = ballsOf(t, days);
+      expect(balls.size).toBe(Math.max(1, Math.floor(green / 9)));
       expect(ofKind(t, 'leaf', 'ornament').length).toBe(green);
       expect(ofKind(t, 'ornament').length).toBe(balls.size);
       expect(t.homes.size).toBe(green);
@@ -143,7 +140,7 @@ describe.each(SIZES)('a year with %d green days', (green) => {
   test('hangs its ornaments on the branches, never two touching, red and blue side by side', () => {
     for (const t of trees) {
       const balls = ofKind(t, 'ornament');
-      expect(balls.length).toBe(Math.max(1, Math.floor(green * 0.05)));
+      expect(balls.length).toBe(Math.max(1, Math.floor(green / 9)));
       const colours = [...balls].sort((a, b) => a.c - b.c || a.r - b.r).map(({ cell }) => cell.color);
       colours.forEach((colour, i) => i && expect(colour).not.toBe(colours[i - 1]));
       const leafy = (r: number, c: number) => t.grid[r]?.[c]?.kind === 'leaf';
@@ -169,8 +166,9 @@ describe.each(SIZES)('a year with %d green days', (green) => {
         for (let i = 0; i < starts.length; i++) expect(balls.filter(({ r }) => tierOf(r) === i).length).toBeGreaterThan(0);
       }
       expect(Math.abs(balls.filter(({ c }) => c < t.axis).length - balls.filter(({ c }) => c > t.axis).length)).toBeLessThanOrEqual(1);
-      if (balls.length < 3) continue;
-      // Within its tier an ornament is as likely high as low: they do not line its hem.
+      if (balls.length < 6) continue;
+      // Within its tier an ornament is as likely high as low: they do not line its hem. (With fewer than six,
+      // one row moves the mean by more than this allows.)
       const within = balls.map(({ r }) => {
         const rows = crown.filter((x) => tierOf(x.r) === tierOf(r)).map((x) => x.r);
         return (r - mean(rows)) / (Math.max(...rows) - Math.min(...rows) + 1);
@@ -180,8 +178,9 @@ describe.each(SIZES)('a year with %d green days', (green) => {
       for (const b of balls) {
         expect(Math.min(...balls.filter((o) => o !== b).map((o) => distance(o, b)))).toBeGreaterThanOrEqual(0.4 * spacing);
       }
-      // No part of the crown is far from an ornament.
-      for (const x of crown) expect(Math.min(...balls.map((b) => distance(b, x)))).toBeLessThanOrEqual(1.4 * spacing);
+      // No part of the crown is far from an ornament. The axis and the rows under the star hold none, a gap
+      // that does not shrink as the ornaments grow denser: a cell of slack for it.
+      for (const x of crown) expect(Math.min(...balls.map((b) => distance(b, x)))).toBeLessThanOrEqual(1.4 * spacing + 1);
     }
   });
 
@@ -247,11 +246,11 @@ describe('a year of even levels', () => {
 });
 
 describe('a year with a few green days', () => {
-  test('still makes a tree with a trunk, a star and its biggest day an ornament', () => {
+  test('still makes a tree with a trunk, a star and one of its days an ornament', () => {
     const days = year(8);
     const t = plant(days, generator(1));
     expect(ofKind(t, 'leaf').length).toBe(7);
-    const [r, c] = t.homes.get(biggest(days)[0])!;
+    const [r, c] = t.homes.get([...ballsOf(t, days)][0])!;
     expect(t.grid[r][c]?.kind).toBe('ornament');
     expect(ofKind(t, 'trunk').length).toBeGreaterThan(0);
     expect(ofKind(t, 'star').length).toBeGreaterThan(0);
@@ -259,20 +258,23 @@ describe('a year with a few green days', () => {
 });
 
 describe('the days a year becomes', () => {
-  test('its ornaments are the days with the most contributions, the most recent first among equals', () => {
-    const days = year(60);
+  test('its ornaments are one green day in each ninth of them through the year, picked by the seed', () => {
+    const days = year(90);
     const green = greenOf(days);
-    // The oldest green day has the most; three later ones tie for second, and only two places are left.
-    green[0].count = 50;
-    for (const i of [10, 30, 50]) green[i].count = 20;
-    const role = roles(days);
-    expect(green.filter((d) => role.get(d) === 'ornament')).toEqual([green[0], green[30], green[50]]);
-    expect(green.filter((d) => role.get(d) === 'leaf').length).toBe(57);
+    const picks = SEEDS.map((seed) => {
+      const role = roles(days, generator(seed));
+      expect(green.filter((d) => role.get(d) === 'leaf').length).toBe(80);
+      const balls = green.map((d, i) => (role.get(d) === 'ornament' ? i : -1)).filter((i) => i >= 0);
+      expect(balls.map((i) => Math.floor(i / 9))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+      return balls.join();
+    });
+    expect(roles(days, generator(1))).toEqual(roles(days, generator(1)));
+    expect(new Set(picks).size).toBeGreaterThan(1);
   });
 
   test('its last days without a contribution are the snow, one for each of 365 days less the green ones', () => {
     const days = [...year(100), { count: 0, level: 'NONE' as Level, week: 52, weekday: 1 }];
-    const role = roles(days);
+    const role = roles(days, generator(1));
     const snow = days.filter((d) => role.get(d) === 'snow');
     expect(snow.length).toBe(265);
     expect(role.has(days[1])).toBe(false);

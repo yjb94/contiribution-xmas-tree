@@ -262,7 +262,7 @@ test "while GitHub answers, the scene lays the year's calendar down and waits, a
   clock +1500
   expect state drawn.stage == "gathering"
 
-test "the busiest day lights up as an ornament between the calendar and the gathering"
+test "a green day lights up as an ornament between the calendar and the gathering"
   at "/tree?userName=octo"
   clock data
   clock +120
@@ -270,6 +270,7 @@ test "the busiest day lights up as an ornament between the calendar and the gath
   clock +1500
   expect state drawn.stage == "highlight"
   expect state drawn.ornaments == 1
+  expect state told == "The green days light up, then 1 becomes an ornament"
   expect state drawn.snow == "waiting"
   clock +1200
   expect state drawn.stage == "gathering"

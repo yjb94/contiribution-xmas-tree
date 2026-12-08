@@ -2132,7 +2132,7 @@ mod tests {
     }
 
     #[test]
-    fn the_biggest_day_pops_into_its_ball_in_place_once_the_green_days_have_while_the_rest_wait() {
+    fn an_ornament_day_pops_into_its_ball_in_place_once_the_green_days_have_while_the_rest_wait() {
         let world = decorated();
         let leaf = |s: f32| {
             let mut blocks: Vec<_> = world
