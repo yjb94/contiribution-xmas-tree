@@ -31,4 +31,4 @@ Preconditions:
 - Back은 앱이 그리는 유리 버튼(`back`)이고 `main`의 `navigationBack`이 가리킨다. 그래서 웹 호스트는 자기 Back을 그리지 않고, `back` 동작도 이 버튼을 누른다. iOS에서는 같은 버튼이 시스템 Back이 된다.
 - 링크의 앞부분은 웹에서 페이지의 실제 origin이다(`modules/web/index.js`). 테스트 서버의 포트는 실행마다 달라서 테스트는 링크 전체를 고정값과 비교하지 못하고 origin과 path를 따로 확인한다.
 - 네이티브 호스트에는 페이지 모듈이 없어서 빌드 설정 `SITE_URL`을 쓴다. 이 경로는 빌드해 본 적이 없다.
-- fixture는 `fake-week`다. 되돌릴 것은 없다.
+- fixture는 `fake-quiet-year`다. 되돌릴 것은 없다.

@@ -511,7 +511,9 @@ component App
                 EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
                   GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
-              scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
+              // Not the page's scroller: the route the page scrolls stays in flow at the window's top, so it would not
+              // move into the phone's frame when the window grows past a phone's width.
+              scroll document=false id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
                 opacity=(leaving ? 0 : 1) transition=(still ? "none" : "opacity 250ms ease-in")
                 view id="grid" resize=relaid position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   // With WebGPU the box grid and its DOM snow are not there at all while the scene will draw, so nothing
@@ -571,10 +573,10 @@ component App
                   translate="0px -100%" padding-bottom=13 pointer-events="none" aria-hidden=true font="-exact-footnote"
                   color="-exact-secondary-label" animation="appear 300ms both" -exact-exit-animation="fade 300ms both" testId="caption"
                   text "Loading contributions" opacity=(shown ? 0 : 1) transition="opacity 300ms ease-out"
-                  row position="absolute" left=0 top=0 opacity=(shown and not lifted ? 1 : 0) transition="opacity 300ms ease-out"
+                  row position="absolute" left=0 top=0 flex-wrap="wrap" opacity=(shown and not lifted ? 1 : 0) transition="opacity 300ms ease-out"
                     text (shown ? count(tree.total, "contribution", "contributions") : "") font-variant-numeric="tabular-nums"
                       opacity=0
-                    text " in the last year" white-space="pre"
+                    text " in the last year" white-space="pre-wrap"
                   if shown and not lifted
                     text count(tree.total, "contribution", "contributions") position="absolute" left=0 top=0
                       font-variant-numeric="tabular-nums" sharedElement="total" animation="appear 300ms both" testId="caption-count"
