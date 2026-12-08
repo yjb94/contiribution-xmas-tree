@@ -56,7 +56,7 @@ const SNOW_HASTE: f32 = 0.3;
 pub enum Look {
     /// A cube, a cell wide at size 1.
     Block,
-    /// A ball in the 3D view, its cell's box when flat.
+    /// A ball in the 3D view, a flat disc in the calendar.
     Ball,
     /// A five-pointed star, `size` cells from its centre to a point.
     Star,
@@ -122,8 +122,8 @@ pub struct Instance {
     pub below: f32,
     /// The star's turn about the vertical, in radians.
     pub spin: f32,
-    /// How far it takes on the flat view's look: a block inset and rounded as a box of the grid, a
-    /// ball squared into one.
+    /// How far it takes on the calendar's flat look: a block inset and rounded as a day's square, a
+    /// ball flattened into a disc.
     pub boxed: f32,
     pub rgb: Rgb,
 }
@@ -397,12 +397,6 @@ impl World {
     /// Every piece with the camera at `t`, 0 the 3D view and 1 flat, `s` seconds into the intro.
     pub fn pose(&self, t: f32, s: f32) -> Posed {
         let g = self.timeline.gathering(s);
-        // A ball stays round until the tree stands; after that it squares off as the view turns flat.
-        let round = if self.timeline.standing(s) < 0.0 {
-            0.0
-        } else {
-            t
-        };
         let flat = smoothstep(0.2, 0.8, t);
         let mut posed = Posed::default();
         for p in &self.pieces {
@@ -416,7 +410,7 @@ impl World {
                 size: p.size * folded,
                 below: p.below,
                 spin: STAR_FACING,
-                boxed: if p.look == Look::Ball { round } else { t },
+                boxed: t,
                 rgb: p.rgb,
             };
             match p.enter {
@@ -784,7 +778,7 @@ mod tests {
             "{settled:?}"
         );
         assert!(peak > 1.15 * settled.size, "it overshoots: {peak}");
-        assert_eq!(settled.boxed, 0.0, "round though the camera is flat");
+        assert_eq!(settled.boxed, 1.0, "a flat disc while the camera is flat");
         assert_eq!(settled.rgb, [0xff, 0, 0]);
         assert_eq!(
             [settled.at[0], settled.at[1]],
@@ -798,6 +792,6 @@ mod tests {
             (0.0, -1.0, BALL),
             "it hangs on its cell"
         );
-        assert_eq!(world.pose(1.0, f32::INFINITY).balls[0].boxed, 1.0);
+        assert_eq!(done.boxed, 0.0, "round once the camera has turned");
     }
 }

@@ -52,7 +52,7 @@ struct Instance {
   @location(1) size: f32,
   @location(2) below: f32,
   @location(3) spin: f32,
-  // how far it takes on the flat view's look: a block inset and rounded as a box of the grid, a ball squared into one
+  // how far it takes on the calendar's flat look: a block inset and rounded as a day's square, a ball flattened into a disc
   @location(4) boxed: f32,
   @location(5) rgb: vec4f,
 }
@@ -100,7 +100,7 @@ struct Ball {
   @location(3) @interpolate(flat) boxed: f32,
 }
 
-// A quad facing the eye, shaded as a sphere; it squares off into its cell's box as it takes on the flat look.
+// A quad facing the eye, shaded as a sphere; as it takes on the calendar's flat look it becomes a disc of its colour.
 @vertex
 fn ball_vs(@builtin(vertex_index) i: u32, b: Instance) -> Ball {
   let corner = CORNERS[i];
@@ -120,8 +120,7 @@ struct Shaded {
 
 @fragment
 fn ball_fs(in: Ball) -> Shaded {
-  let half = mix(in.radius, min(in.radius, 0.5 - view.look.y), in.boxed);
-  if (rounded(in.spot, half, mix(in.radius, view.look.z, in.boxed)) > 0.0) {
+  if (length(in.spot) > in.radius) {
     discard;
   }
   let rise = sqrt(max(in.radius * in.radius - dot(in.spot, in.spot), 0.0));
