@@ -36,6 +36,7 @@ shape Time
 shape Drawn
   presented: bool
   blocks: number
+  ornaments: number
 
 keyframes fall
   from translate="0px -100%"

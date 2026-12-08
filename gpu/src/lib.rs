@@ -1,5 +1,7 @@
 mod scene;
 mod tree_scene;
+mod view;
+mod world;
 
 use exact_gpu::Registry;
 
