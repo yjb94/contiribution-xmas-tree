@@ -63,6 +63,7 @@ component App
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
   derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
+    : drawn.stage == "highlight" ? `The ${count(drawn.ornaments, "busiest day lights", "busiest days light")} up as ornaments`
     : drawn.stage == "gathering" ? "The green days gather into a tree"
     : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes, "snowflake", "snowflakes")} ${drawn.snow == "settled" ? "on the ground" : "falling"}`
     : "")

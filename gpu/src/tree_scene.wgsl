@@ -52,14 +52,17 @@ struct Instance {
   @location(1) size: f32,
   @location(2) below: f32,
   @location(3) spin: f32,
-  @location(4) rgb: vec4f,
+  // how far it takes on the flat view's look: a block inset and rounded as a box of the grid, a ball squared into one
+  @location(4) boxed: f32,
+  @location(5) rgb: vec4f,
 }
 
 struct Block {
   @builtin(position) at: vec4f,
   @location(0) color: vec3f,
   @location(1) face: vec2f,
-  @location(2) @interpolate(flat) front: vec2f,
+  // x: 1 on the front face, y: half its side, z: its corner radius
+  @location(2) @interpolate(flat) front: vec3f,
 }
 
 @vertex
@@ -67,7 +70,7 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   let face = i / 6u;
   let corner = CORNERS[i % 6u];
   let progress = view.look.x;
-  let side = b.size * (1.0 - 2.0 * view.look.y * progress);
+  let side = b.size * (1.0 - 2.0 * view.look.y * b.boxed);
   var offset = (NORMALS[face] * 0.5 + US[face] * corner.x + VS[face] * corner.y) * vec3f(side, side, b.size);
   // The trunk reaches down to the 3D view's ground, and back up as the view turns flat.
   if (offset.y < 0.0) {
@@ -77,13 +80,13 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   out.at = view.matrix * vec4f(b.centre + offset, 1.0);
   out.color = b.rgb.rgb * mix(SHADES[face], 1.0, progress);
   out.face = corner * side;
-  out.front = vec2f(select(0.0, 1.0, face == 4u), side / 2.0);
+  out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
   return out;
 }
 
 @fragment
 fn block_fs(in: Block) -> @location(0) vec4f {
-  if (in.front.x > 0.5 && rounded(in.face, in.front.y, view.look.z * view.look.x) > 0.0) {
+  if (in.front.x > 0.5 && rounded(in.face, in.front.y, in.front.z) > 0.0) {
     discard;
   }
   return vec4f(encoded(in.color), 1.0);
@@ -94,9 +97,10 @@ struct Ball {
   @location(0) color: vec3f,
   @location(1) spot: vec2f,
   @location(2) @interpolate(flat) radius: f32,
+  @location(3) @interpolate(flat) boxed: f32,
 }
 
-// A quad facing the eye, shaded as a sphere; it squares off into its cell's box as the view turns flat.
+// A quad facing the eye, shaded as a sphere; it squares off into its cell's box as it takes on the flat look.
 @vertex
 fn ball_vs(@builtin(vertex_index) i: u32, b: Instance) -> Ball {
   let corner = CORNERS[i];
@@ -105,6 +109,7 @@ fn ball_vs(@builtin(vertex_index) i: u32, b: Instance) -> Ball {
   out.at = view.matrix * vec4f(b.centre, 1.0) + vec4f(out.spot * view.cell.xy, 0.0, 0.0);
   out.color = b.rgb.rgb;
   out.radius = b.size / 2.0;
+  out.boxed = b.boxed;
   return out;
 }
 
@@ -115,9 +120,8 @@ struct Shaded {
 
 @fragment
 fn ball_fs(in: Ball) -> Shaded {
-  let progress = view.look.x;
-  let half = mix(in.radius, min(in.radius, 0.5 - view.look.y), progress);
-  if (rounded(in.spot, half, mix(in.radius, view.look.z, progress)) > 0.0) {
+  let half = mix(in.radius, min(in.radius, 0.5 - view.look.y), in.boxed);
+  if (rounded(in.spot, half, mix(in.radius, view.look.z, in.boxed)) > 0.0) {
     discard;
   }
   let rise = sqrt(max(in.radius * in.radius - dot(in.spot, in.spot), 0.0));
@@ -127,8 +131,8 @@ fn ball_fs(in: Ball) -> Shaded {
   let shine = pow(max(dot(reflect(-light, normal), vec3f(0.0, 0.0, 1.0)), 0.0), 24.0);
   let round = in.color * (0.42 + 0.7 * diffuse) + vec3f(0.85 * shine);
   var out: Shaded;
-  out.color = vec4f(encoded(mix(round, in.color, progress)), 1.0);
-  out.depth = in.at.z - view.cell.z * mix(rise, in.radius, progress);
+  out.color = vec4f(encoded(mix(round, in.color, in.boxed)), 1.0);
+  out.depth = in.at.z - view.cell.z * mix(rise, in.radius, in.boxed);
   return out;
 }
 

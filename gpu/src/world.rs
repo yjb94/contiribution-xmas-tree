@@ -3,11 +3,11 @@
 //! about the axis and shaded the blocks by the same light as the leaves. The flat view squashes
 //! that depth, so every cell shows its nearest piece, which has the cell's colour.
 //!
-//! The pieces also know how they enter (`intro.rs`): a green day's square flies from the calendar
-//! to its cell's front block, everything else grows in, and the days without a contribution
-//! become the snow.
+//! The pieces also know how they enter (`intro.rs`): an ornament day pops into its ball where it
+//! lies in the calendar, then it and the other green days fly to their cells, everything else grows
+//! in, and the days without a contribution become the snow.
 
-use crate::intro::{self, Calendar, ARC, FLIGHT, GROW, HOLD, SPREAD, TURN_FROM};
+use crate::intro::{self, Calendar, Timeline, ARC, FLIGHT, GROW, SPREAD, TURN_FROM};
 use crate::scene::{Cell, Kind, Rgb, Scene, Spot};
 use crate::view::{ease_in_out_cubic, smoothstep, turn, Framing, Vec3, PITCH, YAW};
 
@@ -35,11 +35,16 @@ const TRUNK_FROM: f32 = 0.8;
 const TRUNK_ROW: f32 = 0.12;
 const FILL_FROM: f32 = TURN_FROM - 0.1;
 const BEHIND: f32 = 0.04;
-/// Balls pop on over `BALLS_OVER` from `BALLS_FROM`; the star spins in over `STAR_OVER`.
-const BALLS_FROM: f32 = 1.9;
-const BALLS_OVER: f32 = 0.5;
+/// The star spins in over `STAR_OVER` from `STAR_FROM`.
 const STAR_FROM: f32 = 1.9;
 const STAR_OVER: f32 = 0.9;
+/// A popped ball in the calendar is this many squares across and stands this far in front of them.
+/// The square shrinks away beneath it over `SHRINK` while it turns from the day's green to its own
+/// colour over `TINT`.
+const POP: f32 = 1.6;
+const POP_OUT: f32 = 0.5;
+const SHRINK: f32 = 0.12;
+const TINT: f32 = 0.15;
 /// A day without a contribution whitens over `WHITEN` before it falls; those days leave within
 /// this share of the time their flakes were given, so they are on their way by the time the
 /// tree stands.
@@ -72,6 +77,14 @@ pub enum Enter {
     Grow { from: f32, over: f32 },
     /// It is a green day's square, which leaves the calendar then and flies here.
     Fly { from: Vec3, rgb: Rgb, leave: f32 },
+    /// It is the `nth` ornament day's ball, which pops from its square in the calendar during the
+    /// highlight and leaves it like a `Fly`.
+    Pop {
+        from: Vec3,
+        rgb: Rgb,
+        nth: usize,
+        leave: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,6 +122,9 @@ pub struct Instance {
     pub below: f32,
     /// The star's turn about the vertical, in radians.
     pub spin: f32,
+    /// How far it takes on the flat view's look: a block inset and rounded as a box of the grid, a
+    /// ball squared into one.
+    pub boxed: f32,
     pub rgb: Rgb,
 }
 
@@ -147,6 +163,7 @@ pub struct World {
     pub pieces: Vec<Piece>,
     pub snow: Vec<Snowflake>,
     pub days: usize,
+    pub timeline: Timeline,
     leftovers: Vec<Leftover>,
     square: f32,
     snow_rgb: Rgb,
@@ -209,7 +226,6 @@ impl World {
                     Kind::Leaf | Kind::Trunk => pieces.extend(stack),
                     Kind::Ornament => {
                         pieces.extend(stack);
-                        front[row * scene.columns + column] = Some(pieces.len() - 1);
                         pieces.push(Piece {
                             look: Look::Ball,
                             fold: Fold::Both,
@@ -218,11 +234,10 @@ impl World {
                             size: BALL,
                             below: 0.0,
                             enter: Enter::Grow {
-                                from: BALLS_FROM + BALLS_OVER * scatter(pieces.len()),
+                                from: FILL_FROM,
                                 over: GROW,
                             },
                         });
-                        continue;
                     }
                     Kind::Star => {
                         star.push((at, rgb));
@@ -276,15 +291,25 @@ impl World {
                 becomes_snow[d] = true;
             }
         }
-        let mut k = 0;
+        let (mut k, mut balls) = (0, 0);
         for (i, day) in scene.days.iter().enumerate() {
             let at = calendar.at(day.week, day.weekday);
             if let Some(home) = day.home {
                 if let Some(p) = front[home.spot.row * scene.columns + home.spot.column] {
-                    pieces[p].enter = Enter::Fly {
-                        from: at,
-                        rgb: day.rgb,
-                        leave: leave(k),
+                    pieces[p].enter = if home.ornament {
+                        balls += 1;
+                        Enter::Pop {
+                            from: at,
+                            rgb: day.rgb,
+                            nth: balls - 1,
+                            leave: leave(k),
+                        }
+                    } else {
+                        Enter::Fly {
+                            from: at,
+                            rgb: day.rgb,
+                            leave: leave(k),
+                        }
                     };
                 }
                 k += 1;
@@ -350,6 +375,7 @@ impl World {
             pieces,
             snow,
             days: scene.days.len(),
+            timeline: Timeline::new(balls),
             leftovers,
             square: calendar.square,
             snow_rgb: scene.snow,
@@ -360,16 +386,23 @@ impl World {
 
     /// Seconds into the intro that the last flake lands.
     pub fn snow_ends(&self) -> f32 {
-        HOLD + self
-            .snow
-            .iter()
-            .map(|f| f.leave + f.fall)
-            .fold(0.0, f32::max)
+        -self.timeline.gathering(0.0)
+            + self
+                .snow
+                .iter()
+                .map(|f| f.leave + f.fall)
+                .fold(0.0, f32::max)
     }
 
     /// Every piece with the camera at `t`, 0 the 3D view and 1 flat, `s` seconds into the intro.
     pub fn pose(&self, t: f32, s: f32) -> Posed {
-        let g = s - HOLD;
+        let g = self.timeline.gathering(s);
+        // A ball stays round until the tree stands; after that it squares off as the view turns flat.
+        let round = if self.timeline.standing(s) < 0.0 {
+            0.0
+        } else {
+            t
+        };
         let flat = smoothstep(0.2, 0.8, t);
         let mut posed = Posed::default();
         for p in &self.pieces {
@@ -383,6 +416,7 @@ impl World {
                 size: p.size * folded,
                 below: p.below,
                 spin: STAR_FACING,
+                boxed: if p.look == Look::Ball { round } else { t },
                 rgb: p.rgb,
             };
             match p.enter {
@@ -400,6 +434,33 @@ impl World {
                         instance.at[1] += ARC * (std::f32::consts::PI * e).sin();
                         instance.size = folded * (self.square + (p.size - self.square) * e);
                         instance.rgb = mix_rgb(rgb, p.rgb, e);
+                    }
+                }
+                Enter::Pop {
+                    from,
+                    rgb,
+                    nth,
+                    leave,
+                } => {
+                    let since = self.timeline.popping(nth, s);
+                    let left = 1.0 - smoothstep(0.0, SHRINK, since);
+                    if left > 0.0 {
+                        posed.blocks.push(Instance {
+                            at: from,
+                            size: self.square * left,
+                            below: 0.0,
+                            spin: 0.0,
+                            boxed: t,
+                            rgb,
+                        });
+                    }
+                    let e = ease_in_out_cubic(((g - leave) / FLIGHT).clamp(0.0, 1.0));
+                    if e < 1.0 {
+                        let popped = POP * self.square * intro::spring(since);
+                        instance.at = mix3([from[0], from[1], POP_OUT], p.at, e);
+                        instance.at[1] += ARC * (std::f32::consts::PI * e).sin();
+                        instance.size = popped + (p.size - popped) * e;
+                        instance.rgb = mix_rgb(rgb, p.rgb, smoothstep(0.0, TINT, since));
                     }
                 }
             }
@@ -420,6 +481,7 @@ impl World {
                     size: self.square * left,
                     below: 0.0,
                     spin: 0.0,
+                    boxed: t,
                     rgb: l.rgb,
                 });
             }
@@ -436,6 +498,7 @@ impl World {
                         size: self.square + (flake - self.square) * w,
                         below: 0.0,
                         spin: 0.0,
+                        boxed: t,
                         rgb: mix_rgb(rgb, self.snow_rgb, w),
                     });
                     continue;
@@ -462,6 +525,7 @@ impl World {
                 size: flake,
                 below: 0.0,
                 spin: 0.0,
+                boxed: t,
                 rgb: self.snow_rgb,
             });
         }
@@ -475,11 +539,6 @@ fn mix3(a: Vec3, b: Vec3, t: f32) -> Vec3 {
 
 fn mix_rgb(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [0, 1, 2].map(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
-}
-
-/// A spread of 0 to 1 that looks unordered, for the `n`th of something.
-fn scatter(n: usize) -> f32 {
-    (n as f32 * 0.618_034).fract()
 }
 
 /// The farthest any leaf, ornament or trunk cell lies from the axis, in columns.
@@ -529,6 +588,7 @@ fn ground(scene: &Scene) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::intro::{HIGHLIGHT, HOLD};
 
     const DONE: f32 = f32::INFINITY;
     const HEAD: &str = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint m leaf 00aa00\npaint o ornament ff0000\npaint s star ffff00\npaint t trunk 884400\npaint e empty 333333\n";
@@ -684,5 +744,60 @@ mod tests {
             "the empty day without a flake faded"
         );
         assert_eq!(done.blocks.iter().filter(|b| b.rgb == [0xff; 3]).count(), 1);
+    }
+
+    /// A day that becomes the leaf at the top, then one that becomes the ornament below it.
+    fn decorated() -> World {
+        let mut text = String::from(HEAD);
+        text += "row .....\nrow .....\nrow ..l..\nrow .lol.\nrow ..t..\n";
+        text += "day 0 5 l leaf 2 2\nday 0 6 m ornament 2 3\n";
+        World::new(&Scene::parse(&text).unwrap())
+    }
+
+    #[test]
+    fn the_biggest_day_pops_into_its_ball_in_place_while_the_rest_wait() {
+        let world = decorated();
+        let still = |s: f32| {
+            let mut blocks: Vec<_> = world
+                .pose(1.0, s)
+                .blocks
+                .into_iter()
+                .filter(|b| b.rgb == [0, 0xff, 0])
+                .map(|b| (b.at, b.size))
+                .collect();
+            blocks.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+            blocks
+        };
+        assert_eq!(still(HOLD - 0.01), still(HOLD + HIGHLIGHT - 0.01));
+        assert!(world.pose(1.0, HOLD - 0.01).balls.is_empty());
+
+        let ball = |s: f32| world.pose(1.0, s).balls[0];
+        let square = world.square;
+        let start = HOLD - world.timeline.popping(0, HOLD);
+        let sizes: Vec<f32> = (1..60)
+            .map(|i| ball(start + i as f32 * 0.01).size)
+            .collect();
+        let peak = sizes.iter().cloned().fold(0.0, f32::max);
+        let settled = ball(HOLD + HIGHLIGHT - 0.01);
+        assert!(
+            (settled.size - POP * square).abs() < 0.03 * square,
+            "{settled:?}"
+        );
+        assert!(peak > 1.15 * settled.size, "it overshoots: {peak}");
+        assert_eq!(settled.boxed, 0.0, "round though the camera is flat");
+        assert_eq!(settled.rgb, [0xff, 0, 0]);
+        assert_eq!(
+            [settled.at[0], settled.at[1]],
+            [ball(start + 0.01).at[0], ball(start + 0.01).at[1]],
+            "it pops where its day lies"
+        );
+
+        let done = world.pose(0.0, f32::INFINITY).balls[0];
+        assert_eq!(
+            (done.at[0], done.at[1], done.size),
+            (0.0, -1.0, BALL),
+            "it hangs on its cell"
+        );
+        assert_eq!(world.pose(1.0, f32::INFINITY).balls[0].boxed, 1.0);
     }
 }

@@ -171,6 +171,7 @@ function judgeCalendar(image, days, gridColours) {
   const greens = [...byLevel].filter(([level]) => leafy.has(level)).flatMap(([, set]) => [...set]);
   const fromTheTree = greens.length === leafy.size && greens.every((rgb) => gridColours.has(rgb));
   return {
+    layout: { x0: Math.min(...xs), y0: Math.min(...ys), pitch },
     ok: squares.length === days.length && placed === days.length && onePerLevel && fromTheTree,
     text: `${squares.length} squares for ${days.length} days in ${weeks} weeks, ${placed} at their week and weekday; colours by level ${JSON.stringify(Object.fromEntries([...byLevel].map(([l, set]) => [l, [...set]])))}, one per level: ${onePerLevel}, green ones with leaves are the tree's: ${fromTheTree}`,
   };
@@ -229,30 +230,101 @@ requestAnimationFrame(look);`;
 const SHOWN = `(() => { const s = document.querySelector('[data-testid="scene"]'); return !!s && !s.inert && !!s.querySelector("canvas"); })()`;
 const BUSY = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-busy")`;
 const PRESSED = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-pressed")`;
-const stageOf = (description) => /^A year/.test(description) ? "calendar" : /^The green days/.test(description) ? "gathering" : /^A tree/.test(description) ? "tree" : "";
+const stageOf = (description) => /^A year/.test(description) ? "calendar" : /^The \d+ busiest days? lights? up/.test(description) ? "highlight"
+  : /^The green days/.test(description) ? "gathering" : /^A tree/.test(description) ? "tree" : "";
 
-// Screenshots of the intro, each with the stage the scene announced, until the tree stands. One
-// click lands half a second into the gathering, which the scene must ignore.
+// Screenshots of the intro, each with the stage the scene announced, until the tree stands. A
+// click lands 0.3 s into the highlight and another half a second into the gathering, which the
+// scene must ignore.
 async function followIntro(page, box) {
   const frames = [];
   const began = Date.now();
-  let clicked = null;
+  const clicks = {};
   while (Date.now() - began < 30000) {
     const description = await page.ev(DESCRIPTION);
     const busy = await page.ev(BUSY);
     const image = await shot(page, box);
-    const stage = stageOf(description);
+    // A frame taken while the stage changed belongs to neither.
+    const stage = stageOf(description) === stageOf(await page.ev(DESCRIPTION)) ? stageOf(description) : "";
     frames.push({ ms: Date.now() - began, stage, busy, image });
-    const gathering = frames.find((f) => f.stage === "gathering");
-    if (!clicked && gathering && Date.now() - began - gathering.ms > 500) {
-      for (const type of ["mousePressed", "mouseReleased"]) {
-        await page.send("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 });
+    for (const [during, after] of [["highlight", 300], ["gathering", 500]]) {
+      const first = frames.find((f) => f.stage === during);
+      if (!clicks[during] && first && Date.now() - began - first.ms > after) {
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await page.send("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 });
+        }
+        clicks[during] = { ms: Date.now() - began, pressed: await page.ev(PRESSED) };
       }
-      clicked = { ms: Date.now() - began, pressed: await page.ev(PRESSED) };
     }
     if (stage === "tree") break;
   }
-  return { frames, clicked };
+  return { frames, clicks };
+}
+
+// An ornament ball's pixel, lit or in shade: red or blue well apart from the calendar's greens,
+// its empty days' blue-grey and the sky.
+const ornamentish = (rgb, i) => {
+  const [r, g, b] = [rgb[i], rgb[i + 1], rgb[i + 2]];
+  return (r > 80 && r - g > 60 && r - b > 50) || (b > 80 && b - r > 80 && b - g > 40);
+};
+
+// The highlight: the stages come in order; while the busiest days pop, nothing else in the
+// calendar moves; when it ends, the days in ornament colours are exactly the busiest days of the
+// reply; and a ball swells past its final size on the way, measured across its middle row.
+function judgeHighlight(frames, days, layout) {
+  const balls = ornamentDays(days);
+  const stages = frames.map((f) => f.stage).filter((s, i, all) => s && s !== all[i - 1]);
+  const order = balls.length ? ["calendar", "highlight", "gathering", "tree"] : ["calendar", "gathering", "tree"];
+  const ordered = JSON.stringify(stages) === JSON.stringify(order);
+  const lit = frames.filter((f) => f.stage === "highlight");
+  if (!balls.length) {
+    return { ok: ordered && lit.length === 0, text: `no green day, so no ornament and no highlight: stages ${JSON.stringify(stages)}` };
+  }
+  const before = frames.filter((f) => f.stage === "calendar").at(-1);
+  const { width } = before.image;
+  const centre = (d) => [Math.round(layout.x0 + d.week * layout.pitch), Math.round(layout.y0 + d.weekday * layout.pitch)];
+  const masked = new Uint8Array(width * before.image.height);
+  const reach = 1.25 * layout.pitch;
+  for (const d of balls) {
+    const [cx, cy] = centre(d);
+    for (let y = Math.max(0, Math.floor(cy - reach)); y <= Math.min(before.image.height - 1, cy + reach); y++) {
+      for (let x = Math.max(0, Math.floor(cx - reach)); x <= Math.min(width - 1, cx + reach); x++) {
+        if ((x - cx) ** 2 + (y - cy) ** 2 <= reach ** 2) masked[y * width + x] = 1;
+      }
+    }
+  }
+  const moved = lit.map((f) => {
+    let n = 0;
+    for (let p = 0; p < masked.length; p++) {
+      if (masked[p]) continue;
+      const i = p * 3;
+      if (Math.max(...[0, 1, 2].map((c) => Math.abs(f.image.rgb[i + c] - before.image.rgb[i + c]))) > TOLERANCE) n++;
+    }
+    return n;
+  });
+  const end = lit.at(-1)?.image;
+  const shown = end ? days.filter((d) => { const [x, y] = centre(d); return ornamentish(end.rgb, (y * width + x) * 3); }) : [];
+  const key = (d) => `${d.week},${d.weekday}`;
+  const same = shown.length === balls.length && shown.every((d) => balls.some((b) => key(b) === key(d)));
+  // Across the middle row of a ball with no other ball beside it in that row.
+  const across = (image, [cx, cy]) => {
+    let left = cx, right = cx;
+    if (!ornamentish(image.rgb, (cy * width + cx) * 3)) return 0;
+    while (left > 0 && ornamentish(image.rgb, (cy * width + left - 1) * 3)) left--;
+    while (right < width - 1 && ornamentish(image.rgb, (cy * width + right + 1) * 3)) right++;
+    return right - left + 1;
+  };
+  const alone = balls.filter((b) => balls.every((o) => o === b || o.weekday !== b.weekday || Math.abs(o.week - b.week) > 1));
+  const swells = alone.map((b) => {
+    const widths = lit.map((f) => across(f.image, centre(b)));
+    return { peak: Math.max(...widths), last: widths.at(-1) };
+  }).filter((w) => w.last > 0);
+  const swell = Math.max(0, ...swells.map((w) => w.peak / w.last));
+  return {
+    ok: ordered && lit.length >= 3 && moved.every((n) => n === 0) && same && swell >= 1.12,
+    lit,
+    text: `stages ${JSON.stringify(stages)}; ${lit.length} highlight frames over ${lit.length ? lit.at(-1).ms - lit[0].ms : 0} ms, pixels changed away from the busiest days in each: ${JSON.stringify(moved)}; at its end ${shown.length} days show ornament colours, the reply's ${balls.length} busiest: ${same}; widest swell ${swell.toFixed(2)}x a ball's final width (${swells.map((w) => `${w.peak}/${w.last}`).join(" ")} px across ${swells.length} lone balls, limit 1.12)`,
+  };
 }
 
 // Polls the scene's description until it matches; the scene announces its state, so nothing
@@ -328,7 +400,8 @@ async function withWebGpu() {
     judge(presented, "the canvas presented a frame (WebGPU drew)");
 
     const early = await page.ev("window.__early");
-    const { frames: intro, clicked } = await followIntro(page, box);
+    const { frames: intro, clicks } = await followIntro(page, box);
+    const clicked = clicks.gathering;
     const announced = intro.filter((f) => f.stage);
     const calendar = announced.find((f) => f.stage === "calendar");
     const days = calendarOf(await reply);
@@ -337,6 +410,14 @@ async function withWebGpu() {
     const year = calendar ? judgeCalendar(calendar.image, days, gridColours) : { ok: false, text: "no calendar frame" };
     judge(early?.boxes === 0 && announced[0]?.stage === "calendar" && year.ok,
       `9. the intro opens on the year's calendar: the box grid showed in ${early?.boxes} of the ${early?.frames} frames before the canvas did; first announced stage "${announced[0]?.stage}"; ${year.text} (9-calendar.png)`);
+    const highlight = calendar ? judgeHighlight(intro, days, year.layout) : { ok: false, text: "no calendar frame", lit: [] };
+    if (highlight.lit?.length) {
+      savePng(path.join(OUT, "16-highlight.png"), highlight.lit[Math.floor(highlight.lit.length / 3)].image);
+      savePng(path.join(OUT, "16-highlight-end.png"), highlight.lit.at(-1).image);
+    }
+    const ignored = !clicks.highlight || clicks.highlight.pressed === "false";
+    judge(highlight.ok && ignored,
+      `16. the busiest days pop into ornaments before the gathering: ${highlight.text}; ${clicks.highlight ? `a click at ${clicks.highlight.ms} ms left aria-pressed ${clicks.highlight.pressed}` : "no highlight to click"} (16-highlight.png, 16-highlight-end.png)`);
     const gathering = intro.filter((f) => f.stage === "gathering");
     const moving = gathering.filter((f, i) => i > 0 && differing(f.image, gathering[i - 1].image) > SAME).length;
     const end = intro.find((f) => f.stage === "tree");

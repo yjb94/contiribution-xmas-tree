@@ -1,12 +1,22 @@
-//! The tree's entrance. The year's calendar holds a moment; then each green day flies to its cell
-//! while the camera turns from flat to the 3D view and the rest of the tree grows in around the
-//! days, and the days without a contribution turn to snow and fall. Every pose is a function of
-//! the seconds since the scene arrived, so a clock that jumps lands on the right frame.
+//! The tree's entrance. The year's calendar holds a moment; then its biggest days pop one by one
+//! into ornaments where they lie; then each green day flies to its cell while the camera turns from
+//! flat to the 3D view and the rest of the tree grows in around the days, and the days without a
+//! contribution turn to snow. Every pose is a function of the seconds since the scene arrived, so a
+//! clock that jumps lands on the right frame.
 
 use crate::view::{ease_in_out_cubic, Vec3};
 
 /// Seconds the calendar holds before anything moves.
 pub const HOLD: f32 = 1.3;
+/// The highlight lasts this long however many ornaments pop: the first pops `POP_FROM` in, the
+/// last `POP_SPREAD` after it, the rest evenly between, and each has settled before it ends.
+pub const HIGHLIGHT: f32 = 1.2;
+const POP_FROM: f32 = 0.1;
+const POP_SPREAD: f32 = 0.6;
+/// The pop's spring: how little it is damped, so it overshoots by about a quarter, and how fast
+/// it swings, in radians per second, so its first peak comes a fifth of a second in.
+const DAMPING: f32 = 0.4;
+const SWING: f32 = 18.0;
 /// Green days leave the calendar over this long, in its order, each flying for `FLIGHT`.
 pub const SPREAD: f32 = 1.1;
 pub const FLIGHT: f32 = 0.9;
@@ -28,35 +38,83 @@ const SQUARE: f32 = 0.82;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     Calendar,
+    Highlight,
     Gathering,
     Tree,
 }
 
 impl Stage {
-    /// The stage `s` seconds into the intro.
-    pub fn at(s: f32) -> Stage {
-        if s < HOLD {
-            Stage::Calendar
-        } else if s < HOLD + GATHER {
-            Stage::Gathering
-        } else {
-            Stage::Tree
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Stage::Calendar => "calendar",
+            Stage::Highlight => "highlight",
             Stage::Gathering => "gathering",
             Stage::Tree => "tree",
         }
     }
 }
 
-/// The camera `s` seconds into the intro, 1 flat and 0 the 3D view; none once the intro is over.
-pub fn camera(s: f32) -> Option<f32> {
-    (s < HOLD + GATHER)
-        .then(|| 1.0 - ease_in_out_cubic(((s - HOLD - TURN_FROM) / TURN).clamp(0.0, 1.0)))
+/// When each stage begins for a tree with so many ornaments; one without any skips the highlight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timeline {
+    ornaments: usize,
+    highlight: f32,
+}
+
+impl Timeline {
+    pub fn new(ornaments: usize) -> Timeline {
+        Timeline {
+            ornaments,
+            highlight: if ornaments > 0 { HIGHLIGHT } else { 0.0 },
+        }
+    }
+
+    /// Seconds into the gathering, `s` seconds into the intro; negative before it begins.
+    pub fn gathering(&self, s: f32) -> f32 {
+        s - HOLD - self.highlight
+    }
+
+    /// Seconds since the tree stood.
+    pub fn standing(&self, s: f32) -> f32 {
+        self.gathering(s) - GATHER
+    }
+
+    pub fn stage(&self, s: f32) -> Stage {
+        if s < HOLD {
+            Stage::Calendar
+        } else if self.gathering(s) < 0.0 {
+            Stage::Highlight
+        } else if self.standing(s) < 0.0 {
+            Stage::Gathering
+        } else {
+            Stage::Tree
+        }
+    }
+
+    /// The camera, 1 flat and 0 the 3D view; none once the intro is over.
+    pub fn camera(&self, s: f32) -> Option<f32> {
+        let g = self.gathering(s);
+        (g < GATHER).then(|| 1.0 - ease_in_out_cubic(((g - TURN_FROM) / TURN).clamp(0.0, 1.0)))
+    }
+
+    /// Seconds since the `k`th ornament, counted in the order of the year, began to pop.
+    pub fn popping(&self, k: usize, s: f32) -> f32 {
+        let share = match self.ornaments {
+            0 | 1 => 0.5,
+            n => k as f32 / (n - 1) as f32,
+        };
+        s - HOLD - POP_FROM - POP_SPREAD * share
+    }
+}
+
+/// A damped spring let go from 0 toward 1, `t` seconds on: it passes 1, swings back and settles.
+pub fn spring(t: f32) -> f32 {
+    if t <= 0.0 {
+        return 0.0;
+    }
+    let swing = SWING * (1.0 - DAMPING * DAMPING).sqrt();
+    let decay = (-DAMPING * SWING * t).exp();
+    1.0 - decay * ((swing * t).cos() + DAMPING * SWING / swing * (swing * t).sin())
 }
 
 /// How far a piece has grown, `g` seconds into the gathering, that starts at `from` and takes
@@ -104,17 +162,51 @@ mod tests {
 
     #[test]
     fn the_stages_follow_one_clock() {
-        assert_eq!(Stage::at(0.0), Stage::Calendar);
-        assert_eq!(Stage::at(HOLD), Stage::Gathering);
-        assert_eq!(Stage::at(HOLD + GATHER), Stage::Tree);
-        assert_eq!(Stage::at(f32::INFINITY), Stage::Tree);
-        assert_eq!(camera(0.0), Some(1.0));
-        assert_eq!(camera(HOLD + TURN_FROM), Some(1.0));
+        let timeline = Timeline::new(3);
+        let stages = [
+            0.0,
+            HOLD,
+            HOLD + HIGHLIGHT,
+            HOLD + HIGHLIGHT + GATHER,
+            f32::INFINITY,
+        ]
+        .map(|s| timeline.stage(s));
+        use Stage::*;
+        assert_eq!(stages, [Calendar, Highlight, Gathering, Tree, Tree]);
+        let after = HOLD + HIGHLIGHT;
+        assert_eq!(timeline.camera(0.0), Some(1.0));
+        assert_eq!(timeline.camera(after + TURN_FROM), Some(1.0));
         assert_eq!(
-            camera(HOLD + GATHER - 0.0001).map(|t| t < 0.001),
+            timeline.camera(after + GATHER - 0.0001).map(|t| t < 0.001),
             Some(true)
         );
-        assert_eq!(camera(HOLD + GATHER), None);
+        assert_eq!(timeline.camera(after + GATHER), None);
+    }
+
+    #[test]
+    fn a_tree_without_ornaments_has_no_highlight() {
+        let timeline = Timeline::new(0);
+        assert_eq!(timeline.stage(HOLD), Stage::Gathering);
+        assert_eq!(timeline.stage(HOLD + GATHER + 0.001), Stage::Tree);
+    }
+
+    #[test]
+    fn the_ornaments_pop_in_turn_and_settle_within_the_highlight() {
+        for n in [1, 2, 18] {
+            let timeline = Timeline::new(n);
+            let starts: Vec<f32> = (0..n).map(|k| -timeline.popping(k, HOLD)).collect();
+            assert!(starts.windows(2).all(|w| w[0] < w[1]), "{starts:?}");
+            assert!(starts.iter().all(|&s| s > 0.0 && s + 0.45 < HIGHLIGHT));
+        }
+    }
+
+    #[test]
+    fn the_spring_overshoots_once_and_settles() {
+        assert_eq!(spring(0.0), 0.0);
+        let curve: Vec<f32> = (0..=120).map(|i| spring(i as f32 / 100.0)).collect();
+        let peak = curve.iter().cloned().fold(0.0, f32::max);
+        assert!((1.2..1.32).contains(&peak), "peak {peak}");
+        assert!(curve[45..].iter().all(|x| (x - 1.0).abs() < 0.05));
     }
 
     #[test]

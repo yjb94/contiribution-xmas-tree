@@ -76,7 +76,7 @@ test "tapping the tree turns it flat and back, and the next tree starts in 3D"
   tap "submit"
   clock data
   clock settle
-  clock +5000
+  clock +6000
   expect state drawn.stage == "tree"
   expect state flat == false
   tap "scene"
@@ -101,7 +101,7 @@ test "the tree opens on the year's calendar, ignores taps, and gathers into a tr
   expect state drawn.snow == "waiting"
   tap "scene"
   expect state flat == false
-  clock +1500
+  clock +2700
   expect state drawn.stage == "gathering"
   tap "scene"
   expect state flat == false
@@ -110,6 +110,30 @@ test "the tree opens on the year's calendar, ignores taps, and gathers into a tr
   expect state drawn.snow == "falling"
   tap "scene"
   expect state flat == true
+
+test "the busiest day lights up as an ornament between the calendar and the gathering"
+  at "/tree?userName=octo"
+  clock data
+  expect state drawn.stage == "calendar"
+  clock +1500
+  expect state drawn.stage == "highlight"
+  expect state drawn.ornaments == 1
+  expect state drawn.snow == "waiting"
+  tap "scene"
+  expect state flat == false
+  clock +1200
+  expect state drawn.stage == "gathering"
+
+test "a year without a green day goes from its calendar straight to gathering"
+  answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]}]}}}}}
+  at "/tree?userName=idle"
+  clock data
+  expect state drawn.stage == "calendar"
+  clock +1500
+  expect state drawn.stage == "gathering"
+  expect state drawn.ornaments == 0
+  clock +3000
+  expect state drawn.stage == "tree"
 
 test "Reduce Motion opens on the finished tree with its snow down"
   prefer prefers-reduced-motion reduce
@@ -123,7 +147,7 @@ test "another user's tree opens on its calendar again"
   type "username" "octo"
   tap "submit"
   clock data
-  clock +5000
+  clock +6000
   expect state drawn.stage == "tree"
   tap "back"
   clock settle
@@ -131,5 +155,5 @@ test "another user's tree opens on its calendar again"
   tap "submit"
   clock data
   expect state drawn.stage == "calendar"
-  clock +5000
+  clock +6000
   expect state drawn.stage == "tree"

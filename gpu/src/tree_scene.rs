@@ -5,7 +5,7 @@
 
 use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 
-use crate::intro::{self, Stage};
+use crate::intro::Stage;
 use crate::scene::Scene;
 use crate::view::{ease_in_out_cubic, Camera};
 use crate::world::{Instance, Look, World};
@@ -124,10 +124,10 @@ impl TreeScene {
 
 fn bytes(instances: &[Instance], out: &mut Vec<u8>) {
     for i in instances {
-        for v in [i.at[0], i.at[1], i.at[2], i.size, i.below, i.spin] {
+        for v in [i.at[0], i.at[1], i.at[2], i.size, i.below, i.spin, i.boxed] {
             out.extend(v.to_le_bytes());
         }
-        out.extend([i.rgb[0], i.rgb[1], i.rgb[2], 255, 0, 0, 0, 0]);
+        out.extend([i.rgb[0], i.rgb[1], i.rgb[2], 255]);
     }
 }
 
@@ -185,13 +185,16 @@ impl Surface for TreeScene {
             self.raw = goal;
         }
         let s = self.seconds(now);
-        let stage = Stage::at(s);
-        let t = intro::camera(s).unwrap_or_else(|| ease_in_out_cubic(self.raw));
+        let timeline = self.world.as_ref().map(|w| w.timeline);
+        let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
+        let t = timeline
+            .and_then(|tl| tl.camera(s))
+            .unwrap_or_else(|| ease_in_out_cubic(self.raw));
         let mut settled = true;
         if let Some(world) = self.world.take() {
             settled = s >= world.snow_ends();
             let snow = match stage {
-                Stage::Calendar => "waiting",
+                Stage::Calendar | Stage::Highlight => "waiting",
                 _ if settled => "settled",
                 _ => "falling",
             };
@@ -340,7 +343,7 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Gpu {
         immediate_size: 0,
     });
     let attributes = wgpu::vertex_attr_array![
-        0 => Float32x3, 1 => Float32, 2 => Float32, 3 => Float32, 4 => Unorm8x4
+        0 => Float32x3, 1 => Float32, 2 => Float32, 3 => Float32, 4 => Float32, 5 => Unorm8x4
     ];
     let instances = [Some(wgpu::VertexBufferLayout {
         array_stride: STRIDE,
