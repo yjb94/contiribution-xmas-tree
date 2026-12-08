@@ -60,6 +60,8 @@ shape Device
   platform: string
 
 shape Media
+  width: number
+  height: number
   prefersReducedMotion: bool
   prefersReducedTransparency: bool
 
@@ -86,6 +88,24 @@ keyframes shake
 routes nav
   home "/"
     tree "/tree"
+
+// On the web, a window wider than a phone shows the app in an iPhone Air: its display in points, the safe areas of its
+// status bar and home indicator, and the bezel round it. The outlines are the display's continuous 62 pt corners and
+// that outline offset outward along its normals, 4 pt for the glass and 12 pt for the rim, from the demos launcher's
+// web frame (home/web-phone.contract).
+fn phoneWidest(): number = 430
+fn airW(): number = 420
+fn airH(): number = 912
+fn airTop(): number = 62
+fn airBottom(): number = 34
+fn bezel(): number = 12
+fn frameW(): number = airW() + 2 * bezel()
+fn frameH(): number = airH() + 2 * bezel()
+// The frame fits the window with 24 pt round it and never grows past its own size.
+fn frameScale(w: number, h: number): number = min(1, min((h - 48) / frameH(), (w - 48) / frameW()))
+fn airDisplayPath(): string = "M94.78 0L325.22 0C352.51 0 366.16 0 380.85 4.64C396.88 10.48 409.52 23.12 415.36 39.15C420 53.84 420 67.49 420 94.78L420 817.22C420 844.51 420 858.16 415.36 872.85C409.52 888.88 396.88 901.52 380.85 907.36C366.16 912 352.51 912 325.22 912L94.78 912C67.49 912 53.84 912 39.15 907.36C23.12 901.52 10.48 888.88 4.64 872.85C0 858.16 0 844.51 0 817.22L0 94.78C0 67.49 0 53.84 4.64 39.15C10.48 23.12 23.12 10.48 39.15 4.64C53.84 0 67.49 0 94.78 0Z"
+fn airRimPath(): string = "M106.78 0L337.22 0L343.78 0L349.86 0.02L355.52 0.07L360.82 0.18L365.81 0.35L370.56 0.61L375.12 0.98L379.53 1.48L383.84 2.13L388.08 2.96L392.28 3.98L396.46 5.2L396.96 5.36L401.71 7.3L406.28 9.56L410.65 12.13L414.8 15L418.73 18.16L422.41 21.59L425.84 25.27L429 29.2L431.87 33.35L434.44 37.72L436.7 42.29L438.64 47.04L438.8 47.54L440.02 51.72L441.04 55.92L441.87 60.16L442.52 64.47L443.02 68.88L443.39 73.44L443.65 78.19L443.82 83.18L443.93 88.48L443.98 94.14L444 100.22L444 106.78L444 829.22L444 835.78L443.98 841.86L443.93 847.52L443.82 852.82L443.65 857.81L443.39 862.56L443.02 867.12L442.52 871.53L441.87 875.84L441.04 880.08L440.02 884.28L438.8 888.46L438.64 888.96L436.7 893.71L434.44 898.28L431.87 902.65L429 906.8L425.84 910.73L422.41 914.41L418.73 917.84L414.8 921L410.65 923.87L406.28 926.44L401.71 928.7L396.96 930.64L396.46 930.8L392.28 932.02L388.08 933.04L383.84 933.87L379.53 934.52L375.12 935.02L370.56 935.39L365.81 935.65L360.82 935.82L355.52 935.93L349.86 935.98L343.78 936L337.22 936L106.78 936L100.22 936L94.14 935.98L88.48 935.93L83.18 935.82L78.19 935.65L73.44 935.39L68.88 935.02L64.47 934.52L60.16 933.87L55.92 933.04L51.72 932.02L47.54 930.8L47.04 930.64L42.29 928.7L37.72 926.44L33.35 923.87L29.2 921L25.27 917.84L21.59 914.41L18.16 910.73L15 906.8L12.13 902.65L9.56 898.28L7.3 893.71L5.36 888.96L5.2 888.46L3.98 884.28L2.96 880.08L2.13 875.84L1.48 871.53L0.98 867.12L0.61 862.56L0.35 857.81L0.18 852.82L0.07 847.52L0.02 841.86L0 835.78L0 829.22L0 106.78L0 100.22L0.02 94.14L0.07 88.48L0.18 83.18L0.35 78.19L0.61 73.44L0.98 68.88L1.48 64.47L2.13 60.16L2.96 55.92L3.98 51.72L5.2 47.54L5.36 47.04L7.3 42.29L9.56 37.72L12.13 33.35L15 29.2L18.16 25.27L21.59 21.59L25.27 18.16L29.2 15L33.35 12.13L37.72 9.56L42.29 7.3L47.04 5.36L47.54 5.2L51.72 3.98L55.92 2.96L60.16 2.13L64.47 1.48L68.88 0.98L73.44 0.61L78.19 0.35L83.18 0.18L88.48 0.07L94.14 0.02L100.22 0L106.78 0Z"
+fn airGlassPath(): string = "M102.78 0L333.22 0L339.78 0L345.84 0.02L351.47 0.07L356.71 0.17L361.64 0.34L366.29 0.6L370.74 0.96L375.01 1.44L379.16 2.07L383.23 2.87L387.25 3.84L391.26 5.01L391.59 5.12L396.07 6.94L400.37 9.08L404.49 11.5L408.41 14.21L412.11 17.19L415.58 20.42L418.81 23.89L421.79 27.59L424.5 31.51L426.92 35.63L429.06 39.93L430.88 44.41L430.99 44.74L432.16 48.75L433.13 52.77L433.93 56.84L434.56 60.99L435.04 65.26L435.4 69.71L435.66 74.36L435.83 79.29L435.93 84.53L435.98 90.16L436 96.22L436 102.78L436 825.22L436 831.78L435.98 837.84L435.93 843.47L435.83 848.71L435.66 853.64L435.4 858.29L435.04 862.74L434.56 867.01L433.93 871.16L433.13 875.23L432.16 879.25L430.99 883.26L430.88 883.59L429.06 888.07L426.92 892.37L424.5 896.49L421.79 900.41L418.81 904.11L415.58 907.58L412.11 910.81L408.41 913.79L404.49 916.5L400.37 918.92L396.07 921.06L391.59 922.88L391.26 922.99L387.25 924.16L383.23 925.13L379.16 925.93L375.01 926.56L370.74 927.04L366.29 927.4L361.64 927.66L356.71 927.83L351.47 927.93L345.84 927.98L339.78 928L333.22 928L102.78 928L96.22 928L90.16 927.98L84.53 927.93L79.29 927.83L74.36 927.66L69.71 927.4L65.26 927.04L60.99 926.56L56.84 925.93L52.77 925.13L48.75 924.16L44.74 922.99L44.41 922.88L39.93 921.06L35.63 918.92L31.51 916.5L27.59 913.79L23.89 910.81L20.42 907.58L17.19 904.11L14.21 900.41L11.5 896.49L9.08 892.37L6.94 888.07L5.12 883.59L5.01 883.26L3.84 879.25L2.87 875.23L2.07 871.16L1.44 867.01L0.96 862.74L0.6 858.29L0.34 853.64L0.17 848.71L0.07 843.47L0.02 837.84L0 831.78L0 825.22L0 102.78L0 96.22L0.02 90.16L0.07 84.53L0.17 79.29L0.34 74.36L0.6 69.71L0.96 65.26L1.44 60.99L2.07 56.84L2.87 52.77L3.84 48.75L5.01 44.74L5.12 44.41L6.94 39.93L9.08 35.63L11.5 31.51L14.21 27.59L17.19 23.89L20.42 20.42L23.89 17.19L27.59 14.21L31.51 11.5L35.63 9.08L39.93 6.94L44.41 5.12L44.74 5.01L48.75 3.84L52.77 2.87L56.84 2.07L60.99 1.44L65.26 0.96L69.71 0.6L74.36 0.34L79.29 0.17L84.53 0.07L90.16 0.02L96.22 0L102.78 0Z"
 
 fn count(n: number, one: string, many: string): string = `${formatNumber(n, "decimal")} ${n == 1 ? one : many}`
 
@@ -118,6 +138,12 @@ component App
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
   derive deep = home.gpu and (homeDrawn.presented or not gaveUp)
+  derive framed = device.platform == "web" and media.width > phoneWidest()
+  // The display's status bar and home indicator, which the routes keep clear of inside the frame.
+  derive insetTop = framed ? airTop() : 0
+  derive insetBottom = framed ? airBottom() : 0
+  derive fit = framed ? frameScale(media.width, media.height) : 1
+  derive clip = framed ? `path('${airDisplayPath()}')` : "none"
   // The platform's Liquid Glass, or the browser's stand-in for it: "clear", or "frosted" under Reduce Transparency.
   derive glass = device.platform != "web" ? "native" : media.prefersReducedTransparency ? "frosted" : "clear"
   derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
@@ -184,11 +210,25 @@ component App
     after(1000, uncopy)
 
   view
+    // Framed, the routes are the phone's display, centred in the window and scaled to fit, over its bezel; the corner
+    // and the display's own marks lie over them in the same place.
+    // exact-accept lower-colour-one-scheme
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
+      background-color=(framed ? "#1b2347" : "#25305d")
+      if framed
+        view position="absolute" left="50%" top="50%" width=frameW() height=frameH() translate="-50% -50%" scale=fit
+          testId="device"
+          view position="absolute" inset=6 border-radius=68 corner-shape="-exact-continuous" box-shadow="0px 30px 80px rgba(0,0,0,0.5)"
+          // exact-accept lower-colour-one-scheme
+          view position="absolute" inset=0 clip-path=`path('${airRimPath()}')` background-color="#3a4370"
+          // exact-accept lower-colour-one-scheme
+          view position="absolute" inset=4 clip-path=`path('${airGlassPath()}')` background-color="#0d1128"
       for e in stack(nav) key=e.id
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
-          column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
+          column navigationKey=`${e.id}` navigationBar="none" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
+            height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
+            align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
             // With WebGPU the home is the 3D field: the title's letters as trees under snow that never stops. It opens
             // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
             if home.gpu and home.scene != ""
@@ -196,7 +236,7 @@ component App
                 opacity=(homeDrawn.presented ? 1 : 0) inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
             // Until the home knows whether it can draw 3D, nothing shows, so the form does not jump to the bottom.
             column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13
-              padding-bottom=(deep ? 39 : 13) overflow="hidden" align-items="center" justify-content=(deep ? "space-between" : "center")
+              padding-top=(13 + insetTop) padding-bottom=((deep ? 39 : 13) + insetBottom) overflow="hidden" align-items="center" justify-content=(deep ? "space-between" : "center")
               opacity=(pending(home) ? 0 : 1)
               if not deep
                 Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
@@ -220,9 +260,11 @@ component App
                         animation=(still ? "none" : `lit 1200ms steps(1) ${c * 400}ms infinite`)
         if e.name == "tree"
           // exact-accept lower-colour-one-scheme
-          column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" inset=0 background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
+          column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
+            height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
+            background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
             // The right of the bar is kept for the corner's controls.
-            header display="flex" align-items="center" gap=13 padding=13 padding-right=109
+            header display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
               GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
                 image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
@@ -233,7 +275,7 @@ component App
               EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
                 GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
-              scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column"
+              scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
                 view position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   if shown
                     // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
@@ -248,24 +290,32 @@ component App
                     view position="absolute" inset=0 pointer-events="none" opacity=(flat or not drawn.presented ? 1 : 0)
                       transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
                       Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
-      // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going
-      // to the tree, Share grows out of the toggle's glass and pushes it left; Back draws it back in. Natively the glass
-      // group morphs them; the web's stand-in springs the toggle aside while Share grows where it stood. The toggle is
-      // one element over both routes, so shown on the home it stays through the push and only slides. The row spans
-      // the top so that the toggle's place in it changes, which is what a layout transition animates; it lets taps
-      // through to the bar under it.
-      row position="absolute" top=13 left=13 right=13 z-index=1 gap=8 justify-content="flex-end" pointer-events="none"
-        glassGroup=8 testId="corner"
-        if onTree ? held or drawn.presented : ready
-          view pointer-events="auto" animation=(still ? "none" : "pop 350ms ease-out both")
-            -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
-            GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
-              text (flat ? "3D" : "2D")
-        if onTree or sharing
-          view pointer-events="auto" animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
-            -exact-exit-animation=(still ? "none" : "share-out 260ms ease-in both")
-            GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
-              image (copied ? "symbol:checkmark" : "symbol:share") font-size="-exact-title3"
+      view position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
+        height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip pointer-events="none" z-index=1
+        // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going
+        // to the tree, Share grows out of the toggle's glass and pushes it left; Back draws it back in. Natively the glass
+        // group morphs them; the web's stand-in springs the toggle aside while Share grows where it stood. The toggle is
+        // one element over both routes, so shown on the home it stays through the push and only slides. The row spans
+        // the top so that the toggle's place in it changes, which is what a layout transition animates; it lets taps
+        // through to the bar under it.
+        row position="absolute" top=(13 + insetTop) left=13 right=13 z-index=1 gap=8 justify-content="flex-end" pointer-events="none"
+          glassGroup=8 testId="corner"
+          if onTree ? held or drawn.presented : ready
+            view pointer-events="auto" animation=(still ? "none" : "pop 350ms ease-out both")
+              -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
+              GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
+                text (flat ? "3D" : "2D")
+          if onTree or sharing
+            view pointer-events="auto" animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
+              -exact-exit-animation=(still ? "none" : "share-out 260ms ease-in both")
+              GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
+                image (copied ? "symbol:checkmark" : "symbol:share") font-size="-exact-title3"
+        if framed
+          // The Dynamic Island and the home indicator.
+          // exact-accept lower-colour-one-scheme
+          view position="absolute" left=147 top=11 width=126 height=37 border-radius=18.5 background-color="#000000"
+          // exact-accept lower-colour-one-scheme
+          view position="absolute" left=140 bottom=8 width=140 height=5 border-radius=2.5 background-color="#ebedf0"
 
 // The glass controls. Natively they are Exact's Liquid Glass (buttonStyle, backgroundMaterial). The browser has none,
 // so it draws a stand-in: a tint over a blur that lifts what is under it, a sheen lit from the top, a rim, a lift

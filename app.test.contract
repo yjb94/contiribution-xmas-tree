@@ -40,6 +40,24 @@ test "with WebGPU the home's flat title rises into a tree for each letter as soo
   expect state homeDrawn.view == "3d"
   expect name "mode-toggle" == "Show 2D"
 
+test "on a window wider than a phone the app is an iPhone in its frame, laid out as on the phone; on a phone it is the screen"
+  clock data
+  expect tree missing "device"
+  resize 1280x900
+  clock +2500
+  expect tree has "device"
+  expect layout "home" width <= 420
+  expect layout "home" left >= layout "device" left
+  expect layout "home" right <= layout "device" right
+  expect layout "mode-toggle" right <= layout "home" right - 10
+  expect layout "submit" bottom <= layout "home" bottom - 60
+  type "username" "octo"
+  tap "submit"
+  clock data
+  clock +600
+  expect layout "tree" right <= layout "device" right
+  expect layout "back" top >= layout "tree" top + 60
+
 test "the button opens the tree under the user's name and their year's total"
   type "username" "octo"
   tap "submit"
