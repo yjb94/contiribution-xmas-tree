@@ -103,7 +103,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - `flakes`: 1년치 눈송이 수.
 - `split`: 눈송이 하나가 풀리는 알갱이 수.
 - `dropped`: 탭, 누름, Enter로 더한 눈송이 수.
-- `grains`: 쌓인 알갱이 수. `perched`는 그중 트리 위에 얹힌 수다.
+- `grains`: 쌓인 알갱이 수(굳은 칸 포함). `perched`는 그중 트리 위에 얹힌 수다.
 - `snow`: `waiting`, `falling`, `settled`.
 - `view`: `3d`, `turning`(2D/3D 전환 중), `flat`.
 

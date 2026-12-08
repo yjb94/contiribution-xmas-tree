@@ -109,6 +109,22 @@ const SCATTER: u32 = 9;
 const GRAIN_TERMINAL: f32 = 4.5;
 const SLIDE: f32 = 2.0;
 const DOWN: [i8; 3] = [0, -1, 0];
+/// A grain that has lain still this many ticks with snow, the tree or the ground on every face
+/// bakes. The snow looks for such grains this often.
+const BAKE_AFTER: u32 = 30;
+const SWEEP: u32 = 30;
+/// Snow lies at most this many steps deep on the tree before the bottom of its heap melts.
+const PERCHED: i64 = 3 * SPLIT as i64;
+/// Grain ids kept free for baked snow to wake into.
+const HEADROOM: usize = 4096;
+const FACES: [[i64; 3]; 6] = [
+    [1, 0, 0],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 0, -1],
+];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viscosity {
@@ -203,7 +219,8 @@ struct Falling {
     landed: bool,
 }
 
-/// A piece of snow as the tests follow it: a crystal's cube, by its flake and place in it, or a grain.
+/// A piece of snow as the tests follow it: a crystal's cube, by its flake and place in it, or a
+/// grain, by the order grains came.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Id {
@@ -215,7 +232,10 @@ const EMPTY: u16 = 0;
 const SOLID: u16 = 1;
 /// The box's sides stop snow, but nothing clings to them as it does to the tree.
 const WALL: u16 = 2;
-const FIRST_GRAIN: u16 = 3;
+/// Snow covered on every face: no grain of its own and never drawn, but it holds snow up as a
+/// grain at rest does, and it wakes into a grain where it lies as soon as a face opens.
+const BAKED: u16 = 3;
+const FIRST_GRAIN: u16 = 4;
 
 #[derive(Clone, Copy, Debug)]
 struct Grain {
@@ -231,6 +251,11 @@ struct Grain {
     /// Steps fallen since it last rested; a new grain counts as having fallen.
     fell: u8,
     awake: bool,
+    /// The tick it last woke on.
+    since: u32,
+    /// Which grain it is, for the tests, which follow it as the others bake and wake.
+    #[cfg(test)]
+    serial: usize,
     /// How it was in its crystal when the crystal landed, its place there as it lay from the middle
     /// of the step it was given, and on which tick.
     clumped: Option<(Piece, u32)>,
@@ -245,6 +270,14 @@ pub struct Snowfall {
     /// the ground.
     lowest: Vec<u16>,
     grains: Vec<Grain>,
+    /// How many steps hold baked snow, and how many of those lie on the tree.
+    baked: usize,
+    baked_on_tree: usize,
+    /// How many steps high snow may lie on the ground before the bottom of its heap melts; any if
+    /// `u16::MAX`.
+    deepest: u16,
+    /// The heaps, by the step they stand on, that came to stand too high.
+    deep: Vec<[u16; 3]>,
     flakes: Vec<Falling>,
     awake: Vec<usize>,
     ticks: u32,
@@ -264,11 +297,18 @@ pub struct Snowfall {
     pub gaps: Vec<f32>,
     #[cfg(test)]
     pub landings: Vec<(usize, std::ops::Range<usize>)>,
+    #[cfg(test)]
+    serials: usize,
+    /// The most grains it held at once, and how often the ground's snow sank.
+    #[cfg(test)]
+    pub most_grains: usize,
+    #[cfg(test)]
+    pub sank: usize,
 }
 
 impl Snowfall {
     /// Snow in a box from `origin` (its low corner, on the ground) `cells` across, high and deep,
-    /// that takes flakes until it would hold `most` grains, their crystals facing the viewer that
+    /// that takes flakes until it would hold `most` grains not baked, their crystals facing the viewer that
     /// `facing` turns the world to. Beyond the box's sides and below the ground snow cannot go;
     /// above it is open air.
     pub fn new(
@@ -287,6 +327,10 @@ impl Snowfall {
             cells: vec![EMPTY; size[0] * size[1] * size[2]],
             lowest: vec![u16::MAX; size[0] * size[2]],
             grains: Vec::new(),
+            baked: 0,
+            baked_on_tree: 0,
+            deepest: u16::MAX,
+            deep: Vec::new(),
             flakes: Vec::new(),
             awake: Vec::new(),
             ticks: 0,
@@ -295,12 +339,18 @@ impl Snowfall {
             viscosity,
             air,
             gusts: [[[0.0; 3]; WAVES]; 2],
-            most: most.min((u16::MAX - FIRST_GRAIN) as usize),
+            most: most.min((u16::MAX - FIRST_GRAIN) as usize - HEADROOM),
             facing,
             #[cfg(test)]
             gaps: Vec::new(),
             #[cfg(test)]
             landings: Vec::new(),
+            #[cfg(test)]
+            serials: 0,
+            #[cfg(test)]
+            most_grains: 0,
+            #[cfg(test)]
+            sank: 0,
         };
         for axis in 0..2 {
             let shares: Vec<f32> = (0..WAVES).map(|_| 0.3 + snow.random()).collect();
@@ -388,9 +438,23 @@ impl Snowfall {
         ]
     }
 
-    /// How many more flakes it takes.
+    /// How many more flakes it takes: as many as its grains, with those of the flakes in the air,
+    /// leave room for. Baked snow takes none.
     pub fn room(&self) -> usize {
-        (self.most / GRAINS_PER_FLAKE).saturating_sub(self.flakes.len())
+        let flying = self.flakes.iter().filter(|f| !f.landed).count();
+        (self.most.saturating_sub(self.grains.len()) / GRAINS_PER_FLAKE).saturating_sub(flying)
+    }
+
+    /// Lets snow on the ground lie as high as the lowest part of the tree over the ground, and no
+    /// higher: past that, the heap's bottom melts.
+    pub fn keep_off_the_tree(&mut self) {
+        let crown = self
+            .lowest
+            .iter()
+            .copied()
+            .filter(|&l| l > 0 && l < u16::MAX)
+            .min();
+        self.deepest = crown.map_or(u16::MAX, |c| c - 1);
     }
 
     pub fn flake_count(&self) -> usize {
@@ -406,6 +470,11 @@ impl Snowfall {
     /// of those steps is pushed up its column to the first free step above, or melts if the box
     /// has none.
     pub fn fill(&mut self, lo: Vec3, hi: Vec3, inside: impl Fn(Vec3) -> bool) {
+        for at in self.steps(lo, hi).collect::<Vec<_>>() {
+            if inside(self.centre(at)) && self.get(at) == BAKED {
+                self.unbake(at);
+            }
+        }
         let mut pushed = Vec::new();
         for at in self.steps(lo, hi) {
             if inside(self.centre(at)) {
@@ -458,6 +527,7 @@ impl Snowfall {
             let n = self.index(at);
             if self.cells[n] == SOLID {
                 self.cells[n] = EMPTY;
+                self.unbake_faces(at);
             }
         }
         for at in around {
@@ -485,7 +555,7 @@ impl Snowfall {
     /// that holds only so much.
     pub fn melt(&mut self, keep: usize) {
         self.flakes.retain(|f| !f.landed);
-        let Some(mut over) = self.grains.len().checked_sub(keep).filter(|&n| n > 0) else {
+        let Some(mut over) = self.grain_count().checked_sub(keep).filter(|&n| n > 0) else {
             return;
         };
         let mut gone = vec![false; self.grains.len()];
@@ -509,18 +579,264 @@ impl Snowfall {
         }
         let mut renamed = vec![None; self.grains.len()];
         let mut kept = Vec::with_capacity(self.grains.len());
+        let mut freed = Vec::new();
         for (g, grain) in std::mem::take(&mut self.grains).into_iter().enumerate() {
-            let n = self.index(grain.at.map(i64::from));
+            let at = grain.at.map(i64::from);
+            let n = self.index(at);
             if !gone[g] {
                 renamed[g] = Some(kept.len());
                 self.cells[n] = FIRST_GRAIN + kept.len() as u16;
                 kept.push(grain);
             } else if self.cells[n] == FIRST_GRAIN + g as u16 {
                 self.cells[n] = EMPTY;
+                freed.push(at);
             }
         }
         self.grains = kept;
         self.awake = self.awake.iter().filter_map(|&g| renamed[g]).collect();
+        for at in freed {
+            self.freed(at);
+        }
+    }
+
+    /// Whether snow, the tree or the ground lies on every face of a step: not air, nor the box's
+    /// sides, past which a face may show.
+    fn enclosed(&self, [i, j, k]: [i64; 3]) -> bool {
+        FACES
+            .iter()
+            .all(|d| !matches!(self.get([i + d[0], j + d[1], k + d[2]]), EMPTY | WALL))
+    }
+
+    /// Bakes the grains that have lain still `after` ticks enclosed.
+    fn bake(&mut self, after: u32) {
+        let mut gone = vec![false; self.grains.len()];
+        for g in 0..self.grains.len() {
+            let grain = self.grains[g];
+            let at = grain.at.map(i64::from);
+            if !grain.awake
+                && grain.going.is_none()
+                && self.ticks - grain.since >= after
+                && self.enclosed(at)
+            {
+                gone[g] = true;
+                let n = self.index(at);
+                self.cells[n] = BAKED;
+                self.baked += 1;
+                self.baked_on_tree += usize::from(self.on_tree(grain.at));
+            }
+        }
+        self.forget(&gone);
+    }
+
+    /// Baked snow at `at` becomes a grain again where it lies, unless there is no id left for it.
+    fn unbake(&mut self, at: [i64; 3]) {
+        // ponytail: past the last id it stays baked, unseen though a face shows; ids run out only
+        // if the snow keeps more than about 61 000 grains unbaked.
+        if self.grains.len() >= (u16::MAX - FIRST_GRAIN) as usize {
+            return;
+        }
+        let id = self.grains.len();
+        let n = self.index(at);
+        self.cells[n] = FIRST_GRAIN + id as u16;
+        let at = at.map(|v| v as u16);
+        #[cfg(test)]
+        let serial = self.serial();
+        self.baked -= 1;
+        self.baked_on_tree -= usize::from(self.on_tree(at));
+        self.grains.push(Grain {
+            at,
+            going: None,
+            part: 0.0,
+            speed: 0.0,
+            was: self.centre(at.map(i64::from)),
+            budget: 0,
+            fell: 0,
+            awake: false,
+            since: self.ticks,
+            #[cfg(test)]
+            serial,
+            clumped: None,
+        });
+        self.wake(id);
+    }
+
+    /// Wakes the baked snow on the faces of a step that opened.
+    fn unbake_faces(&mut self, [i, j, k]: [i64; 3]) {
+        for d in FACES {
+            let at = [i + d[0], j + d[1], k + d[2]];
+            if self.get(at) == BAKED {
+                self.unbake(at);
+            }
+        }
+    }
+
+    /// A step a grain left: what rested on or beside it may now drop or slide into it, and baked
+    /// snow on its faces wakes.
+    fn freed(&mut self, from: [i64; 3]) {
+        for dj in 0..=1 {
+            for di in -1..=1 {
+                for dk in -1..=1 {
+                    let near = self.get([from[0] + di, from[1] + dj, from[2] + dk]);
+                    if near >= FIRST_GRAIN {
+                        self.wake((near - FIRST_GRAIN) as usize);
+                    }
+                }
+            }
+        }
+        self.unbake_faces(from);
+    }
+
+    /// Whether snow on this step lies over some part of the tree, not on the ground beside it.
+    fn on_tree(&self, at: [u16; 3]) -> bool {
+        self.lowest[at[2] as usize * self.size[0] + at[0] as usize] < at[1]
+    }
+
+    /// Where still snow stands on something that does not move: the ground, or the top of the tree.
+    fn still(&self, at: [i64; 3]) -> bool {
+        match self.get(at) {
+            BAKED => true,
+            v if v >= FIRST_GRAIN => self.grains[(v - FIRST_GRAIN) as usize].going.is_none(),
+            _ => false,
+        }
+    }
+
+    /// The heap of still snow a grain at rest is part of: the step it stands on, the ground or the
+    /// tree, and how many steps high it is. None if it stands on snow on its way.
+    fn heap(&self, [i, j, k]: [i64; 3]) -> Option<([i64; 3], i64)> {
+        let mut base = j;
+        while base > 0 && self.still([i, base - 1, k]) {
+            base -= 1;
+        }
+        if base > 0 && self.get([i, base - 1, k]) != SOLID {
+            return None;
+        }
+        let mut top = j + 1;
+        while self.still([i, top, k]) {
+            top += 1;
+        }
+        Some(([i, base, k], top - base))
+    }
+
+    /// How high a heap standing on `base` may be: on the ground, up to the lowest part of the tree;
+    /// on the tree, `PERCHED` steps.
+    fn highest(&self, base: [i64; 3]) -> i64 {
+        if base[1] == 0 {
+            i64::from(self.deepest)
+        } else {
+            PERCHED
+        }
+    }
+
+    /// Marks the heap a grain came to rest on if it stands higher than it may.
+    fn measure(&mut self, g: usize) {
+        if let Some((base, high)) = self.heap(self.grains[g].at.map(i64::from)) {
+            if high > self.highest(base) {
+                self.deep.push(base.map(|v| v as u16));
+            }
+        }
+    }
+
+    /// The heaps that stand too high melt at the bottom, the oldest snow, a step a tick: the step
+    /// on the ground or the tree goes, and the snow on it sinks a step. Baked snow left with a face
+    /// open wakes, as does what rested beside the step its heap left at the top.
+    fn sink(&mut self) {
+        if self.deep.is_empty() {
+            return;
+        }
+        let mut deep = std::mem::take(&mut self.deep);
+        deep.sort();
+        deep.dedup();
+        let mut gone = vec![false; self.grains.len()];
+        let mut sunk = Vec::new();
+        for base in deep {
+            let [i, b, k] = base.map(i64::from);
+            if !self.still([i, b, k]) {
+                continue;
+            }
+            let Some((_, high)) = self.heap([i, b, k]) else {
+                continue;
+            };
+            if high <= self.highest([i, b, k]) {
+                continue;
+            }
+            #[cfg(test)]
+            {
+                self.sank += 1;
+            }
+            match self.get([i, b, k]) {
+                BAKED => {
+                    self.baked -= 1;
+                    self.baked_on_tree -= usize::from(self.on_tree(base));
+                }
+                v => gone[(v - FIRST_GRAIN) as usize] = true,
+            }
+            for j in b + 1..b + high {
+                let v = self.get([i, j, k]);
+                let n = self.index([i, j - 1, k]);
+                self.cells[n] = v;
+                if v >= FIRST_GRAIN {
+                    // Drawn on its way down over the next tick.
+                    let g = (v - FIRST_GRAIN) as usize;
+                    self.grains[g].was = self.centre([i, j, k]);
+                    self.grains[g].at[1] -= 1;
+                    self.wake(g);
+                }
+            }
+            let n = self.index([i, b + high - 1, k]);
+            self.cells[n] = EMPTY;
+            sunk.push((base, high - 1));
+        }
+        self.forget(&gone);
+        for &(base, high) in &sunk {
+            let [i, b, k] = base.map(i64::from);
+            for j in b..b + high {
+                if self.get([i, j, k]) == BAKED && !self.enclosed([i, j, k]) {
+                    self.unbake([i, j, k]);
+                }
+            }
+            if high > self.highest([i, b, k]) {
+                self.deep.push(base);
+            }
+        }
+        for (base, high) in sunk {
+            let [i, b, k] = base.map(i64::from);
+            self.freed([i, b + high, k]);
+        }
+    }
+
+    /// The grains it keeps unbaked, and its size in steps across, high and deep.
+    #[cfg(test)]
+    pub fn unbaked(&self) -> usize {
+        self.grains.len()
+    }
+
+    #[cfg(test)]
+    pub fn steps_in_box(&self) -> [usize; 3] {
+        self.size
+    }
+
+    /// How high still snow on the ground stands, in steps, and how high it may.
+    #[cfg(test)]
+    pub fn ground_snow(&self) -> (usize, u16) {
+        let mut high = 0;
+        for i in 0..self.size[0] {
+            for k in 0..self.size[2] {
+                let mut j = 0;
+                while matches!(self.get([i as i64, j, k as i64]), BAKED)
+                    || self.get([i as i64, j, k as i64]) >= FIRST_GRAIN
+                {
+                    j += 1;
+                }
+                high = high.max(j as usize);
+            }
+        }
+        (high, self.deepest)
+    }
+
+    #[cfg(test)]
+    fn serial(&mut self) -> usize {
+        self.serials += 1;
+        self.serials - 1
     }
 
     /// Every flake has landed, its grains have come apart, and every grain is still.
@@ -548,8 +864,9 @@ impl Snowfall {
         }
     }
 
+    /// The grains, baked or not.
     pub fn grain_count(&self) -> usize {
-        self.grains.len()
+        self.grains.len() + self.baked
     }
 
     /// The grains, `between` (0 to 1) of the way through the last tick: square on their
@@ -748,9 +1065,10 @@ impl Snowfall {
             );
         }
         out.extend(
-            self.grains(between)
-                .enumerate()
-                .map(|(g, p)| (Id::Grain(g), p)),
+            self.grains
+                .iter()
+                .zip(self.grains(between))
+                .map(|(g, p)| (Id::Grain(g.serial), p)),
         );
         out
     }
@@ -830,10 +1148,7 @@ impl Snowfall {
 
     /// How many grains lie on the tree: above some part of it, not on the ground beside it.
     pub fn perched(&self) -> usize {
-        self.grains
-            .iter()
-            .filter(|g| self.lowest[g.at[2] as usize * self.size[0] + g.at[0] as usize] < g.at[1])
-            .count()
+        self.grains.iter().filter(|g| self.on_tree(g.at)).count() + self.baked_on_tree
     }
 
     fn tick(&mut self) {
@@ -864,6 +1179,14 @@ impl Snowfall {
         for g in order {
             self.grains[g].awake = false;
             self.step(g);
+        }
+        self.sink();
+        if self.ticks % SWEEP == 0 {
+            self.bake(BAKE_AFTER);
+        }
+        #[cfg(test)]
+        {
+            self.most_grains = self.most_grains.max(self.grains.len());
         }
     }
 
@@ -945,7 +1268,7 @@ impl Snowfall {
     fn holds(&self, [i, j, k]: [i64; 3]) -> bool {
         let still = |at: [i64; 3]| match self.get(at) {
             EMPTY | WALL => false,
-            SOLID => true,
+            SOLID | BAKED => true,
             g => self.grains[(g - FIRST_GRAIN) as usize].going.is_none(),
         };
         still([i, j, k]) && (self.get([i, j, k]) == SOLID || still([i, j - 1, k]))
@@ -961,12 +1284,12 @@ impl Snowfall {
             .push(pieces.iter().map(|p| self.gap(p)).fold(f32::MAX, f32::min));
         pieces.sort_by(|a, b| a.at[1].total_cmp(&b.at[1]));
         #[cfg(test)]
-        let first = self.grains.len();
+        let first = self.serials;
         for piece in pieces {
             self.add_grain(piece);
         }
         #[cfg(test)]
-        self.landings.push((n, first..self.grains.len()));
+        self.landings.push((n, first..self.serials));
         self.landing = Some(self.ticks);
     }
 
@@ -997,6 +1320,8 @@ impl Snowfall {
                 .expect("room for a crystal's grains near where it touched")
         };
         let id = self.grains.len();
+        #[cfg(test)]
+        let serial = self.serial();
         self.grains.push(Grain {
             at: at.map(|v| v as u16),
             going: None,
@@ -1006,6 +1331,9 @@ impl Snowfall {
             budget: 0,
             fell: FRESH_FALL,
             awake: false,
+            since: self.ticks,
+            #[cfg(test)]
+            serial,
             clumped: Some((
                 Piece {
                     at: [0, 1, 2].map(|a| cube.at[a] - self.centre(at)[a]),
@@ -1035,7 +1363,11 @@ impl Snowfall {
                 self.grains[g].speed = 0.0;
                 return self.go(g);
             }
-            return self.rest(g);
+            self.rest(g);
+            if self.grains[g].going.is_none() {
+                self.measure(g);
+            }
+            return;
         };
         let to = [i + d[0] as i64, j + d[1] as i64, k + d[2] as i64];
         // Behind a grain that fell into that step after it set out and is not as far on, it draws
@@ -1124,7 +1456,7 @@ impl Snowfall {
     fn space(&self, at: [i64; 3]) -> Option<(f32, f32)> {
         match self.get(at) {
             EMPTY => Some((1.0, f32::MAX)),
-            SOLID | WALL => None,
+            SOLID | WALL | BAKED => None,
             n => {
                 let below = self.grains[(n - FIRST_GRAIN) as usize];
                 (below.going == Some(DOWN)).then_some((below.part, below.speed))
@@ -1189,20 +1521,11 @@ impl Snowfall {
         self.cells[n] = FIRST_GRAIN + g as u16;
         self.grains[g].at = to.map(|v| v as u16);
         self.wake(g);
-        // What rested on or beside the step it left may now drop or slide into it.
-        for dj in 0..=1 {
-            for di in -1..=1 {
-                for dk in -1..=1 {
-                    let near = self.get([from[0] + di, from[1] + dj, from[2] + dk]);
-                    if near >= FIRST_GRAIN {
-                        self.wake((near - FIRST_GRAIN) as usize);
-                    }
-                }
-            }
-        }
+        self.freed(from);
     }
 
     fn wake(&mut self, g: usize) {
+        self.grains[g].since = self.ticks;
         if !self.grains[g].awake {
             self.grains[g].awake = true;
             self.awake.push(g);
@@ -1405,8 +1728,20 @@ mod tests {
             .collect()
     }
 
+    /// Where the grains lie, then the baked snow.
     fn cells(snow: &Snowfall) -> Vec<[u16; 3]> {
-        snow.grains.iter().map(|g| g.at).collect()
+        let mut baked = Vec::new();
+        for j in 0..snow.size[1] {
+            for k in 0..snow.size[2] {
+                for i in 0..snow.size[0] {
+                    let at = [i, j, k].map(|v| v as u16);
+                    if snow.get(at.map(i64::from)) == BAKED {
+                        baked.push(at);
+                    }
+                }
+            }
+        }
+        snow.grains.iter().map(|g| g.at).chain(baked).collect()
     }
 
     #[test]
@@ -1423,12 +1758,103 @@ mod tests {
         for (g, at) in cells(&snow).into_iter().enumerate() {
             assert!(seen.insert(at), "two grains at {at:?}");
             let at = at.map(i64::from);
-            assert_eq!(snow.get(at), FIRST_GRAIN + g as u16);
+            let id = FIRST_GRAIN as usize + g;
+            assert_eq!(
+                snow.get(at),
+                if g < snow.grains.len() {
+                    id as u16
+                } else {
+                    BAKED
+                }
+            );
             assert!(
                 snow.get([at[0], at[1] - 1, at[2]]) != EMPTY,
                 "{at:?} rests on something"
             );
         }
+    }
+
+    /// Whether every baked step is still covered on every face.
+    fn baked_stay_covered(snow: &Snowfall) -> bool {
+        cells(snow)[snow.grains.len()..]
+            .iter()
+            .all(|at| snow.enclosed(at.map(i64::from)))
+    }
+
+    #[test]
+    fn baked_snow_stops_a_flake_where_the_same_snow_unbaked_does() {
+        let mut snow = ledge(shower(150, 2.5, 4), 5, SNOW);
+        snow.settle();
+        let mut baked = snow.clone();
+        baked.bake(0);
+        assert!(baked.baked > 100, "{} baked", baked.baked);
+        assert_eq!(baked.grain_count(), snow.grain_count());
+        assert_eq!(baked.perched(), snow.perched());
+        assert!(baked_stay_covered(&baked));
+        // The same flake on each, the unbaked snow kept from baking as it falls.
+        let landing = |mut s: Snowfall, keep: bool| {
+            let first = s.serials;
+            assert!(s.add(flake([0.3, 24.0, -0.2], s.seconds(), 5.0)));
+            while s.serials == first {
+                if keep {
+                    let now = s.ticks;
+                    s.grains.iter_mut().for_each(|g| g.since = now);
+                }
+                s.tick();
+            }
+            let mut at: Vec<[u16; 3]> = s
+                .grains
+                .iter()
+                .filter(|g| g.serial >= first)
+                .map(|g| g.at)
+                .collect();
+            at.sort();
+            (s.ticks, at)
+        };
+        let (when, at) = landing(snow, true);
+        assert_eq!(at.len(), GRAINS_PER_FLAKE);
+        assert_eq!(
+            landing(baked, false),
+            (when, at),
+            "it lands on the same tick, on the same steps"
+        );
+    }
+
+    #[test]
+    fn baked_snow_wakes_where_it_lies_as_soon_as_a_face_opens() {
+        let mut snow = ledge(shower(150, 2.5, 4), 5, SNOW);
+        snow.settle();
+        snow.bake(0);
+        let total = snow.grain_count();
+        // A baked step with a grain on one face: that grain melts.
+        let baked = cells(&snow)[snow.grains.len()..].to_vec();
+        let (at, g) = baked
+            .iter()
+            .find_map(|at| {
+                let [i, j, k] = at.map(i64::from);
+                FACES.iter().find_map(|d| {
+                    let v = snow.get([i + d[0], j + d[1], k + d[2]]);
+                    (v >= FIRST_GRAIN).then(|| (*at, (v - FIRST_GRAIN) as usize))
+                })
+            })
+            .expect("a baked step beside a grain");
+        let mut gone = vec![false; snow.grains.len()];
+        gone[g] = true;
+        snow.forget(&gone);
+        let v = snow.get(at.map(i64::from));
+        assert!(v >= FIRST_GRAIN, "a grain again");
+        assert_eq!(
+            snow.grains[(v - FIRST_GRAIN) as usize].at,
+            at,
+            "where it lay"
+        );
+        assert_eq!(snow.grain_count(), total - 1);
+        // The ledge lies down under it all: what wakes falls, and none is lost or left uncovered.
+        snow.open([-2.0, 10.0, -2.0], [2.0, 11.0, 2.0]);
+        snow.settle();
+        assert_eq!(snow.grain_count(), total - 1);
+        assert!(baked_stay_covered(&snow));
+        assert!(cells(&snow).iter().all(|a| a[1] < 50), "it fell");
     }
 
     #[test]

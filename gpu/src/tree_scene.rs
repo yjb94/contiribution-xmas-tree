@@ -672,13 +672,16 @@ mod tests {
         frame(&mut scene, 3000.0);
         assert_eq!(dropped(&scene), 8, "none once it lets go");
 
-        // Held on and on, it stops quietly when the snow is full.
+        // Held on and on, it snows on: the snow keeps no more grains than it can, as the deep
+        // snow bakes, so it is never full.
         scene.input(&pointer(PointerPhase::Down, 50.0));
-        frame(&mut scene, 4000.0);
-        scene.snow_to(200_000.0, 30.0 + 4.0);
-        assert!(scene.presses.is_empty(), "the press is over");
-        assert_eq!(scene.snow.as_ref().unwrap().room(), 0);
-        assert!(scene.snow_to(200_100.0, 400.0), "and the snow settles");
+        for ms in (4000..=24_000).step_by(100) {
+            frame(&mut scene, ms as f64);
+        }
+        assert_eq!(dropped(&scene), 8 + 251);
+        assert_eq!(scene.presses.len(), 1, "still held");
+        scene.input(&pointer(PointerPhase::Up, 50.0));
+        assert!(scene.snow_to(24_100.0, 400.0), "and the snow settles");
     }
 
     #[test]

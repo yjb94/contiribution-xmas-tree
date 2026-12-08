@@ -35,8 +35,6 @@ pub(crate) const TERMINAL: (f32, f32) = (3.5, 5.5);
 const SNOW_BEYOND: f32 = 3.0;
 const SNOW_ABOVE: f32 = 3.0;
 const SNOW_SPREAD: f32 = 5.0;
-/// The snow holds at most this many flakes' grains, the year's and those presses drop.
-pub const MOST_GRAINS: usize = 750 * snow::GRAINS_PER_FLAKE;
 /// A tap lets this many flakes go where it touched, a little apart across a spot this many cells
 /// wide, one after another this many seconds apart; a press held lets one more go as often for as
 /// long as it is held. From the keyboard they start this far above the top of the tree.
@@ -441,10 +439,11 @@ impl World {
             seed,
             snow::SNOW,
             snow::AIR,
-            MOST_GRAINS,
+            usize::MAX,
             turn(YAW, PITCH),
         );
         stand(&pieces, &mut snowfall);
+        snowfall.keep_off_the_tree();
 
         // The sky's height puts its far edge at `sky_top` on the 3D view.
         let view = Camera::at(framing, columns, rows, 0.0);
@@ -1298,6 +1297,72 @@ mod tests {
         ("half", include_str!("../fixtures/half.scene")),
         ("sparse", include_str!("../fixtures/sparse.scene")),
     ];
+
+    /// A press held a long while, swept to and fro across the tree and beside it: every flake
+    /// lets go, as the deep snow bakes, and the snow on the ground never climbs into the tree.
+    /// Debug builds, as `verify` runs the tests, hold it a twentieth as long.
+    /// `cargo test --release a_long_held_press -- --nocapture` prints what it measured.
+    #[test]
+    fn a_long_held_press_snows_on_without_running_out_or_burying_the_tree() {
+        // A year's snow lies as it fell: none of it is deep enough to melt.
+        let years = if cfg!(debug_assertions) {
+            1
+        } else {
+            YEARS.len()
+        };
+        for (name, text) in &YEARS[..years] {
+            let mut snow = World::new(&Scene::parse(text).unwrap(), 1).snowfall();
+            snow.settle();
+            assert_eq!(snow.sank, 0, "{name}");
+        }
+        let world = World::new(&Scene::parse(YEARS[0].1).unwrap(), 1);
+        let mut snow = world.snowfall();
+        snow.settle();
+        let flakes = if cfg!(debug_assertions) { 150 } else { 3000 };
+        let start = snow.seconds();
+        let (mut ticking, mut deepest) = (std::time::Duration::ZERO, 0);
+        for k in 0..flakes {
+            let x = (k as f32 * 0.02).sin() * 0.9;
+            let from = snow.seconds();
+            assert!(
+                snow.add(world.drop(&snow, Some([x, 0.3]), 0.0, 0, k, from)),
+                "flake {k} let go"
+            );
+            let to = ((start + (k + 1) as f32 * DROP_EVERY) / snow::TICK) as u32;
+            let clock = std::time::Instant::now();
+            snow.advance(to);
+            ticking += clock.elapsed();
+            if k % 25 == 0 {
+                deepest = deepest.max(snow.ground_snow().0);
+            }
+        }
+        snow.settle();
+        let (ground, most) = snow.ground_snow();
+        let clock = std::time::Instant::now();
+        let mut posed = Posed::default();
+        world.pose_snow(&snow, 0.5, &mut posed);
+        let drawing = clock.elapsed();
+        println!(
+            "{flakes} flakes into a box of {:?} steps: {} grains, {} of them unbaked (at most {} at once), \
+             {} on the tree; heaps sank a step {} times; the ground's snow stood {ground} steps at the \
+             end, {deepest} at most, under the {most} it may; {:.2} ms a tick, {:.2} ms to pose a frame",
+            snow.steps_in_box(),
+            snow.grain_count(),
+            snow.unbaked(),
+            snow.most_grains,
+            snow.perched(),
+            snow.sank,
+            ticking.as_secs_f64() * 1000.0 / f64::from(snow.seconds() / snow::TICK),
+            drawing.as_secs_f64() * 1000.0,
+        );
+        if !cfg!(debug_assertions) {
+            assert!(snow.unbaked() < snow.grain_count() / 2, "most of it bakes");
+        }
+        assert!(
+            deepest <= usize::from(most) + 1,
+            "the ground's snow stays under the tree"
+        );
+    }
 
     /// How the snow moved, followed piece by piece and frame by frame.
     #[derive(Debug, Default)]
