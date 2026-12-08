@@ -9,27 +9,42 @@ export const grants = `net.fetch ${GITHUB}`;
 
 const WIDTH = 40;
 const HEIGHT = 55;
+// drawTree centres every row and the trunk on this column.
+const AXIS = Math.floor(WIDTH / 2);
+const WEEK = 7;
 const HOME_ROWS = 110;
 const LETTERING_LIFT = 6;
 const FLAKES = 365;
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 const NIGHT = '#25305d';
-const LEAVES = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+const SNOW = '#ebedf0';
 const TRUNK = '#795548';
 const STAR = '#FFD700';
 const ORNAMENTS = ['#E53935', '#2979FF'];
 const PAPER = '#dddddd';
 
 type Level = 'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUARTILE' | 'FOURTH_QUARTILE';
-type Day = { count: number; level: Level };
+// A day of the year as GitHub's calendar lays it out: a column per week, a row per weekday from Sunday.
+type Day = { count: number; level: Level; week: number; weekday: number };
+type Kind = 'leaf' | 'ornament' | 'star' | 'trunk';
+type Cell = { kind: Kind; color: string };
+type Spot = readonly [row: number, column: number];
+// The pixel tree, and the cell each day with a contribution became.
+type Drawing = { grid: (Cell | null)[][]; homes: Map<Day, Spot> };
 type Tree = Result<'loadTree'>;
 type Row = Tree['rows'][number];
 type Flake = Tree['flakes'][number];
 
-const LEAF: Record<Level, number> = {
-  NONE: -1, FIRST_QUARTILE: 0, SECOND_QUARTILE: 1, THIRD_QUARTILE: 2, FOURTH_QUARTILE: 3,
+const SHADES: Record<Level, string> = {
+  NONE: '#3a4675',
+  FIRST_QUARTILE: '#9be9a8',
+  SECOND_QUARTILE: '#40c463',
+  THIRD_QUARTILE: '#30a14e',
+  FOURTH_QUARTILE: '#216e39',
 };
+// A day with contributions is green even when GitHub ranks it NONE, so it can be a leaf.
+const shade = (d: Day) => (d.count > 0 ? SHADES[d.level === 'NONE' ? 'FIRST_QUARTILE' : d.level] : SHADES.NONE);
 
 const QUERY = `query($username: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $username) {
@@ -48,16 +63,39 @@ const generator = (a: number) => () => {
 
 const rows = (grid: string[][]): Row[] => grid.map((cells, y) => ({ id: `r${y}`, cells }));
 
-const scene = (grid: string[][]) =>
-  grid.map((cells) => cells.map((c) => (c === NIGHT ? '......' : c.slice(1))).join('')).join('\n');
-
 const snow = (count: number, next: () => number): Flake[] =>
   Array.from({ length: Math.max(0, count) }, (_, i) => ({
     id: `f${i}`,
     left: Math.round(next() * 975) / 10,
     delay: Math.round(next() * 4000),
     duration: 5000 + Math.round(next() * 7000),
+    depth: Math.round((next() * 2 - 1) * 1000) / 1000,
   }));
+
+// The tree screen's GPU surface reads this text (gpu/src/scene.rs), one record per line.
+function scene({ grid, homes }: Drawing, all: Day[], flakes: Flake[]): string {
+  const keys = new Map<string, string>();
+  const paints: string[] = [];
+  const paint = (kind: Kind | 'empty', color: string) => {
+    const name = `${kind} ${color.slice(1).toLowerCase()}`;
+    let key = keys.get(name);
+    if (!key) {
+      key = String.fromCharCode(97 + keys.size);
+      keys.set(name, key);
+      paints.push(`paint ${key} ${name}`);
+    }
+    return key;
+  };
+  const cells = grid.map((row) => `row ${row.map((c) => (c ? paint(c.kind, c.color) : '.')).join('')}`);
+  const days = all.map((d) => {
+    const home = homes.get(d);
+    return `day ${d.week} ${d.weekday} ${paint(d.count > 0 ? 'leaf' : 'empty', shade(d))}${home ? ` ${home[1]} ${home[0]}` : ''}`;
+  });
+  // The DOM draws a flake a column wide from `left` per cent of the grid; the scene takes its centre.
+  const snowfall = flakes.map((f) => `flake ${(f.left / 100) * WIDTH + 0.5} ${f.depth} ${f.delay} ${f.duration}`);
+  const header = [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `axis ${AXIS}`];
+  return [...header, ...paints, ...cells, ...days, ...snowfall].join('\n');
+}
 
 // GitHub answers a year of days once per user name; the tree screen asks again after the home form did.
 const fetched = new Map<string, Promise<Day[]>>();
@@ -76,8 +114,13 @@ async function fetchDays(userName: string, now: number): Promise<Day[]> {
   const body = await response.json();
   const weeks = body?.data?.user?.contributionsCollection?.contributionCalendar?.weeks;
   if (!Array.isArray(weeks)) throw new Error(`No GitHub user named ${userName}.`);
-  return weeks.flatMap((w: { contributionDays: { contributionCount: number; contributionLevel: Level }[] }) =>
-    w.contributionDays.map((d) => ({ count: d.contributionCount, level: d.contributionLevel })));
+  return weeks.flatMap((w: { contributionDays: { contributionCount: number; contributionLevel: Level }[] }, week: number) => {
+    // Every week runs from Sunday but the first, which starts on the day the year does.
+    const first = week === 0 ? WEEK - w.contributionDays.length : 0;
+    return w.contributionDays.map((d, i) => ({
+      count: d.contributionCount, level: d.contributionLevel, week, weekday: first + i,
+    }));
+  });
 }
 
 function days(userName: string, now: number): Promise<Day[]> {
@@ -104,7 +147,7 @@ function treeSize(active: number) {
   };
 }
 
-function star(grid: string[][], leaves: [number, number][], active: number) {
+function star(grid: (Cell | null)[][], leaves: Spot[], active: number) {
   if (leaves.length === 0) return;
   const size = Math.max(1, Math.min(5, Math.floor(active / 100)));
   const topY = Math.min(...leaves.map(([y]) => y));
@@ -115,27 +158,27 @@ function star(grid: string[][], leaves: [number, number][], active: number) {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const cross = size !== 3 || x === 1 || y === 1;
-      if (cross && startY + y < HEIGHT && startX + x < WIDTH) grid[startY + y][startX + x] = STAR;
+      if (cross && startY + y < HEIGHT && startX + x < WIDTH) grid[startY + y][startX + x] = { kind: 'star', color: STAR };
     }
   }
 }
 
-function drawTree(all: Day[], next: () => number): string[][] {
-  const grid = Array.from({ length: HEIGHT }, () => Array<string>(WIDTH).fill(NIGHT));
+function drawTree(all: Day[], next: () => number): Drawing {
+  const grid = Array.from({ length: HEIGHT }, () => Array<Cell | null>(WIDTH).fill(null));
+  const homes = new Map<Day, Spot>();
   const active = all.filter((d) => d.count > 0);
-  if (active.length === 0) return grid;
+  if (active.length === 0) return { grid, homes };
 
   const { baseWidth, trunkWidth, treeHeight } = treeSize(active.length);
   const trunkHeight = Math.max(Math.min(3, Math.floor(treeHeight / 4)), 1);
   const yOffset = HEIGHT - (treeHeight + trunkHeight);
-  const centerX = Math.floor(WIDTH / 2);
 
-  const leaves: [number, number][] = [];
+  const leaves: Spot[] = [];
   const used = new Set<number>();
   let remaining = active.length;
   for (let y = treeHeight - 1; y >= 0 && remaining > 0; y--) {
     const width = Math.max(1, Math.min(Math.floor((baseWidth * (y + 1)) / treeHeight), remaining));
-    const startX = centerX - Math.floor(width / 2);
+    const startX = AXIS - Math.floor(width / 2);
     for (let offset = 0; offset < width && remaining > 0; offset++) {
       let x = startX + offset;
       if (x < 0 || x >= WIDTH) continue;
@@ -148,11 +191,14 @@ function drawTree(all: Day[], next: () => number): string[][] {
       remaining--;
     }
   }
-  leaves.forEach(([y, x], i) => { grid[y][x] = LEAVES[Math.max(0, LEAF[active[i].level])]; });
+  leaves.forEach(([y, x], i) => {
+    grid[y][x] = { kind: 'leaf', color: shade(active[i]) };
+    homes.set(active[i], [y, x]);
+  });
 
-  const trunkStart = centerX - Math.floor(trunkWidth / 2);
+  const trunkStart = AXIS - Math.floor(trunkWidth / 2);
   for (let y = Math.max(...leaves.map(([leafY]) => leafY)) + 1; y < HEIGHT; y++) {
-    for (let x = trunkStart; x < trunkStart + trunkWidth && x < WIDTH; x++) grid[y][x] = TRUNK;
+    for (let x = trunkStart; x < trunkStart + trunkWidth && x < WIDTH; x++) grid[y][x] = { kind: 'trunk', color: TRUNK };
   }
 
   const spots = [...leaves];
@@ -160,15 +206,15 @@ function drawTree(all: Day[], next: () => number): string[][] {
   const ornaments = Math.max(remaining, Math.floor(active.length * 0.05));
   for (let i = 0; i < ornaments && spots.length > 0; i++) {
     const [y, x] = spots.splice(Math.floor(next() * spots.length), 1)[0];
-    if (grid[y][x] !== STAR) grid[y][x] = ORNAMENTS[i % ORNAMENTS.length];
+    if (grid[y][x]?.kind !== 'star') grid[y][x] = { kind: 'ornament', color: ORNAMENTS[i % ORNAMENTS.length] };
   }
-  return grid;
+  return { grid, homes };
 }
 
 function home(seed: number): Result<'loadHome'> {
   const grid = Array.from({ length: HOME_ROWS }, () => Array<string>(WIDTH).fill(PAPER));
   for (const [x, y] of LETTERING) grid[y - LETTERING_LIFT][x] = TRUNK;
-  return { rows: rows(grid), flakes: snow(FLAKES, generator(seed)) };
+  return { rows: rows(grid), flakes: snow(FLAKES, generator(seed)), snow: SNOW };
 }
 
 async function site(native?: NativeModule | null): Promise<string> {
@@ -186,7 +232,8 @@ async function tree(userName: string, seed: number, now: number, native?: Native
   const origin = await site(native);
   const next = generator(seed);
   const green = all.filter((d) => d.count > 0).length;
-  const grid = drawTree(all, next);
+  const drawing = drawTree(all, next);
+  const flakes = snow(FLAKES - green, next);
   return {
     userName,
     origin,
@@ -194,10 +241,10 @@ async function tree(userName: string, seed: number, now: number, native?: Native
     total: all.reduce((sum, d) => sum + d.count, 0),
     green,
     snowy: FLAKES - green,
-    rows: rows(grid),
-    scene: scene(grid),
-    sky: NIGHT,
-    flakes: snow(FLAKES - green, next),
+    rows: rows(drawing.grid.map((cells) => cells.map((c) => c?.color ?? NIGHT))),
+    scene: scene(drawing, all, flakes),
+    snow: SNOW,
+    flakes,
   };
 }
 

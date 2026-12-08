@@ -1,0 +1,293 @@
+//! What the data module drew, read once from the text `scene()` in `app.ts` writes: the pixel
+//! tree's cells by kind, the year's days as GitHub's calendar lays them out, and the snow. One
+//! record per line, its first word naming it:
+//!
+//! ```text
+//! sky 25305d                  the night behind the tree
+//! snow ebedf0                 a snowflake's colour
+//! axis 20                     the column the rows and the trunk centre on
+//! paint a leaf 9be9a8         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
+//! row ..aab..                 a row of cells from the top, `.` for the sky
+//! day 3 0 a 21 40             week, weekday, paint, and the cell (column, row) it became, if any
+//! flake 12.5 -0.3 1200 6400   centre column, depth from -1 (back) to 1 (front), delay and fall in ms
+//! ```
+
+pub type Rgb = [u8; 3];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Leaf,
+    Ornament,
+    Star,
+    Trunk,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cell {
+    pub kind: Kind,
+    pub rgb: Rgb,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub column: usize,
+    pub row: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Day {
+    pub week: usize,
+    pub weekday: usize,
+    pub rgb: Rgb,
+    pub home: Option<Spot>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flake {
+    pub column: f32,
+    pub depth: f32,
+    /// Seconds after the snow begins before it starts to fall, and how long it falls.
+    pub delay: f32,
+    pub fall: f32,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Scene {
+    pub sky: Rgb,
+    pub snow: Rgb,
+    pub axis: usize,
+    pub columns: usize,
+    pub rows: usize,
+    cells: Vec<Option<Cell>>,
+    pub days: Vec<Day>,
+    pub flakes: Vec<Flake>,
+}
+
+impl Scene {
+    pub fn cell(&self, spot: Spot) -> Option<Cell> {
+        self.cells[spot.row * self.columns + spot.column]
+    }
+
+    pub fn row(&self, row: usize) -> &[Option<Cell>] {
+        &self.cells[row * self.columns..(row + 1) * self.columns]
+    }
+
+    pub fn parse(text: &str) -> Result<Scene, String> {
+        let mut read = Reader::default();
+        for (n, line) in text.lines().enumerate() {
+            let words: Vec<&str> = line.split_ascii_whitespace().collect();
+            read.record(&words)
+                .map_err(|e| format!("scene line {}: {e}: {line:?}", n + 1))?;
+        }
+        let columns = read.grid.first().map_or(0, Vec::len);
+        if columns == 0 || read.grid.iter().any(|r| r.len() != columns) {
+            return Err("scene: rows of different lengths, or none".into());
+        }
+        let rows = read.grid.len();
+        let scene = Scene {
+            sky: read.sky.ok_or("scene: no sky")?,
+            snow: read.snow.ok_or("scene: no snow")?,
+            axis: read
+                .axis
+                .filter(|&a| a < columns)
+                .ok_or("scene: no axis in the grid")?,
+            columns,
+            rows,
+            cells: read.grid.into_iter().flatten().collect(),
+            days: read.days,
+            flakes: read.flakes,
+        };
+        for day in &scene.days {
+            if let Some(home) = day.home {
+                if home.column >= columns || home.row >= rows || scene.cell(home).is_none() {
+                    return Err(format!("scene: {day:?} goes to no cell"));
+                }
+            }
+        }
+        if let Some(f) = scene
+            .flakes
+            .iter()
+            .find(|f| !(0.0..=columns as f32).contains(&f.column))
+        {
+            return Err(format!("scene: {f:?} is outside the grid"));
+        }
+        Ok(scene)
+    }
+}
+
+#[derive(Default)]
+struct Reader {
+    sky: Option<Rgb>,
+    snow: Option<Rgb>,
+    axis: Option<usize>,
+    /// A paint without a kind colours days only.
+    paints: Vec<(char, Option<Kind>, Rgb)>,
+    grid: Vec<Vec<Option<Cell>>>,
+    days: Vec<Day>,
+    flakes: Vec<Flake>,
+}
+
+impl Reader {
+    fn paint(&self, key: char) -> Result<(Option<Kind>, Rgb), String> {
+        self.paints
+            .iter()
+            .find(|p| p.0 == key)
+            .map(|&(_, kind, rgb)| (kind, rgb))
+            .ok_or_else(|| format!("no paint {key:?}"))
+    }
+
+    fn record(&mut self, words: &[&str]) -> Result<(), String> {
+        match words {
+            [] => {}
+            ["sky", hex] => self.sky = Some(rgb(hex)?),
+            ["snow", hex] => self.snow = Some(rgb(hex)?),
+            ["axis", column] => self.axis = Some(number(column)?),
+            ["paint", key, kind, hex] => {
+                let key = one(key)?;
+                if key == '.' || self.paint(key).is_ok() {
+                    return Err(format!("paint {key:?} again"));
+                }
+                let kind = match *kind {
+                    "leaf" => Some(Kind::Leaf),
+                    "ornament" => Some(Kind::Ornament),
+                    "star" => Some(Kind::Star),
+                    "trunk" => Some(Kind::Trunk),
+                    "empty" => None,
+                    other => return Err(format!("{other:?} is not a kind")),
+                };
+                self.paints.push((key, kind, rgb(hex)?));
+            }
+            ["row", cells] => {
+                let row = cells
+                    .chars()
+                    .map(|c| match c {
+                        '.' => Ok(None),
+                        _ => match self.paint(c)? {
+                            (Some(kind), rgb) => Ok(Some(Cell { kind, rgb })),
+                            (None, _) => Err(format!("an empty paint {c:?} in a row")),
+                        },
+                    })
+                    .collect::<Result<_, String>>()?;
+                self.grid.push(row);
+            }
+            ["day", week, weekday, key, home @ ..] => {
+                let home = match home {
+                    [] => None,
+                    [column, row] => Some(Spot {
+                        column: number(column)?,
+                        row: number(row)?,
+                    }),
+                    _ => return Err("a day's cell is a column and a row".into()),
+                };
+                let weekday = number(weekday)?;
+                if weekday >= 7 {
+                    return Err(format!("weekday {weekday}"));
+                }
+                let rgb = self.paint(one(key)?)?.1;
+                self.days.push(Day {
+                    week: number(week)?,
+                    weekday,
+                    rgb,
+                    home,
+                });
+            }
+            ["flake", column, depth, delay, fall] => {
+                let flake = Flake {
+                    column: number(column)?,
+                    depth: number(depth)?,
+                    delay: number::<f32>(delay)? / 1000.0,
+                    fall: number::<f32>(fall)? / 1000.0,
+                };
+                if !(-1.0..=1.0).contains(&flake.depth) || flake.delay < 0.0 || flake.fall <= 0.0 {
+                    return Err(format!("flake {flake:?}"));
+                }
+                self.flakes.push(flake);
+            }
+            _ => return Err("not a record".into()),
+        }
+        Ok(())
+    }
+}
+
+fn one(word: &str) -> Result<char, String> {
+    let mut chars = word.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => Ok(c),
+        _ => Err(format!("{word:?} is not one character")),
+    }
+}
+
+fn number<T: std::str::FromStr>(word: &str) -> Result<T, String> {
+    word.parse()
+        .map_err(|_| format!("{word:?} is not a number"))
+}
+
+fn rgb(hex: &str) -> Result<Rgb, String> {
+    let v = u32::from_str_radix(hex, 16)
+        .ok()
+        .filter(|_| hex.len() == 6)
+        .ok_or_else(|| format!("{hex:?} is not a colour"))?;
+    Ok([(v >> 16) as u8, (v >> 8) as u8, v as u8])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\nrow .a.\nrow .b.\nday 0 6 c\nday 1 0 a 1 0\nflake 2.5 -0.5 100 5000";
+
+    #[test]
+    fn reads_every_record() {
+        let s = Scene::parse(TEXT).unwrap();
+        assert_eq!((s.columns, s.rows, s.axis), (3, 2, 1));
+        assert_eq!(
+            s.cell(Spot { column: 1, row: 1 }),
+            Some(Cell {
+                kind: Kind::Trunk,
+                rgb: [0x79, 0x55, 0x48]
+            })
+        );
+        assert_eq!(s.cell(Spot { column: 0, row: 0 }), None);
+        assert_eq!(
+            s.days[0],
+            Day {
+                week: 0,
+                weekday: 6,
+                rgb: [0x3a, 0x46, 0x75],
+                home: None
+            }
+        );
+        assert_eq!(s.days[1].home, Some(Spot { column: 1, row: 0 }));
+        assert_eq!(
+            s.flakes,
+            vec![Flake {
+                column: 2.5,
+                depth: -0.5,
+                delay: 0.1,
+                fall: 5.0
+            }]
+        );
+    }
+
+    #[test]
+    fn refuses_what_it_cannot_draw() {
+        for (bad, why) in [
+            (
+                TEXT.replace("row .b.", "row .b"),
+                "rows of different lengths",
+            ),
+            (TEXT.replace("row .b.", "row .c."), "an empty paint"),
+            (
+                TEXT.replace("day 1 0 a 1 0", "day 1 0 a 0 0"),
+                "goes to no cell",
+            ),
+            (TEXT.replace("day 0 6 c", "day 0 7 c"), "weekday 7"),
+            (TEXT.replace("flake 2.5 -0.5", "flake 2.5 -1.5"), "flake"),
+            (TEXT.replace("axis 1", "axis 3"), "no axis"),
+            (format!("{TEXT}\ncloud 1"), "not a record"),
+        ] {
+            let error = Scene::parse(&bad).unwrap_err();
+            assert!(error.contains(why), "{error}");
+        }
+    }
+}

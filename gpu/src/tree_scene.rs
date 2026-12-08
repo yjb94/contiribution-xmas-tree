@@ -5,6 +5,8 @@
 
 use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 
+use crate::scene::{Rgb, Scene, Spot};
+
 /// How fast the view chases the flat target, per second.
 const LERP_SPEED: f64 = 4.0;
 const YAW: f32 = 0.62;
@@ -74,11 +76,12 @@ impl TreeScene {
         }
     }
 
-    fn set_scene(&mut self, scene: String) -> Result<(), SurfaceError> {
-        let grid = parse(&scene)?;
-        self.rows = grid.len().max(1) as f32;
-        self.columns = grid.first().map_or(1, Vec::len).max(1) as f32;
-        let centres = blocks(&grid);
+    fn set_scene(&mut self, text: String) -> Result<(), SurfaceError> {
+        let scene = Scene::parse(&text).map_err(SurfaceError)?;
+        self.rows = scene.rows as f32;
+        self.columns = scene.columns as f32;
+        self.sky = scene.sky.map(|v| v as f32 / 255.0);
+        let centres = blocks(&scene);
         self.blocks = centres
             .iter()
             .flat_map(|(at, rgb)| {
@@ -92,7 +95,7 @@ impl TreeScene {
             })
             .collect();
         (self.centre, self.zoom) = self.fit(centres.iter().map(|(at, _)| *at));
-        self.scene = scene;
+        self.scene = text;
         self.upload = true;
         self.published = Some(format!("{{\"blocks\":{}}}", centres.len()));
         Ok(())
@@ -180,53 +183,13 @@ fn ease_in_out_cubic(t: f64) -> f64 {
     }
 }
 
-/// The scene's rows of `rrggbb` cells, `......` for the sky.
-fn parse(scene: &str) -> Result<Vec<Vec<Option<[u8; 3]>>>, SurfaceError> {
-    let rows: Vec<Vec<Option<[u8; 3]>>> = scene
-        .split('\n')
-        .map(|line| {
-            if line.len() % 6 != 0 || !line.is_ascii() {
-                return Err(SurfaceError(format!(
-                    "scene: a row of {} characters",
-                    line.len()
-                )));
-            }
-            (0..line.len() / 6)
-                .map(|i| cell(&line[6 * i..6 * i + 6]))
-                .collect()
-        })
-        .collect::<Result<_, _>>()?;
-    if rows.iter().any(|r| r.len() != rows[0].len()) {
-        return Err(SurfaceError("scene: rows of different lengths".into()));
-    }
-    Ok(rows)
-}
-
-fn cell(text: &str) -> Result<Option<[u8; 3]>, SurfaceError> {
-    if text == "......" {
-        return Ok(None);
-    }
-    rgb(text).map(Some)
-}
-
-fn rgb(text: &str) -> Result<[u8; 3], SurfaceError> {
-    let hex = text.strip_prefix('#').unwrap_or(text);
-    let v = u32::from_str_radix(hex, 16)
-        .ok()
-        .filter(|_| hex.len() == 6)
-        .ok_or_else(|| SurfaceError(format!("{text:?} is not a colour")))?;
-    Ok([(v >> 16) as u8, (v >> 8) as u8, v as u8])
-}
-
 /// Every block's centre (x right, y up, z toward the viewer, in cells from the grid's centre)
 /// and colour.
-fn blocks(grid: &[Vec<Option<[u8; 3]>>]) -> Vec<([f32; 3], [u8; 3])> {
-    let rows = grid.len() as f32;
-    let columns = grid.first().map_or(0, Vec::len);
-    // drawTree in app.ts stands the trunk and centres every row on this column.
-    let axis = (columns / 2) as i32;
+fn blocks(scene: &Scene) -> Vec<([f32; 3], Rgb)> {
+    let axis = scene.axis as i32;
     let mut out = Vec::new();
-    for (y, row) in grid.iter().enumerate() {
+    for y in 0..scene.rows {
+        let row = scene.row(y);
         let reach = row
             .iter()
             .enumerate()
@@ -234,16 +197,18 @@ fn blocks(grid: &[Vec<Option<[u8; 3]>>]) -> Vec<([f32; 3], [u8; 3])> {
             .map(|(x, _)| (x as i32 - axis).abs())
             .max()
             .unwrap_or(0);
-        for (x, c) in row.iter().enumerate() {
-            let Some(rgb) = c else { continue };
+        for x in 0..scene.columns {
+            let Some(cell) = scene.cell(Spot { column: x, row: y }) else {
+                continue;
+            };
             let dx = x as i32 - axis;
             let deep = ((reach * reach - dx * dx) as f32).sqrt().floor() as i32;
             let at = [
-                x as f32 + 0.5 - columns as f32 / 2.0,
-                rows / 2.0 - y as f32 - 0.5,
+                x as f32 + 0.5 - scene.columns as f32 / 2.0,
+                scene.rows as f32 / 2.0 - y as f32 - 0.5,
             ];
             for z in -deep..=deep {
-                out.push(([at[0], at[1], z as f32], *rgb));
+                out.push(([at[0], at[1], z as f32], cell.rgb));
             }
         }
     }
@@ -264,9 +229,9 @@ impl Surface for TreeScene {
     }
 
     fn bind(&mut self, inputs: &[Value], _: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene, sky, flat] = inputs else {
+        let [scene, flat] = inputs else {
             return Err(SurfaceError(format!(
-                "expected scene, sky and flat, not {} inputs",
+                "expected scene and flat, not {} inputs",
                 inputs.len()
             )));
         };
@@ -277,7 +242,6 @@ impl Surface for TreeScene {
         if scene != self.scene {
             self.set_scene(scene)?;
         }
-        self.sky = rgb(&exact_gpu::json::text(sky, "sky")?)?.map(|v| v as f32 / 255.0);
         self.flat = flat;
         // A canvas made in a view starts there rather than turning into it.
         if !self.bound {

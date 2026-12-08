@@ -7,10 +7,12 @@ shape Flake
   left: number
   delay: number
   duration: number
+  depth: number
 
 shape Home
   rows: Row[]
   flakes: Flake[]
+  snow: string
 
 shape Tree
   userName: string
@@ -21,7 +23,7 @@ shape Tree
   snowy: number
   rows: Row[]
   scene: string
-  sky: string
+  snow: string
   flakes: Flake[]
 
 shape Found
@@ -89,7 +91,7 @@ component App
             column position="relative" width="100%" max-width="33.75rem" height="100%" overflow="hidden"
               view position="absolute" top=0 left=0 right=0
                 Pixels(rows=home.rows, radius=0)
-              Snow(flakes=home.flakes, settles=false, name="home-flake")
+              Snow(flakes=home.flakes, color=home.snow, settles=false, name="home-flake")
               column position="relative" margin-top="44vh" padding=16 gap=16
                 column gap=8 animation="appear 1s 300ms both"
                   // exact-accept lower-colour-one-scheme
@@ -105,11 +107,11 @@ component App
               view position="relative" background-color="#000000" testId="grid"
                 Pixels(rows=tree.rows, radius=2)
                 if tree.userName == userName
-                  canvas surface=tree_scene(tree.scene, tree.sky, flat) press=flip position="absolute" top=0 left=0 width="100%" height="100%"
+                  canvas surface=tree_scene(tree.scene, flat) press=flip position="absolute" top=0 left=0 width="100%" height="100%"
                     inert=(not drawn.presented) role="button" aria-pressed=flat aria-label="Flat view" testId="scene"
                     :active
                       opacity=1
-                  Snow(flakes=tree.flakes, settles=true, name="tree-flake")
+                  Snow(flakes=tree.flakes, color=tree.snow, settles=true, name="tree-flake")
               if failed(tree)
                 column padding=16 gap=12
                   text "Couldn't load this tree." testId="tree-error"
@@ -140,6 +142,7 @@ component Pixels
 component Snow
   props
     flakes: Flake[]
+    color: string
     settles: bool
     name: string
   view
@@ -147,5 +150,4 @@ component Snow
       for f in flakes key=f.id
         view position="absolute" top=0 bottom=0 left=`${f.left}%` width="2.5%"
           animation=`fall ${f.duration}ms linear ${f.delay}ms ${settles ? "1" : "infinite"} both`
-          // exact-accept lower-colour-one-scheme
-          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color="#ebedf0" opacity=0.8 testId=`${name}-${f.id}`
+          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color=color opacity=0.8 testId=`${name}-${f.id}`
