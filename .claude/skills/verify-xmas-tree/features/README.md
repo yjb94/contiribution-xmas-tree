@@ -10,11 +10,11 @@
 
 ## Driving conventions
 
-- 테스트는 `bun exact.mjs test web`, 전체 검사는 `bun exact.mjs verify web --shots <dir>`, 손으로 하는 구동은 `bun exact.mjs agent web "<op>" ...`다.
-- 핸들은 `testId`다. 좌표를 쓰지 않는다.
-- 시간은 `clock data`, `clock settle`, `clock +<ms>`로만 진행시킨다.
-- 테스트는 파일 첫 줄의 `answer fetch`로 GitHub 응답을 가짜로 넣는다. 실제 GitHub는 agent의 live 구동과 `scripts/share-live.sh`, `scripts/scene-live.sh`만 부른다.
-- 캔버스의 픽셀은 테스트와 agent로 판정하지 않는다. `scripts/scene-live.sh`가 진짜 Chrome의 스크린샷으로 판정한다.
+- 증명은 `bun exact.mjs verify web --shots <dir>`(테스트 전체와 끝 화면)와 `bun test`(트리 알고리즘)다. 손으로 하는 구동은 `bun exact.mjs agent web "<op>" ...`다.
+- 핸들은 `testId`다. 캔버스의 한 점을 탭할 때만 `tap scene down at <x> <y>`로 좌표를 쓴다.
+- 시간은 `clock data`, `clock settle`, `clock +<ms>`로만 진행시킨다. `clock until state`는 시계를 멈춘 채 기다리므로 장면을 기다리는 데 쓰지 않는다.
+- 테스트는 파일 첫 줄의 `answer fetch`로 GitHub 응답을 가짜로 넣는다. 실제 GitHub는 agent의 live 구동만 부른다.
+- 3D 캔버스의 그림은 `verify --shots`의 끝 화면과 agent의 `screenshot … over … every …` 프레임을 직접 읽어 확인한다.
 
 ## Proof and skip reporting
 
@@ -29,12 +29,13 @@
 ## Features
 
 - [Home page](./home-page.md)는 홈 렌더링, 사용자명 입력, 없는 사용자 제출을 다룬다.
-- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크로 트리와 통계에 도달하는 경로, 등장 연출, 3D 장면과 평면 전환, 오너먼트와 별, 3D 눈을 다룬다.
+- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 통계, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 3D 눈, 탭한 자리의 눈, 로드 실패를 다룬다.
 - [Share and back](./share-and-back.md)는 공유 링크 복사와 홈으로 돌아가기를 다룬다.
 
 ## Not covered
 
 - iOS, Android, macOS 호스트. 아직 빌드한 적이 없다.
 - 배포된 사이트. `bun exact.mjs web-build --out dist`가 정적 산출물을 내는 것까지만 확인했다.
-- WebGPU가 없는 실제 브라우저. `scene-live.sh`는 Chrome의 `--disable-features=WebGPUService`로 어댑터가 없는 상태를 흉내 낸다.
-- 1x가 아닌 화면 배율에서의 3D 장면. `scene-live.sh`는 `--force-device-scale-factor=1`로 돈다.
+- WebGPU가 없는 브라우저의 상자 격자와 DOM 눈. Exact의 웹 구동은 GPU 앱에 늘 WebGPU가 되는 Chrome을 쓰고, 그것을 끄는 옵션이 없다. `agent web --browser firefox|webkit`은 시도하지 않았다.
+- 공유 버튼이 실제 클립보드에 쓴 내용. 테스트와 agent는 세션의 메모리 클립보드를 쓰므로, 테스트는 `copyText`에 넘기는 값만 확인한다.
+- Safari, Firefox, 실제 기기.
