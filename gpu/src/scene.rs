@@ -134,7 +134,8 @@ impl Scene {
             if paints.len() % 2 == 0
                 || paints.iter().any(|&(kind, _)| kind != Some(blocks))
                 || (cell.kind != Kind::Ornament && paints.last().map(|p| p.1) != Some(cell.rgb))
-                || std::mem::replace(&mut stacks[at], Some(paints.iter().map(|p| p.1).collect()))
+                || stacks[at]
+                    .replace(paints.iter().map(|p| p.1).collect())
                     .is_some()
             {
                 return Err(format!(
