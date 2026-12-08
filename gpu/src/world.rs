@@ -545,10 +545,15 @@ impl World {
                 let (u, v) = ((draw(0) - 0.5) * DROP_SPREAD, (draw(1) - 0.5) * DROP_SPREAD);
                 let at: Vec3 =
                     std::array::from_fn(|a| spot[a] + u * across[a] + if a == 1 { v } else { 0.0 });
-                // From well toward the eye back to the plane, the last place clear of everything.
+                // From well toward the eye back to the plane, the last place clear of everything:
+                // a cell at a time, then a tenth. What a flake must keep clear of is wider than a
+                // cell every way, so the long steps step over none of it.
                 let toward = |d: f32| -> Vec3 { std::array::from_fn(|a| at[a] + d * eye[a]) };
                 let reach = 4.0 * self.columns.max(self.rows);
                 let mut d = reach;
+                while d > 1.0 && snow.clear(toward(d - 1.0)) {
+                    d -= 1.0;
+                }
                 while d > 0.0 && snow.clear(toward(d - 0.1)) {
                     d -= 0.1;
                 }
