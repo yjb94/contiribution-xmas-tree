@@ -1,18 +1,15 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
-//! (`view.rs`). It opens on the intro (`intro.rs`); once the tree stands, a tap flips `flat` and
-//! the surface eases the camera from the 3D view to the flat one, where every cell lands on its
-//! box of the grid at its own colour, and back.
+//! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
+//! to the 3D view, where it stays.
 
 use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 
 use crate::intro::Stage;
 use crate::scene::Scene;
-use crate::view::{ease_in_out_cubic, Camera};
+use crate::view::Camera;
 use crate::world::{Instance, Look, World};
 
-/// How fast the view chases the flat target, per second.
-const LERP_SPEED: f32 = 4.0;
-/// The box grid's half gap and corner radius, in CSS pixels.
+/// The calendar's half gap and corner radius, in CSS pixels.
 const GAP: f32 = 0.5;
 const RADIUS: f32 = 2.0;
 const SAMPLES: u32 = 4;
@@ -24,10 +21,7 @@ pub struct TreeScene {
     text: String,
     sky: [f32; 3],
     world: Option<World>,
-    flat: bool,
-    raw: f32,
     reduce: bool,
-    last_ms: Option<f64>,
     /// When the intro began, on the frame clock.
     intro_from: Option<f64>,
     record: String,
@@ -59,10 +53,7 @@ impl TreeScene {
             text: String::new(),
             sky: [0.0; 3],
             world: None,
-            flat: false,
-            raw: 0.0,
             reduce: false,
-            last_ms: None,
             intro_from: None,
             record: String::new(),
             published: None,
@@ -145,20 +136,16 @@ impl Surface for TreeScene {
     }
 
     fn bind(&mut self, inputs: &[Value], _: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene, flat] = inputs else {
+        let [scene] = inputs else {
             return Err(SurfaceError(format!(
-                "expected scene and flat, not {} inputs",
+                "expected the scene, not {} inputs",
                 inputs.len()
             )));
-        };
-        let Value::Bool(flat) = *flat else {
-            return Err(SurfaceError("flat: expected a bool".into()));
         };
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
             self.set_scene(scene)?;
         }
-        self.flat = flat;
         Ok(())
     }
 
@@ -171,25 +158,10 @@ impl Surface for TreeScene {
         target: &wgpu::TextureView,
         format: wgpu::TextureFormat,
     ) -> bool {
-        let goal = if self.flat { 1.0 } else { 0.0 };
-        let now = frame.now_ms;
-        let period = if frame.period_ms > 0.0 {
-            frame.period_ms
-        } else {
-            1000.0 / 60.0
-        };
-        let dt = ((now - self.last_ms.unwrap_or(now - period)) / 1000.0).clamp(0.0, 0.05) as f32;
-        self.last_ms = Some(now);
-        self.raw += (goal - self.raw) * (LERP_SPEED * dt).min(1.0);
-        if self.reduce || (self.raw - goal).abs() < 0.001 {
-            self.raw = goal;
-        }
-        let s = self.seconds(now);
+        let s = self.seconds(frame.now_ms);
         let timeline = self.world.as_ref().map(|w| w.timeline);
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
-        let t = timeline
-            .and_then(|tl| tl.camera(s))
-            .unwrap_or_else(|| ease_in_out_cubic(self.raw));
+        let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
         let mut settled = true;
         if let Some(world) = self.world.take() {
             settled = s >= world.snow_ends();
@@ -285,11 +257,7 @@ impl Surface for TreeScene {
         }
         drop(pass);
 
-        let moving = stage != Stage::Tree || self.raw != goal || !settled;
-        if !moving {
-            self.last_ms = None;
-        }
-        moving
+        stage != Stage::Tree || !settled
     }
 }
 

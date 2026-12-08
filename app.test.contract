@@ -71,45 +71,17 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.snow == "settled"
   expect tree missing "tree-flake-f0"
 
-test "tapping the tree turns it flat and back, and the next tree starts in 3D"
-  type "username" "octo"
-  tap "submit"
-  clock data
-  clock settle
-  clock +6000
-  expect state drawn.stage == "tree"
-  expect state flat == false
-  tap "scene"
-  expect state flat == true
-  tap "scene"
-  expect state flat == false
-  tap "scene"
-  expect state flat == true
-  tap "back"
-  clock settle
-  type "username" "octo"
-  tap "submit"
-  clock data
-  clock settle
-  expect state flat == false
-
-test "the tree opens on the year's calendar, ignores taps, and gathers into a tree"
+test "the tree opens on the year's calendar and gathers into a tree"
   at "/tree?userName=octo"
   clock data
   expect state drawn.stage == "calendar"
   expect state drawn.days == 7
   expect state drawn.snow == "waiting"
-  tap "scene"
-  expect state flat == false
   clock +2700
   expect state drawn.stage == "gathering"
-  tap "scene"
-  expect state flat == false
   clock +3000
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
-  tap "scene"
-  expect state flat == true
 
 test "the busiest day lights up as an ornament between the calendar and the gathering"
   at "/tree?userName=octo"
@@ -119,8 +91,6 @@ test "the busiest day lights up as an ornament between the calendar and the gath
   expect state drawn.stage == "highlight"
   expect state drawn.ornaments == 1
   expect state drawn.snow == "waiting"
-  tap "scene"
-  expect state flat == false
   clock +1200
   expect state drawn.stage == "gathering"
 

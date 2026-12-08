@@ -229,7 +229,6 @@ requestAnimationFrame(look);`;
 // The scene has presented a frame: the app wakes the canvas (no longer inert) once the host says so.
 const SHOWN = `(() => { const s = document.querySelector('[data-testid="scene"]'); return !!s && !s.inert && !!s.querySelector("canvas"); })()`;
 const BUSY = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-busy")`;
-const PRESSED = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-pressed")`;
 const stageOf = (description) => /^A year/.test(description) ? "calendar" : /^The \d+ busiest days? lights? up/.test(description) ? "highlight"
   : /^The green days/.test(description) ? "gathering" : /^A tree/.test(description) ? "tree" : "";
 
@@ -253,7 +252,7 @@ async function followIntro(page, box) {
         for (const type of ["mousePressed", "mouseReleased"]) {
           await page.send("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 });
         }
-        clicks[during] = { ms: Date.now() - began, pressed: await page.ev(PRESSED) };
+        clicks[during] = { ms: Date.now() - began };
       }
     }
     if (stage === "tree") break;
@@ -401,7 +400,6 @@ async function withWebGpu() {
 
     const early = await page.ev("window.__early");
     const { frames: intro, clicks } = await followIntro(page, box);
-    const clicked = clicks.gathering;
     const announced = intro.filter((f) => f.stage);
     const calendar = announced.find((f) => f.stage === "calendar");
     const days = calendarOf(await reply);
@@ -415,9 +413,8 @@ async function withWebGpu() {
       savePng(path.join(OUT, "16-highlight.png"), highlight.lit[Math.floor(highlight.lit.length / 3)].image);
       savePng(path.join(OUT, "16-highlight-end.png"), highlight.lit.at(-1).image);
     }
-    const ignored = !clicks.highlight || clicks.highlight.pressed === "false";
-    judge(highlight.ok && ignored,
-      `16. the busiest days pop into ornaments before the gathering: ${highlight.text}; ${clicks.highlight ? `a click at ${clicks.highlight.ms} ms left aria-pressed ${clicks.highlight.pressed}` : "no highlight to click"} (16-highlight.png, 16-highlight-end.png)`);
+    judge(highlight.ok,
+      `16. the busiest days pop into ornaments before the gathering: ${highlight.text}; ${clicks.highlight ? `clicked at ${clicks.highlight.ms} ms` : "no highlight to click"} (16-highlight.png, 16-highlight-end.png)`);
     const gathering = intro.filter((f) => f.stage === "gathering");
     const moving = gathering.filter((f, i) => i > 0 && differing(f.image, gathering[i - 1].image) > SAME).length;
     const end = intro.find((f) => f.stage === "tree");
@@ -457,61 +454,11 @@ async function withWebGpu() {
     judge(colours.size > 1, `1. the 3D canvas is drawn: ${colours.size} distinct colours (1-3d.png)`);
     const ended = end ? differingBesidesSnow(end.image, start) : 1;
     const introMs = calendar && end ? end.ms - calendar.ms : NaN;
-    judge(moving >= 5 && ended <= 0.02 && clicked?.pressed === "false" && busyWhileGathering,
-      `10. the green days gather over many frames into the 3D tree: ${moving} changing frames of ${gathering.length} while gathering, ${introMs} ms from calendar to tree; a click at ${clicked?.ms} ms left aria-pressed ${clicked?.pressed}; aria-busy while gathering and not after: ${busyWhileGathering}; the first tree frame is ${percent(ended)} away from 1-3d.png besides snow (limit 2.00 %) (10-gathering.png, 10-intro-end.png)`);
-
-    const click = async () => {
-      for (const type of ["mousePressed", "mouseReleased"]) {
-        await page.send("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 });
-      }
-    };
-    await click();
-    const frames = [];
-    const began = Date.now();
-    while (Date.now() - began < 2500) frames.push({ ms: Date.now() - began, image: await shot(page, box) });
-    const flat = await settled(page, box, "3-flat.png");
-    console.log("aria-pressed after the first click:", await page.ev(`document.querySelector('[data-testid="scene"]').getAttribute("aria-pressed")`));
-    fs.mkdirSync(path.join(OUT, "2-frames"));
-    for (const f of frames) {
-      f.fromStart = differing(f.image, start);
-      f.fromFlat = differing(f.image, flat);
-      savePng(path.join(OUT, "2-frames", `${String(f.ms).padStart(4, "0")}ms.png`), f.image);
-    }
-    console.log("frames (ms: differs from 3D / from flat):", frames.map((f) => `${f.ms}: ${percent(f.fromStart)} / ${percent(f.fromFlat)}`).join(", "));
-    const middle = frames.filter((f) => f.fromStart > 0.01 && f.fromFlat > 0.01);
-    const distinct = middle.filter((f, i) => i === 0 || differing(f.image, middle[i - 1].image) > SAME);
-    if (middle.length) savePng(path.join(OUT, "2-middle.png"), middle[Math.floor(middle.length / 2)].image);
-    judge(distinct.length >= 2,
-      `2. the turn to flat is smooth: ${distinct.length} distinct in-between frames of ${frames.length} captured over ${frames.at(-1)?.ms ?? 0} ms, each over 1 % away from both ends (2-middle.png)`);
-
-    const flatCheck = compare(flat, grid, box);
-    judge(flatCheck.filledOk === flatCheck.filled && flatCheck.filled > 0,
-      `3. flat view matches the box grid: ${flatCheck.filledOk}/${flatCheck.filled} filled cells within ${TOLERANCE} per channel (worst ${flatCheck.worst}); all cells ${flatCheck.allOk}/${flatCheck.all} (3-flat.png)`);
-
-    const deepSnow = snowIn(start), flatSnow = snowIn(flat);
-    const lastRow = grid.at(-1)[0], cellHeight = lastRow.y - grid.at(-2)[0].y;
-    const flatInRow = flatSnow.top >= lastRow.y - box.y - cellHeight / 2;
-    const shift = Math.hypot(deepSnow.x - flatSnow.x, deepSnow.y - flatSnow.y);
-    judge(deepSnow.n > 0 && flatSnow.n > 0 && flatInRow && shift > cellHeight,
-      `8. the settled snow turns with the view: ${deepSnow.n} snow pixels about (${deepSnow.x.toFixed(0)}, ${deepSnow.y.toFixed(0)}) in 3D, ${flatSnow.n} about (${flatSnow.x.toFixed(0)}, ${flatSnow.y.toFixed(0)}) flat, all flat ones in the bottom row: ${flatInRow}; moved ${shift.toFixed(0)} px`);
-
-    await click();
-    const back = await settled(page, box, "4-3d-again.png");
-    const off = differing(back, start);
-    judge(off <= SAME, `4. a second click returns the 3D view: ${percent(off)} of pixels differ from 1-3d.png (limit ${percent(SAME)}) (4-3d-again.png)`);
-
-    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
-    await sleep(300);
-    await click();
-    const quick = [];
-    const reduced = Date.now();
-    while (Date.now() - reduced < 800) quick.push(await shot(page, box));
-    const between = quick.filter((image) => differing(image, start) > 0.01 && differing(image, flat) > 0.01).length;
-    const last = differing(quick.at(-1), flat);
-    judge(between === 0 && last <= SAME,
-      `Reduce Motion: a click lands flat at once: ${between} in-between frames of ${quick.length}, the last ${percent(last)} away from 3-flat.png`);
+    judge(moving >= 5 && ended <= 0.02 && busyWhileGathering,
+      `10. the green days gather over many frames into the 3D tree: ${moving} changing frames of ${gathering.length} while gathering, ${introMs} ms from calendar to tree; clicked at ${clicks.gathering?.ms} ms; aria-busy while gathering and not after: ${busyWhileGathering}; the first tree frame is ${percent(ended)} away from 1-3d.png besides snow (limit 2.00 %) (10-gathering.png, 10-intro-end.png)`);
 
     // Open the tree again with Reduce Motion on from the start, and note every stage it announces.
+    await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await page.send("Page.navigate", { url: URL });
     const seen = new Set();
     let first = "";
@@ -547,7 +494,7 @@ async function withoutWebGpu() {
     const seen = compare(await shot(page, box, "5-no-webgpu-grid.png"), grid, box);
     await page.send("Page.captureScreenshot", { format: "png" }).then(({ data }) => fs.writeFileSync(path.join(OUT, "5-no-webgpu-page.png"), Buffer.from(data, "base64")));
     judge(seen.allOk === seen.all && stats.length === 3 && flakes === snowy && inert === true,
-      `5. without WebGPU the box grid shows (${seen.allOk}/${seen.all} cells), ${stats.length} stats lines ${JSON.stringify(stats)}, ${flakes} snowflakes for ${snowy} snowy days, toggle inert: ${inert} (5-no-webgpu-page.png)`);
+      `5. without WebGPU the box grid shows (${seen.allOk}/${seen.all} cells), ${stats.length} stats lines ${JSON.stringify(stats)}, ${flakes} snowflakes for ${snowy} snowy days, canvas inert: ${inert} (5-no-webgpu-page.png)`);
   } finally {
     await page.close();
   }

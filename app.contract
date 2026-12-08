@@ -56,7 +56,6 @@ fn count(n: number, one: string, many: string): string = `${n} ${n == 1 ? one : 
 component App
   state draft = ""
   state copied = false
-  state flat = false
   resource time = exactTime() as shape Time
   resource home = loadHome() with time.seed as shape Home else empty()
   derive userName = searchParam(top(nav), "userName")
@@ -79,10 +78,6 @@ component App
     if ok
       nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
       draft = ""
-      flat = false
-  action flip
-    if drawn.stage == "tree"
-      flat = not flat
   action goBack
     nav = back(nav)
   action follow(url: string)
@@ -122,11 +117,9 @@ component App
                   // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
                   view animation="appear 400ms 600ms both" testId="boxes"
                     Pixels(rows=tree.rows, radius=2)
-                  canvas surface=tree_scene(tree.scene, flat) press=flip position="absolute" top=0 left=0 width="100%" height="100%"
-                    inert=(not drawn.presented) role="button" aria-pressed=flat aria-label="Flat view" testId="scene"
+                  canvas surface=tree_scene(tree.scene) position="absolute" top=0 left=0 width="100%" height="100%"
+                    inert=(not drawn.presented) role="img" aria-label="Contribution tree" testId="scene"
                     aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
-                    :active
-                      opacity=1
                   if not drawn.presented
                     Snow(flakes=tree.flakes, color=tree.snow, settles=true, name="tree-flake")
               if failed(tree)
