@@ -1,0 +1,93 @@
+---
+name: verify-xmas-tree
+description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify와 agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 통계, 공유 링크를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
+---
+
+# verify-xmas-tree
+
+GitHub 사용자명을 받아 1년치 contribution을 픽셀 트리로 그리는 Exact 앱을 검증한다. 모든 명령은 레포 루트에서 실행한다. Exact가 요구하는 Bun 1.4.2와 rustup이 PATH에 있어야 하므로 먼저 다음을 실행한다.
+
+```sh
+export PATH="$HOME/.bun-1.4.2/bin:$HOME/.cargo/bin:$PATH"
+```
+
+Exact의 `verify`, `test`, `agent`는 각자 앱을 빌드하고 자기 복사본을 임시 포트로 서빙한 뒤 스스로 종료한다. 따로 띄워 둘 서버가 없고, 여러 실행이 포트를 두고 다투지 않는다.
+
+## Launch
+
+```sh
+bun exact.mjs verify web --shots .exact/evidence/$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+포그라운드로 실행하고 타임아웃은 180초로 둔다(실측 62초에서 82초, Contract 컴파일러를 처음 빌드하는 실행은 약 4분). 마지막 줄이 `verify: clean`이면 통과다. `verify: N problems`면 종료 코드가 0이어도 실패로 다룬다. 보고서 전체를 읽는다.
+
+이 한 명령이 하는 일은 다음과 같다. `app.contract`와 `app.ts`를 컴파일하고, `app.test.contract`의 테스트를 모두 돌리고, 첫 화면과 각 테스트가 끝난 화면을 390x844와 1280x900, 라이트와 다크로 검사하고, 접근성 트리와 최대 글자 크기에서의 넘침을 확인한다.
+
+사람이 직접 보려면 `bun exact.mjs web`으로 dev 서버(`http://127.0.0.1:8765/`)를 띄운다. 이 서버는 포그라운드에 머무르므로 검증 실행에서는 쓰지 않는다.
+
+## Doctor
+
+```sh
+.claude/skills/verify-xmas-tree/scripts/doctor.sh
+```
+
+읽기 전용이고 몇 초 안에 끝난다. 뭔가 이상하면 이것부터 돌린다. 검사 항목은 다음과 같다.
+
+- Bun이 1.4.2 이상이고 rustup이 있는지.
+- `.exact/checkout`이 Exact 체크아웃을 가리키는지. 가리키는 경로와 커밋을 출력한다.
+- Exact 웹 툴체인(고정 Rust, wasm-bindgen, Binaryen, Chromium)이 그 체크아웃과 맞는지. 다르면 그대로 실행할 `setup` 명령을 출력한다. Exact는 매일 바뀌므로 체크아웃을 올린 뒤에는 이 줄이 자주 `FAIL`이 된다.
+- `GITHUB_TOKEN`을 GitHub가 받아주는지. 이 줄만 `FAIL`이면 테스트와 `verify`는 그대로 통과한다(GitHub 응답을 가짜로 넣기 때문이다). 실제 GitHub를 부르는 live 구동만 못 한다.
+
+## Drive
+
+테스트 밖에서 화면을 직접 구동할 때는 agent를 쓴다. 한 명령에 여러 동작을 순서대로 넣는다.
+
+```sh
+bun exact.mjs agent web "type username torvalds" "tap submit" "clock data" "clock +9000" tree "state tree.total" "screenshot .exact/evidence/live-tree.png"
+bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +9000" "screenshot .exact/evidence/live-deeplink.png"
+```
+
+포그라운드로 실행하고 타임아웃은 120초로 둔다(실측 6초 안팎). agent 구동에서는 시간이 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +9000`은 9초를 진행시켜 눈과 통계의 페이드인을 끝낸다. `sleep`으로 기다리지 않는다.
+
+위 두 명령은 실제 GitHub를 부르므로 `doctor.sh`의 토큰 줄이 `ok`여야 한다. agent에는 응답을 가짜로 넣는 동작이 없다. 가짜 응답이 필요하면 `app.test.contract`에 테스트를 쓴다.
+
+핸들은 `testId`다.
+
+| 대상 | testId |
+| --- | --- |
+| 홈 화면 루트 | `home` |
+| 사용자명 입력 | `username` |
+| 제출 버튼 | `submit` |
+| 트리 화면 루트 | `tree` |
+| 트리 격자 | `grid` |
+| 통계 | `total`, `green`, `snowy` |
+| 공유 버튼과 그 문구 | `share`, `share-label` |
+| 뒤로 | `back` |
+| 로드 실패 문구 | `tree-error` |
+| 눈송이 | `home-flake-f<n>`, `tree-flake-f<n>` |
+
+상태는 `state draft`, `state userName`, `state tree.green`, `state tree.flakes`처럼 읽는다.
+
+## Evidence
+
+- `verify web --shots <dir>`가 `<dir>`에 첫 화면 4장(두 크기, 라이트와 다크)과 테스트마다 끝 화면 1장을 쓴다. 증거는 `.exact/evidence/<UTC 시각>/`에 둔다(`.exact/`는 gitignore돼 있다).
+- `.exact/verify/web-findings.txt`와 `.exact/verify/properties.txt`는 마지막 `verify`의 finding과 영수증이다. 다음 실행이 덮어쓰므로 남길 것은 증거 디렉터리로 복사한다.
+- 화면의 숫자는 테스트가 넣은 GitHub 응답으로 계산한 값과 비교한다. live 구동에서는 `state tree`의 값과 화면 문구를 함께 남긴다.
+- `verify: clean`만 보고 끝내지 않는다. 트리가 그려진 스크린샷을 최소 한 장 직접 읽는다. 눈은 CSS 애니메이션으로 움직이는 상자라서 스크린샷으로만 위치를 확인할 수 있다.
+- 공유 버튼이 클립보드에 실제로 쓴 내용은 Exact의 테스트와 agent로 읽을 수 없다. 테스트는 `copyText`에 넘기는 값(`tree.origin`, `tree.path`)과 버튼 문구만 확인한다. 실제 클립보드는 `scripts/share-live.sh`로 증명한다.
+
+## Fixtures
+
+만들거나 지우는 데이터는 없다. fixture는 `features/fixtures/README.md`에 적힌 GitHub 사용자명과, `app.test.contract` 안의 가짜 GitHub 응답 두 개다. 되돌릴 것이 없다.
+
+## Cleanup
+
+`verify`, `test`, `agent`, `share-live.sh`는 끝나면 자기 서버와 브라우저를 스스로 정리한다. 중단된 실행이 남긴 빌드 산출물은 `target/web-runs/` 아래에 있고 지워도 된다. `.exact/evidence/`는 지우지 않는다. 프로세스를 이름으로 죽이지 않는다.
+
+## Helpers
+
+| 스크립트 | 호출 | 역할 |
+| --- | --- | --- |
+| `scripts/doctor.sh` | `.claude/skills/verify-xmas-tree/scripts/doctor.sh` | 툴체인, Exact 체크아웃, GitHub 토큰을 읽기 전용으로 검사한다 |
+| `scripts/share-live.sh` | `.claude/skills/verify-xmas-tree/scripts/share-live.sh [githubUser]` | 사이트를 빌드해 포트 8799(`VERIFY_PORT`)로 서빙하고, 진짜 헤드리스 Chrome에서 Share Link를 눌러 클립보드 내용을 읽는다. 실제 GitHub를 부른다. 포그라운드, 타임아웃 120초(실측 15초). 자기가 띄운 서버만 종료하고 증거를 `.exact/evidence/<UTC 시각>-share-live/`에 남긴다 |
+| `scripts/share-live.mjs` | `share-live.sh`가 호출한다 | Chrome을 CDP로 구동하는 본체 |

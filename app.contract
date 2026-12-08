@@ -1,0 +1,136 @@
+shape Row
+  id: string
+  cells: string[]
+
+shape Flake
+  id: string
+  left: number
+  delay: number
+  duration: number
+
+shape Home
+  rows: Row[]
+  flakes: Flake[]
+
+shape Tree
+  userName: string
+  origin: string
+  path: string
+  total: number
+  green: number
+  snowy: number
+  rows: Row[]
+  flakes: Flake[]
+
+shape Found
+  ok: bool
+
+shape Time
+  seed: number
+  epochAtZero: number
+
+keyframes fall
+  from translate="0px -100%"
+keyframes appear
+  from opacity=0
+
+routes nav
+  home "/"
+    tree "/tree"
+
+component App
+  state draft = ""
+  state copied = false
+  resource time = exactTime() as shape Time
+  resource home = loadHome() with time.seed as shape Home else empty()
+  derive userName = searchParam(top(nav), "userName")
+  resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
+  mutation found as shape Found then afterFind
+
+  action edit(v: string)
+    draft = v
+  action find
+    if draft.trim() != "" and not pending(found)
+      send found = findUser(draft.trim(), time.epochAtZero + performanceNow())
+  action afterFind
+    let ok = match found { case some(r) => r.ok, case none => false }
+    if ok
+      nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
+      draft = ""
+  action goBack
+    nav = back(nav)
+  action follow(url: string)
+    nav = go(nav, url)
+  action copyLink
+    copyText(tree.origin + tree.path)
+    copied = true
+  action uncopy
+    copied = false
+  task forget when copied
+    after(1000, uncopy)
+
+  view
+    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
+      for e in stack(nav) key=e.id
+        if e.name == "home"
+          // exact-accept lower-colour-one-scheme
+          column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#f8f8f8" testId="home"
+            column position="relative" width="100%" max-width="33.75rem" height="100%" overflow="hidden"
+              view position="absolute" top=0 left=0 right=0
+                Pixels(rows=home.rows, radius=0)
+              Snow(flakes=home.flakes, settles=false, name="home-flake")
+              column position="relative" margin-top="44vh" padding=16 gap=16
+                column gap=8 animation="appear 1s 300ms both"
+                  // exact-accept lower-colour-one-scheme
+                  text "Github Username" font-size="0.875rem" font-weight=500 color="#404040"
+                  input value=draft input=edit submit=find autocapitalize="none" autocorrect="off"
+                    aria-label="Github Username" testId="username"
+                button press=find disabled=pending(found) buttonStyle="filled" animation="appear 1s 1300ms both" testId="submit"
+                  text "🎄Let it snow!"
+        if e.name == "tree"
+          column navigationKey=`${e.id}` navigationBar="none" navigationScroll="tree-scroll" position="absolute" inset=0 align-items="center" testId="tree"
+            scroll id="tree-scroll" width="100%" max-width="33.75rem" flex=1 min-height=0
+              // exact-accept lower-colour-one-scheme
+              view position="relative" background-color="#000000" testId="grid"
+                Pixels(rows=tree.rows, radius=2)
+                if tree.userName == userName
+                  Snow(flakes=tree.flakes, settles=true, name="tree-flake")
+              if failed(tree)
+                column padding=16 gap=12
+                  text "Couldn't load this tree." testId="tree-error"
+                  button press=goBack testId="back"
+                    text "Go back"
+              if tree.userName == userName and not failed(tree)
+                column padding=16 gap=12 margin-top=8
+                  text `Total Contributions: ${tree.total}` animation="appear 1s 3s both" testId="total"
+                  text `Green days: ${tree.green}` animation="appear 1s 4s both" testId="green"
+                  text `Snowy days: ${tree.snowy}` animation="appear 1s 5s both" testId="snowy"
+                  text "Merry Christmas! 🎄" font-size="1.125rem" font-weight=600 margin-top=8 animation="appear 1s 6s both"
+                  button press=copyLink buttonStyle="filled" animation="appear 1s 7s both" testId="share"
+                    text (copied ? "Successfully Copied!" : "Share Link") testId="share-label"
+                  button id="back" press=goBack buttonStyle="bordered" animation="appear 1s 7s both" testId="back"
+                    text "Go back"
+
+component Pixels
+  props
+    rows: Row[]
+    radius: number
+  view
+    column
+      for r in rows key=r.id
+        row
+          for c, i in r.cells key=i
+            view flex=1 aspect-ratio="1" margin=0.5 border-radius=radius background-color=c
+
+component Snow
+  props
+    flakes: Flake[]
+    settles: bool
+    name: string
+  view
+    view position="absolute" inset=0 overflow="hidden" pointer-events="none" aria-hidden=true
+      for f in flakes key=f.id
+        view position="absolute" top=0 bottom=0 left=`${f.left}%` width="2.5%"
+          animation=`fall ${f.duration}ms linear ${f.delay}ms ${settles ? "1" : "infinite"} both`
+          // exact-accept lower-colour-one-scheme
+          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color="#ebedf0" opacity=0.8 testId=`${name}-${f.id}`

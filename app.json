@@ -1,33 +1,30 @@
 {
-  "expo": {
-    "name": "ContributionXmasTree",
-    "slug": "ContributionXmasTree",
-    "slug": "luckypear-tree",
-    "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "io.luckypear.ContributionXmasTree"
-    },
-    "android": {
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
-      },
-      "package": "io.luckypear.ContributionXmasTree"
-    },
-    "web": {
-      "bundler": "metro",
-      "favicon": "./assets/favicon.png"
-    },
-    "newArchEnabled": true,
-    "plugins": ["expo-router"]
-  }
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "ContributionXmasTree",
+  "short_name": "ContributionXmasTree",
+  "id": "io.luckypear.ContributionXmasTree",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "io.luckypear.ContributionXmasTree",
+    "name": "ContributionXmasTree"
+  },
+  "host": {
+    "web": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0"
+    }
+  },
+  "env": [
+    "GITHUB_TOKEN",
+    "SITE_URL"
+  ],
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "purpose": "any maskable"
+    }
+  ]
 }
