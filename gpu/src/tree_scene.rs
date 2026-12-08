@@ -12,7 +12,7 @@ use crate::intro::Stage;
 use crate::scene::Scene;
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::{ease_in_out_cubic, Camera};
-use crate::world::{Look, Posed, World};
+use crate::world::{Look, Posed, World, DROPS, DROP_EVERY};
 
 /// The calendar's half gap and corner radius, in CSS pixels.
 const GAP: f32 = 0.5;
@@ -48,10 +48,10 @@ pub struct TreeScene {
     stage: Stage,
     canvas: [f32; 2],
     placed: Placement,
-    /// Taps waiting for the next frame to drop their snow: where on the canvas, in clip units, or
-    /// None from the keyboard; how many have dropped; whether the last input asked for a frame.
-    taps: Vec<Option<[f32; 2]>>,
-    tapped: u64,
+    /// The presses letting snow fall or about to, how many there have been, and whether the last
+    /// input asked for a frame.
+    presses: Vec<Press>,
+    pressed: u64,
     changed: bool,
     record: String,
     published: Option<String>,
@@ -76,8 +76,8 @@ impl TreeScene {
             stage: Stage::Calendar,
             canvas: [0.0; 2],
             placed: Placement::WHOLE,
-            taps: Vec::new(),
-            tapped: 0,
+            presses: Vec::new(),
+            pressed: 0,
             changed: false,
             record: String::new(),
             published: None,
@@ -94,8 +94,8 @@ impl TreeScene {
         self.rested = (0, 0);
         self.intro_from = None;
         self.stage = Stage::Calendar;
-        self.taps.clear();
-        self.tapped = 0;
+        self.presses.clear();
+        self.pressed = 0;
         self.text = text;
         Ok(())
     }
@@ -125,10 +125,13 @@ impl TreeScene {
         self.view
     }
 
-    /// Brings the snow to `snowing` seconds on its clock and lets the taps since the last frame drop
-    /// theirs there; whether it has stopped. No frame comes while the snow rests, so its clock is
-    /// caught up first: a tap's flakes start when it came, not when the snow last moved.
-    fn snow_to(&mut self, snowing: f32) -> bool {
+    /// Brings the snow to `snowing` seconds on its clock, `now` on the frame clock, and lets the
+    /// presses drop theirs there; whether it has stopped. No frame comes while the snow rests, so
+    /// its clock is caught up first: a press's flakes start when it came, not when the snow last
+    /// moved. A press lets its first `DROPS` go from its first frame, `DROP_EVERY` apart, and one
+    /// more as often while it is held, where it is held then. Once the snow is full, a held press
+    /// lets no more go and is over.
+    fn snow_to(&mut self, now: f64, snowing: f32) -> bool {
         let Some(snow) = self.snow.as_mut() else {
             return true;
         };
@@ -136,12 +139,25 @@ impl TreeScene {
             snow.advance((snowing / TICK) as u32);
         }
         if let Some(world) = self.world.as_ref() {
-            for tap in self.taps.drain(..) {
-                for flake in world.dropped(snow, tap, self.tapped, snow.seconds()) {
-                    snow.add(flake);
+            for press in &mut self.presses {
+                let (began, from) = *press.began.get_or_insert((now, snow.seconds()));
+                let due = if press.held {
+                    let every = f64::from(DROP_EVERY) * 1000.0;
+                    DROPS.max(((now - began) / every) as usize + 1)
+                } else {
+                    DROPS
+                };
+                while press.sent < due {
+                    let k = press.sent;
+                    let at = (from + k as f32 * DROP_EVERY).max(snow.seconds());
+                    press.sent += 1;
+                    if !snow.add(world.drop(snow, press.clip, press.n, k, at)) {
+                        press.held = false;
+                        break;
+                    }
                 }
-                self.tapped += 1;
             }
+            self.presses.retain(|p| p.held);
         }
         if self.reduce {
             snow.settle();
@@ -177,6 +193,29 @@ impl TreeScene {
         }
     }
 
+    /// A press begins: by a pointer at `clip` in the grid's clip units, or by the keyboard.
+    fn press(&mut self, by: Option<u32>, clip: Option<[f32; 2]>) {
+        self.presses.push(Press {
+            by,
+            clip,
+            held: true,
+            n: self.pressed,
+            sent: 0,
+            began: None,
+        });
+        self.pressed += 1;
+        self.changed = true;
+    }
+
+    /// The presses by `by` let go; all of them for None from a blur.
+    fn release(&mut self, by: Option<Option<u32>>) {
+        for p in &mut self.presses {
+            if by.is_none_or(|by| p.by == by) {
+                p.held = false;
+            }
+        }
+    }
+
     fn uniforms(&self, world: &World, frame: &Frame, t: f32, srgb: bool) -> Vec<u8> {
         let camera = self
             .placed
@@ -194,6 +233,21 @@ impl TreeScene {
         out.extend(NO_FOG);
         out.iter().flat_map(|v| v.to_le_bytes()).collect()
     }
+}
+
+/// A press that lets snow fall where it is: a pointer's or a key's, from its down to its up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    /// The pointer holding it, or None for Enter or Space.
+    by: Option<u32>,
+    /// Where it is, in the grid's clip units; None from the keyboard, over the top of the tree.
+    clip: Option<[f32; 2]>,
+    held: bool,
+    /// Which press it is, how many flakes it has let go, and when on the frame clock and the
+    /// snow's it began: at its first frame.
+    n: u64,
+    sent: usize,
+    began: Option<(f64, f32)>,
 }
 
 /// Where the grid's square of clip space, which the camera fills, lies on a canvas that reaches past
@@ -262,30 +316,50 @@ impl Surface for TreeScene {
         true
     }
 
-    /// A tap or Enter or Space once the tree stands drops snow at the next frame; during the intro
-    /// it does nothing and asks for no frame.
+    /// Once the tree stands, a pointer pressed on it, or Enter or Space, lets snow fall from the next
+    /// frame for as long as it is held, following the pointer; during the intro a press does nothing
+    /// and asks for no frame.
     fn input(&mut self, event: &InputEvent) {
-        let tap = match event {
+        let ready = self.stage == Stage::Tree && self.snow.is_some();
+        self.changed = false;
+        match event {
             InputEvent::Pointer {
-                phase: PointerPhase::Down,
-                x,
-                y,
-                ..
-            } if self.canvas[0] > 0.0 => Some(Some(self.placed.into_grid([
-                2.0 * x / self.canvas[0] - 1.0,
-                1.0 - 2.0 * y / self.canvas[1],
-            ]))),
+                id, phase, x, y, ..
+            } if self.canvas[0] > 0.0 => {
+                let clip = self.placed.into_grid([
+                    2.0 * x / self.canvas[0] - 1.0,
+                    1.0 - 2.0 * y / self.canvas[1],
+                ]);
+                match phase {
+                    PointerPhase::Down if ready => self.press(Some(*id), Some(clip)),
+                    PointerPhase::Move => {
+                        let held = self
+                            .presses
+                            .iter_mut()
+                            .find(|p| p.held && p.by == Some(*id));
+                        if let Some(p) = held {
+                            p.clip = Some(clip);
+                            self.changed = true;
+                        }
+                    }
+                    PointerPhase::Up | PointerPhase::Cancel => self.release(Some(Some(*id))),
+                    PointerPhase::Down => {}
+                }
+            }
             InputEvent::Key {
                 code,
-                down: true,
+                down,
                 repeat: false,
                 ..
-            } if matches!(code.as_str(), "Enter" | "NumpadEnter" | "Space") => Some(None),
-            _ => None,
-        };
-        self.changed = tap.is_some() && self.stage == Stage::Tree && self.snow.is_some();
-        if let Some(tap) = tap.filter(|_| self.changed) {
-            self.taps.push(tap);
+            } if matches!(code.as_str(), "Enter" | "NumpadEnter" | "Space") => {
+                if !down {
+                    self.release(Some(None));
+                } else if ready {
+                    self.press(None, None);
+                }
+            }
+            InputEvent::Blur { .. } => self.release(None),
+            _ => {}
         }
     }
 
@@ -353,7 +427,7 @@ impl Surface for TreeScene {
         self.placed = self.world.as_ref().map_or(Placement::WHOLE, |w| {
             Placement::new(self.grid, self.canvas, w.columns, w.rows)
         });
-        let settled = self.snow_to(snowing);
+        let settled = self.snow_to(frame.now_ms, snowing);
         if let Some(world) = self.world.take() {
             let snow = match stage {
                 Stage::Calendar | Stage::Highlight => "waiting",
@@ -394,7 +468,7 @@ impl Surface for TreeScene {
             [&posed.blocks, &posed.balls, &posed.stars],
         );
 
-        stage != Stage::Tree || !settled || turning
+        stage != Stage::Tree || !settled || turning || !self.presses.is_empty()
     }
 }
 
@@ -496,17 +570,24 @@ mod tests {
         );
     }
 
+    const TREE: &str =
+        "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
+                        row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
+
     #[test]
     fn a_tap_after_the_snow_has_rested_a_while_drops_its_flakes_where_it_came() {
         let mut scene = TreeScene::new();
-        let text = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
-                    row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
-        scene.set_scene(text.to_string()).unwrap();
-        assert!(scene.snow_to(30.0), "the year's snow is down");
+        scene.set_scene(TREE.to_string()).unwrap();
+        assert!(scene.snow_to(0.0, 30.0), "the year's snow is down");
         let rested = scene.snow.as_ref().unwrap().seconds();
         // Nothing draws while it rests; then a tap comes in the open sky ten seconds on.
-        scene.taps.push(Some([-0.8, 0.6]));
-        assert!(!scene.snow_to(40.0), "it falls again");
+        scene.press(Some(1), Some([-0.8, 0.6]));
+        scene.release(Some(Some(1)));
+        assert!(!scene.snow_to(10_000.0, 40.0), "it falls again");
+        assert!(
+            scene.presses.is_empty(),
+            "a tap is over once its flakes are out"
+        );
         let snow = scene.snow.as_ref().unwrap();
         assert!(snow.seconds() >= 40.0 - TICK && rested < 31.0);
         let tapped = scene
@@ -521,5 +602,99 @@ mod tests {
             first.iter().all(|p| tapped.iter().any(|f| top(p.at, f))),
             "where the tap was, not fallen ten seconds"
         );
+    }
+
+    fn pointer(phase: PointerPhase, x: f32) -> InputEvent {
+        InputEvent::Pointer {
+            id: 7,
+            phase,
+            x,
+            y: 20.0,
+            dx: 0.0,
+            dy: 0.0,
+            kind: exact_gpu::PointerKind::Mouse,
+            buttons: 1,
+            shift_key: false,
+            ctrl_key: false,
+            alt_key: false,
+            meta_key: false,
+            at_ms: 0.0,
+        }
+    }
+
+    #[test]
+    fn a_press_held_keeps_snow_falling_where_the_pointer_is_until_it_lets_go() {
+        let mut scene = TreeScene::new();
+        scene.set_scene(TREE.to_string()).unwrap();
+        scene.snow_to(0.0, 30.0);
+        let dropped = |s: &TreeScene| {
+            s.snow.as_ref().unwrap().flake_count() - s.world.as_ref().unwrap().snow.len()
+        };
+        scene.canvas = [100.0, 100.0];
+        scene.input(&pointer(PointerPhase::Down, 10.0));
+        assert!(
+            !scene.input_changed() && dropped(&scene) == 0,
+            "not before the tree stands"
+        );
+        scene.stage = Stage::Tree;
+        scene.input(&pointer(PointerPhase::Down, 10.0));
+        assert!(scene.input_changed());
+        let frame = |scene: &mut TreeScene, ms: f64| scene.snow_to(ms, 30.0 + ms as f32 / 1000.0);
+        frame(&mut scene, 1000.0);
+        assert_eq!(dropped(&scene), DROPS, "a tap's worth at once");
+        // Held, one more every DROP_EVERY; dragged across the canvas, they follow.
+        frame(&mut scene, 1500.0);
+        assert_eq!(dropped(&scene), 7);
+        scene.input(&pointer(PointerPhase::Move, 90.0));
+        frame(&mut scene, 1600.0);
+        assert_eq!(dropped(&scene), 8);
+        let x: Vec<f32> = scene
+            .snow
+            .as_ref()
+            .unwrap()
+            .in_air()
+            .map(|at| at[0])
+            .collect();
+        assert!(
+            x[0] < -1.0 && x[x.len() - 1] > 1.0,
+            "from the left, then the right: {x:?}"
+        );
+        scene.input(&pointer(PointerPhase::Up, 90.0));
+        frame(&mut scene, 1700.0);
+        assert!(scene.presses.is_empty());
+        frame(&mut scene, 3000.0);
+        assert_eq!(dropped(&scene), 8, "none once it lets go");
+
+        // Held on and on, it stops quietly when the snow is full.
+        scene.input(&pointer(PointerPhase::Down, 50.0));
+        frame(&mut scene, 4000.0);
+        scene.snow_to(200_000.0, 30.0 + 4.0);
+        assert!(scene.presses.is_empty(), "the press is over");
+        assert_eq!(scene.snow.as_ref().unwrap().room(), 0);
+        assert!(scene.snow_to(200_100.0, 400.0), "and the snow settles");
+    }
+
+    #[test]
+    fn enter_held_keeps_snow_falling_over_the_top_of_the_tree() {
+        let mut scene = TreeScene::new();
+        scene.set_scene(TREE.to_string()).unwrap();
+        scene.snow_to(0.0, 30.0);
+        scene.stage = Stage::Tree;
+        let key = |down, repeat| InputEvent::Key {
+            code: "Enter".into(),
+            key: "Enter".into(),
+            down,
+            repeat,
+            at_ms: 0.0,
+        };
+        scene.input(&key(true, false));
+        scene.input(&key(true, true));
+        scene.snow_to(1000.0, 31.0);
+        scene.snow_to(2000.0, 32.0);
+        let count = |s: &TreeScene| s.snow.as_ref().unwrap().flake_count();
+        assert_eq!(count(&scene), 13, "a repeat is the same press");
+        scene.input(&key(false, false));
+        scene.snow_to(3000.0, 33.0);
+        assert_eq!(count(&scene), 13);
     }
 }

@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 22개를 돌린다.
+- `app.test.contract`의 테스트 23개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -61,7 +61,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
 - `screenshot <png> over <ms> every <ms>`는 그동안의 프레임을 `<png>.frames/`에 한 장씩 쓰고, `<png>`에는 프레임을 모은 한 장을 쓴다. 등장 연출과 눈이 내리는 모습은 이것으로 본다.
-- 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다.
+- 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다. 누른 채 끄는 눈은 `"tap scene drag 220 0 from 80 330 press 300 over 1500 hold 100"`이다(누른 동안 시계가 간다).
 - Reduce Motion은 `prefer prefers-reduced-motion reduce`, Reduce Transparency(불투명한 유리)는 `prefer prefers-reduced-transparency reduce`, 화면 크기는 `--size <w>x<h>`, 2배 스크린샷은 `--scale 2`다.
 - 2D/3D 전환은 장면이 그려진 뒤(`state drawn.presented`가 true)에만 있다. `"clock data" "clock +8000" "tap mode-toggle" "screenshot .exact/evidence/turn.png over 1100 every 100"`이 3D에서 평면으로 눕는 프레임이고, 한 번 더 `tap mode-toggle`이 다시 일으킨다.
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
@@ -102,7 +102,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - `days`: 잔디 표의 칸 수.
 - `flakes`: 1년치 눈송이 수.
 - `split`: 눈송이 하나가 풀리는 알갱이 수.
-- `dropped`: 탭으로 더한 눈송이 수.
+- `dropped`: 탭, 누름, Enter로 더한 눈송이 수.
 - `grains`: 쌓인 알갱이 수. `perched`는 그중 트리 위에 얹힌 수다.
 - `snow`: `waiting`, `falling`, `settled`.
 - `view`: `3d`, `turning`(2D/3D 전환 중), `flat`.

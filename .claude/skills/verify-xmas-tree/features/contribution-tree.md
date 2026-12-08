@@ -13,7 +13,7 @@
 - `tree-intro`는 잔디 표(`calendar`), 오너먼트 튀어 오르기(`highlight`, green day가 없으면 건너뛴다), 모으기(`gathering`)를 거쳐 `tree`가 된다. 그동안의 탭은 무시된다. Reduce Motion이면 눈까지 쌓인 트리로 바로 시작한다.
 - `tree-scene`은 트리를 3D 블록으로 그리고, 오너먼트를 공으로, 별을 입체 별로, 줄기를 땅까지 그린다.
 - `tree-snow`는 `365 - green days`개의 눈송이를 하늘에서 내려 쌓는다.
-- `tree-tap-snow`는 `tree` 단계에서 탭하거나 Enter를 누르면 눈송이 6개를 더한다. 알갱이 9750개에서 멈춘다.
+- `tree-tap-snow`는 `tree` 단계에서 탭하거나 Enter를 누르면 눈송이 6개를 더한다. 누르고 있으면 0.08초마다 하나씩 더하고, 끌면 포인터를 따라간다. 알갱이 9750개에서 멈춘다.
 - `tree-mode`는 장면이 그려진 뒤 나오는 2D/3D 전환(`mode-toggle`)이다. 3D에서 누르면 카메라가 평면으로 돌고 상자 격자로 넘어가며, 다시 누르면 일으킨다. 연출과 눈은 이어진다.
 - `tree-error`는 로드가 실패했을 때 장면 자리에 `Couldn't load this tree`와 `Go back`(`tree-error-back`)을 보여 주고, 구석의 공유를 끈다.
 
@@ -41,7 +41,7 @@ Preconditions:
   - `the busiest day lights up as an ornament between the calendar and the gathering`: 1.5초 뒤 `highlight`이고 오너먼트가 1개다.
   - `a year without a green day goes from its calendar straight to gathering`: green day가 없으면 `highlight` 없이 `gathering`으로 간다.
 - **Reduce Motion.** `Reduce Motion opens on the finished tree with its snow down` 테스트. 열리자마자 `tree`이고 눈송이 361개가 `settled`다. 탭한 눈도 바로 쌓인다(`grains` 4693에서 4771).
-- **탭한 눈.** `tapping the standing tree lets more snow fall on it, and the total stays` 테스트(잔디 표에서의 탭은 무시되고, 트리에서의 탭은 `dropped` 6, 총합은 그대로)와 `Enter on the tree lets snow fall too` 테스트.
+- **탭한 눈.** `tapping the standing tree lets more snow fall on it, and the total stays` 테스트(잔디 표에서의 탭은 무시되고, 트리에서의 탭은 `dropped` 6, 총합은 그대로), `a press held on the standing tree keeps snow falling, and dragging sweeps it along` 테스트(1.6초 누른 채 끌면 `dropped` 15 이상), `Enter on the tree lets snow fall too` 테스트.
 - **다른 사용자.** `another user's tree opens on its calendar again` 테스트. 트리가 선 뒤 뒤로 가서 다른 이름을 제출하면 다시 `calendar`로 시작한다.
 - **트리 모양과 명암.** `bun test`가 `38 pass`, `0 fail`로 끝나야 한다.
 - **눈의 움직임.** `verify`의 `rust (contiribution-xmas-tree-gpu): clean`이 `gpu/`의 `cargo test`를 포함한다. 측정값을 보려면 `cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release snow_on_the_tree -- --nocapture`를 실행한다(약 30초).

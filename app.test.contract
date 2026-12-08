@@ -252,6 +252,17 @@ test "tapping the standing tree lets more snow fall on it, and the total stays"
   expect state drawn.grains == 4771
   expect text "total" == "11 contributions"
 
+test "a press held on the standing tree keeps snow falling, and dragging sweeps it along"
+  at "/tree?userName=octo"
+  clock data
+  clock +40000
+  expect state drawn.snow == "settled"
+  tap "scene" drag 200 0 from 100 400 press 600 over 800 hold 200
+  expect state drawn.dropped >= 15
+  expect state drawn.snow == "falling"
+  clock +30000
+  expect state drawn.snow == "settled"
+
 test "Enter on the tree lets snow fall too"
   at "/tree?userName=octo"
   clock data

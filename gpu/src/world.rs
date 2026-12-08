@@ -35,14 +35,14 @@ pub(crate) const TERMINAL: (f32, f32) = (3.5, 5.5);
 const SNOW_BEYOND: f32 = 3.0;
 const SNOW_ABOVE: f32 = 3.0;
 const SNOW_SPREAD: f32 = 5.0;
-/// The snow holds at most this many flakes' grains, the year's and those taps drop.
+/// The snow holds at most this many flakes' grains, the year's and those presses drop.
 pub const MOST_GRAINS: usize = 750 * snow::GRAINS_PER_FLAKE;
 /// A tap lets this many flakes go where it touched, a little apart across a spot this many cells
-/// wide, one after another this many seconds apart. From the keyboard they start this far above the
-/// top of the tree.
-const DROPS: usize = 6;
+/// wide, one after another this many seconds apart; a press held lets one more go as often for as
+/// long as it is held. From the keyboard they start this far above the top of the tree.
+pub const DROPS: usize = 6;
 const DROP_SPREAD: f32 = 1.2;
-const DROP_EVERY: f32 = 0.08;
+pub const DROP_EVERY: f32 = 0.08;
 const DROP_ABOVE: f32 = 1.5;
 
 /// Seconds into the gathering that the trunk starts to rise, a row at a time: as the sky comes to
@@ -514,12 +514,27 @@ impl World {
         }
     }
 
-    /// The flakes the `n`th tap lets go, `now` seconds into the snow, around where it touched the
-    /// 3D view at `clip`: on the plane through the tree's axis square to the view, or, where
-    /// anything stands in front of that, just in front of it, so each shows where the tap was and
-    /// none is buried in the tree. From the keyboard (None), just above the top of the tree.
-    /// `snow` is the snow as it lies now.
+    /// The flakes the `n`th tap lets go, from `now` seconds into the snow: the first `DROPS` a
+    /// press lets go, `DROP_EVERY` apart.
     pub fn dropped(&self, snow: &Snowfall, clip: Option<[f32; 2]>, n: u64, now: f32) -> Vec<Flake> {
+        (0..DROPS)
+            .map(|k| self.drop(snow, clip, n, k, now + k as f32 * DROP_EVERY))
+            .collect()
+    }
+
+    /// The `k`th flake the `n`th press lets go, `from` seconds into the snow, around where it
+    /// touched the 3D view at `clip`: on the plane through the tree's axis square to the view, or,
+    /// where anything stands in front of that, just in front of it, so it shows where the press was
+    /// and is not buried in the tree. From the keyboard (None), just above the top of the tree.
+    /// `snow` is the snow as it lies now.
+    pub fn drop(
+        &self,
+        snow: &Snowfall,
+        clip: Option<[f32; 2]>,
+        n: u64,
+        k: usize,
+        from: f32,
+    ) -> Flake {
         let view = self.camera(0.0);
         let [across, _, eye] = turn(YAW, PITCH);
         let spot = match clip {
@@ -541,34 +556,30 @@ impl World {
                 [0.0, top + DROP_ABOVE, 0.0]
             }
         };
-        (0..DROPS)
-            .map(|k| {
-                let draw = |i: u64| noise(self.seed, (1 << 32) + n * 64 + k as u64 * 8 + i);
-                let (u, v) = ((draw(0) - 0.5) * DROP_SPREAD, (draw(1) - 0.5) * DROP_SPREAD);
-                let at: Vec3 =
-                    std::array::from_fn(|a| spot[a] + u * across[a] + if a == 1 { v } else { 0.0 });
-                // From well toward the eye back to the plane, the last place clear of everything:
-                // a cell at a time, then a tenth. What a flake must keep clear of is wider than a
-                // cell every way, so the long steps step over none of it.
-                let toward = |d: f32| -> Vec3 { std::array::from_fn(|a| at[a] + d * eye[a]) };
-                let reach = 4.0 * self.columns.max(self.rows);
-                let mut d = reach;
-                while d > 1.0 && snow.clear(toward(d - 1.0)) {
-                    d -= 1.0;
-                }
-                while d > 0.0 && snow.clear(toward(d - 0.1)) {
-                    d -= 0.1;
-                }
-                let at = if d <= 0.0 { at } else { toward(d) };
-                Flake {
-                    at: snow.inside(at),
-                    from: now + k as f32 * DROP_EVERY,
-                    terminal: between(TERMINAL, draw(2)),
-                    held: 0.0,
-                    size: between(FLAKE_SIZES, draw(3)),
-                }
-            })
-            .collect()
+        let draw = |i: u64| noise(self.seed, (1 << 32) + (n << 24) + k as u64 * 8 + i);
+        let (u, v) = ((draw(0) - 0.5) * DROP_SPREAD, (draw(1) - 0.5) * DROP_SPREAD);
+        let at: Vec3 =
+            std::array::from_fn(|a| spot[a] + u * across[a] + if a == 1 { v } else { 0.0 });
+        // From well toward the eye back to the plane, the last place clear of everything: a cell at
+        // a time, then a tenth. What a flake must keep clear of is wider than a cell every way, so
+        // the long steps step over none of it.
+        let toward = |d: f32| -> Vec3 { std::array::from_fn(|a| at[a] + d * eye[a]) };
+        let reach = 4.0 * self.columns.max(self.rows);
+        let mut d = reach;
+        while d > 1.0 && snow.clear(toward(d - 1.0)) {
+            d -= 1.0;
+        }
+        while d > 0.0 && snow.clear(toward(d - 0.1)) {
+            d -= 0.1;
+        }
+        let at = if d <= 0.0 { at } else { toward(d) };
+        Flake {
+            at: snow.inside(at),
+            from,
+            terminal: between(TERMINAL, draw(2)),
+            held: 0.0,
+            size: between(FLAKE_SIZES, draw(3)),
+        }
     }
 
     /// The snow as it is when the sky lies still: the tree and the ground in its way, the year's
