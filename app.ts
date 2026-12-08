@@ -48,6 +48,9 @@ const generator = (a: number) => () => {
 
 const rows = (grid: string[][]): Row[] => grid.map((cells, y) => ({ id: `r${y}`, cells }));
 
+const scene = (grid: string[][]) =>
+  grid.map((cells) => cells.map((c) => (c === NIGHT ? '......' : c.slice(1))).join('')).join('\n');
+
 const snow = (count: number, next: () => number): Flake[] =>
   Array.from({ length: Math.max(0, count) }, (_, i) => ({
     id: `f${i}`,
@@ -183,6 +186,7 @@ async function tree(userName: string, seed: number, now: number, native?: Native
   const origin = await site(native);
   const next = generator(seed);
   const green = all.filter((d) => d.count > 0).length;
+  const grid = drawTree(all, next);
   return {
     userName,
     origin,
@@ -190,7 +194,9 @@ async function tree(userName: string, seed: number, now: number, native?: Native
     total: all.reduce((sum, d) => sum + d.count, 0),
     green,
     snowy: FLAKES - green,
-    rows: rows(drawTree(all, next)),
+    rows: rows(grid),
+    scene: scene(grid),
+    sky: NIGHT,
     flakes: snow(FLAKES - green, next),
   };
 }

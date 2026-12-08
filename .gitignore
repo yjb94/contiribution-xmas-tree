@@ -9,3 +9,5 @@
 /.env.local
 .DS_Store
 /.claude/*.local.json
+/rust-toolchain.toml
+/.cargo/config.toml

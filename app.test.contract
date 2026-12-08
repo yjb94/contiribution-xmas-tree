@@ -69,3 +69,23 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect tree missing "tree-flake-f108"
   expect layout "tree-flake-f0" bottom == layout "grid" bottom within 1
   expect layout "tree-flake-f107" bottom == layout "grid" bottom within 1
+
+test "tapping the tree turns it flat and back, and the next tree starts in 3D"
+  type "username" "octo"
+  tap "submit"
+  clock data
+  clock settle
+  expect state flat == false
+  tap "scene"
+  expect state flat == true
+  tap "scene"
+  expect state flat == false
+  tap "scene"
+  expect state flat == true
+  tap "back"
+  clock settle
+  type "username" "octo"
+  tap "submit"
+  clock data
+  clock settle
+  expect state flat == false

@@ -20,6 +20,8 @@ shape Tree
   green: number
   snowy: number
   rows: Row[]
+  scene: string
+  sky: string
   flakes: Flake[]
 
 shape Found
@@ -28,6 +30,10 @@ shape Found
 shape Time
   seed: number
   epochAtZero: number
+
+shape Drawn
+  presented: bool
+  blocks: number
 
 keyframes fall
   from translate="0px -100%"
@@ -41,10 +47,12 @@ routes nav
 component App
   state draft = ""
   state copied = false
+  state flat = false
   resource time = exactTime() as shape Time
   resource home = loadHome() with time.seed as shape Home else empty()
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
+  resource drawn = exactSurface("tree_scene") as shape Drawn
   mutation found as shape Found then afterFind
 
   action edit(v: string)
@@ -57,6 +65,9 @@ component App
     if ok
       nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
       draft = ""
+      flat = false
+  action flip
+    flat = not flat
   action goBack
     nav = back(nav)
   action follow(url: string)
@@ -94,6 +105,10 @@ component App
               view position="relative" background-color="#000000" testId="grid"
                 Pixels(rows=tree.rows, radius=2)
                 if tree.userName == userName
+                  canvas surface=tree_scene(tree.scene, tree.sky, flat) press=flip position="absolute" top=0 left=0 width="100%" height="100%"
+                    inert=(not drawn.presented) role="button" aria-pressed=flat aria-label="Flat view" testId="scene"
+                    :active
+                      opacity=1
                   Snow(flakes=tree.flakes, settles=true, name="tree-flake")
               if failed(tree)
                 column padding=16 gap=12
