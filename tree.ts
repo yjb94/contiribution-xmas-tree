@@ -31,8 +31,8 @@ const STAR = '#FFD700';
 const ORNAMENTS = ['#E53935', '#2979FF'];
 const LEVELS: Level[] = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
 // GitHub's calendar colours: an empty day, then a green day by tone, lightest first.
-const EMPTY = '#3a4675';
-const GREENS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+export const EMPTY = '#3a4675';
+export const GREENS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
 
 // A green day's tone, 1 (lightest) to 4; a day with contributions is green even when GitHub ranks it NONE.
 const tone = (d: Day) => Math.max(1, LEVELS.indexOf(d.level));

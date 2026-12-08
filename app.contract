@@ -1,3 +1,5 @@
+use EmptyState from "exact:content"
+
 shape Row
   id: string
   cells: string[]
@@ -19,8 +21,6 @@ shape Tree
   origin: string
   path: string
   total: number
-  green: number
-  snowy: number
   rows: Row[]
   scene: string
   snow: string
@@ -46,25 +46,39 @@ shape Drawn
   split: number
   snow: string
 
+shape Device
+  canShare: bool
+
+shape Media
+  prefersReducedMotion: bool
+
 keyframes fall
   from translate="0px -100%"
 keyframes appear
   from opacity=0
+keyframes shake
+  0% translate="-13px 0px"
+  33% translate="13px 0px"
+  66% translate="-13px 0px"
 
 routes nav
   home "/"
     tree "/tree"
 
-fn count(n: number, one: string, many: string): string = `${n} ${n == 1 ? one : many}`
+fn count(n: number, one: string, many: string): string = `${formatNumber(n, "decimal")} ${n == 1 ? one : many}`
 
 component App
   state draft = ""
   state copied = false
+  state refused = false
   resource time = exactTime() as shape Time
+  resource device = exactPage() as shape Device
+  resource media = exactViewport() as shape Media
   resource home = loadHome() with time.seed as shape Home else empty()
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
+  derive shown = tree.userName == userName
   derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
   derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
     : drawn.stage == "highlight" ? `The ${count(drawn.ornaments, "busiest day lights", "busiest days light")} up as ornaments`
@@ -83,86 +97,99 @@ component App
     if ok
       nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
       draft = ""
+    else
+      haptic("error")
+      refused = true
+  action unrefuse
+    refused = false
+  task calm when refused
+    after(400, unrefuse)
   action goBack
     nav = back(nav)
   action follow(url: string)
     nav = go(nav, url)
-  action copyLink
-    copyText(tree.origin + tree.path)
-    copied = true
+  action shareLink
+    if device.canShare
+      share(url=tree.origin + tree.path)
+    else
+      copyText(tree.origin + tree.path)
+      copied = true
   action uncopy
     copied = false
   task forget when copied
     after(1000, uncopy)
 
   view
-    main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
+    main navigationKey=`${top(nav).id}` navigate=follow width="100%" height="100%"
       for e in stack(nav) key=e.id
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
-          column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#f8f8f8" testId="home"
-            column position="relative" width="100%" max-width="33.75rem" height="100%" overflow="hidden"
-              view position="absolute" top=0 left=0 right=0
-                Pixels(rows=home.rows, radius=0)
-              Snow(flakes=home.flakes, color=home.snow, settles=false, name="home-flake")
-              column position="relative" margin-top="44vh" padding=16 gap=16
-                column gap=8 animation="appear 1s 300ms both"
-                  // exact-accept lower-colour-one-scheme
-                  text "Github Username" font-size="0.875rem" font-weight=500 color="#404040"
-                  input value=draft input=edit submit=find autocapitalize="none" autocorrect="off"
-                    aria-label="Github Username" testId="username"
-                button press=find disabled=pending(found) buttonStyle="filled" animation="appear 1s 1300ms both" testId="submit"
-                  text "🎄Let it snow!"
-        if e.name == "tree"
-          column navigationKey=`${e.id}` navigationBar="none" navigationScroll="tree-scroll" position="absolute" inset=0 align-items="center" testId="tree"
-            scroll id="tree-scroll" width="100%" max-width="33.75rem" flex=1 min-height=0
+          column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
+            column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13 overflow="hidden"
+              align-items="center" justify-content="center"
+              Snow(flakes=home.flakes, color=home.snow, settles=false, still=media.prefersReducedMotion, name="home-flake")
               // exact-accept lower-colour-one-scheme
-              view position="relative" background-color="#25305d" testId="grid"
-                if tree.userName == userName
-                  // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
-                  view animation="appear 400ms 600ms both" testId="boxes"
-                    Pixels(rows=tree.rows, radius=2)
-                  canvas surface=tree_scene(tree.scene) position="absolute" top=0 left=0 width="100%" height="100%"
-                    inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
-                    aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
-                  if not drawn.presented
-                    Snow(flakes=tree.flakes, color=tree.snow, settles=true, name="tree-flake")
-              if failed(tree)
-                column padding=16 gap=12
-                  text "Couldn't load this tree." testId="tree-error"
-                  button press=goBack testId="back"
-                    text "Go back"
-              if tree.userName == userName and not failed(tree)
-                column padding=16 gap=12 margin-top=8
-                  text `Total Contributions: ${tree.total}` animation="appear 1s 3s both" testId="total"
-                  text `Green days: ${tree.green}` animation="appear 1s 4s both" testId="green"
-                  text `Snowy days: ${tree.snowy}` animation="appear 1s 5s both" testId="snowy"
-                  text "Merry Christmas! 🎄" font-size="1.125rem" font-weight=600 margin-top=8 animation="appear 1s 6s both"
-                  button press=copyLink buttonStyle="filled" animation="appear 1s 7s both" testId="share"
-                    text (copied ? "Successfully Copied!" : "Share Link") testId="share-label"
-                  button id="back" press=goBack buttonStyle="bordered" animation="appear 1s 7s both" testId="back"
-                    text "Go back"
+              view position="relative" width="100%" max-width="27.625rem" margin-bottom=26 background-color="#25305d"
+                role="img" aria-label="Github Christmas Tree" testId="lettering"
+                Pixels(rows=home.rows, gap=3)
+              column position="relative" width="100%" max-width="27.625rem" gap=13
+                animation=(refused and not media.prefersReducedMotion ? "shake 390ms steps(1) both" : "none")
+                input value=draft input=edit submit=find placeholder="GitHub username" autocapitalize="none" autocorrect="off"
+                  aria-label="GitHub username" testId="username"
+                button press=find disabled=pending(found) buttonStyle="filled" testId="submit"
+                  text "Let it snow"
+        if e.name == "tree"
+          // exact-accept lower-colour-one-scheme
+          column navigationKey=`${e.id}` navigationScroll="tree-scroll" position="absolute" inset=0 background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
+            header display="flex" align-items="center" gap=13 padding=13
+              column flex=1 min-width=0
+                text `@${userName}` role="heading" aria-level=2 testId="title"
+                if shown
+                  text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" testId="total"
+              button press=shareLink disabled=(not shown) aria-label=(copied ? "Copied" : "Share") testId="share"
+                image (copied ? "symbol:checkmark" : "symbol:share")
+            if failed(tree)
+              EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
+                button press=goBack testId="tree-error-back"
+                  text "Go back"
+            else
+              scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column"
+                view position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
+                  if shown
+                    // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
+                    view animation="appear 400ms 600ms both" testId="boxes"
+                      Pixels(rows=tree.rows, gap=1)
+                    canvas surface=tree_scene(tree.scene) position="absolute" top=0 left=0 width="100%" height="100%"
+                      inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
+                      aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
+                    if not drawn.presented
+                      Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=media.prefersReducedMotion, name="tree-flake")
 
 component Pixels
   props
     rows: Row[]
-    radius: number
+    gap: number
   view
     column
       for r in rows key=r.id
         row
           for c, i in r.cells key=i
-            view flex=1 aspect-ratio="1" margin=0.5 border-radius=radius background-color=c
+            view flex=1 aspect-ratio="1" margin=(gap / 2) border-radius=2 background-color=c
 
 component Snow
   props
     flakes: Flake[]
     color: string
     settles: bool
+    still: bool
     name: string
   view
     view position="absolute" inset=0 overflow="hidden" pointer-events="none" aria-hidden=true
       for f in flakes key=f.id
-        view position="absolute" top=0 bottom=0 left=`${f.left}%` width="2.5%"
-          animation=`fall ${f.duration}ms linear ${f.delay}ms ${settles ? "1" : "infinite"} both`
-          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color=color opacity=0.8 testId=`${name}-${f.id}`
+        // 40 columns and 64 steps make a flake move a cell at a time. Held still, settling snow lies on
+        // the ground and endless snow hangs where it was falling.
+        view position="absolute" top=0 bottom=0 left=`${round(f.left / 2.5) * 2.5}%` width="2.5%"
+          animation=(still and settles ? "none"
+            : still ? `fall ${f.duration}ms steps(64) -${f.delay}ms both paused`
+            : `fall ${f.duration}ms steps(64) ${f.delay}ms ${settles ? "1" : "infinite"} both`)
+          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" border-radius=2 background-color=color testId=`${name}-${f.id}`

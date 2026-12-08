@@ -1,6 +1,6 @@
 ---
 name: verify-xmas-tree
-description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 통계, 공유 링크, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
+description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 바의 제목과 총합, 공유, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
 ---
 
 # verify-xmas-tree
@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 14개를 돌린다.
+- `app.test.contract`의 테스트 16개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -56,6 +56,7 @@ bun test
 ```sh
 bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "state drawn.stage" "screenshot .exact/evidence/intro.png over 7000 every 250" "clock +40000" "state drawn.snow" "state tree.total" "screenshot .exact/evidence/tree.png"
 bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree
+bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can-share false" "tap share" tree "back" "clock settle" tree
 ```
 
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
@@ -63,6 +64,8 @@ bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.git
 - 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다.
 - Reduce Motion은 `prefer prefers-reduced-motion reduce`, 화면 크기는 `--size <w>x<h>`, 2배 스크린샷은 `--scale 2`다.
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
+- 뒤로는 플랫폼이 바에 그리는 Back이고 testId가 없다. agent와 테스트 모두 `back` 동작으로 누른다.
+- agent는 공유 시트가 있는 브라우저(`can-share` 참)로 뜬다. `tap share` 뒤 공유 시트가 응답을 기다리므로 `tap @share shared`나 `tap @share dismissed`로 답한다. 복사 경로는 `prefer can-share false`로 본다.
 - `--fail-fetch`가 아닌 구동은 실제 GitHub를 부르므로 `doctor.sh`의 토큰 줄이 `ok`여야 한다. agent에는 응답을 가짜로 넣는 동작이 없다. 가짜 응답이 필요하면 `app.test.contract`에 테스트를 쓰고 `verify --shots`로 끝 화면을 찍는다.
 
 핸들은 `testId`다.
@@ -70,19 +73,20 @@ bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.git
 | 대상 | testId |
 | --- | --- |
 | 홈 화면 루트 | `home` |
-| 사용자명 입력 | `username` |
-| 제출 버튼 | `submit` |
+| 홈 제목 그래프(접근성 이름 `Github Christmas Tree`) | `lettering` |
+| 사용자명 입력(placeholder와 접근성 이름 `GitHub username`) | `username` |
+| 제출 버튼(`Let it snow`) | `submit` |
 | 트리 화면 루트 | `tree` |
+| 바의 제목(`@<name>`) | `title` |
+| 바의 부제(contribution 총합, `2,929 contributions`) | `total` |
+| 바의 공유 버튼(접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
 | 트리 격자(캔버스와 상자 격자를 담는다) | `grid` |
 | 상자 격자(WebGPU가 없을 때 보이는 2D 트리) | `boxes` |
 | 3D 트리 캔버스(트리가 선 뒤 탭하면 그 자리에 눈이 내린다) | `scene` |
-| 통계 | `total`, `green`, `snowy` |
-| 공유 버튼과 그 문구 | `share`, `share-label` |
-| 뒤로 | `back` |
-| 로드 실패 문구 | `tree-error` |
+| 로드 실패의 `Go back` 버튼(`Couldn't load this tree` 아래) | `tree-error-back` |
 | DOM 눈송이(홈, 그리고 WebGPU가 없을 때의 트리) | `home-flake-f<n>`, `tree-flake-f<n>` |
 
-상태는 `state draft`, `state userName`, `state tree.green`처럼 읽는다. 장면이 알리는 값은 `state drawn`으로 읽는다. 값은 다음과 같다.
+상태는 `state draft`, `state userName`, `state tree.total`처럼 읽는다. 장면이 알리는 값은 `state drawn`으로 읽는다. 값은 다음과 같다.
 
 - `presented`: 캔버스가 첫 프레임을 냈는지.
 - `stage`: `calendar`, `highlight`, `gathering`, `tree`.

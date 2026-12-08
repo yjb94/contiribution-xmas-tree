@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources } from './app.contract.d.ts';
 import { LETTERING } from './constants.ts';
-import { colourOf, generator, plant, TRUNK, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
+import { colourOf, EMPTY, generator, GREENS, plant, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
 
 const GITHUB = 'https://api.github.com';
 const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
@@ -8,10 +8,7 @@ const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
 const SITE_URL = import.meta.env.SITE_URL ?? 'http://127.0.0.1:8765';
 export const grants = `net.fetch ${GITHUB}`;
 
-const WIDTH = 40;
 const WEEK = 7;
-const HOME_ROWS = 110;
-const LETTERING_LIFT = 6;
 const FLAKES = 365;
 // The contract's Snow draws a flake this many per cent of the grid across.
 const FLAKE_WIDE = 2.5;
@@ -19,7 +16,6 @@ const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 const NIGHT = '#25305d';
 const SNOW = '#ebedf0';
-const PAPER = '#dddddd';
 
 type Tree = Result<'loadTree'>;
 type Row = Tree['rows'][number];
@@ -116,10 +112,18 @@ function days(userName: string, now: number): Promise<Day[]> {
   return pending;
 }
 
+// The darkest green hardly shows on an empty cell, so the title is written in the lighter three.
+const TITLE_GREENS = GREENS.slice(0, 3);
+
+// The title is contributions on a graph of empty days one cell wider than the lettering all round.
 function home(seed: number): Result<'loadHome'> {
-  const grid = Array.from({ length: HOME_ROWS }, () => Array<string>(WIDTH).fill(PAPER));
-  for (const [x, y] of LETTERING) grid[y - LETTERING_LIFT][x] = TRUNK;
-  return { rows: rows(grid), flakes: snow(FLAKES, generator(seed)), snow: SNOW };
+  const next = generator(seed);
+  const xs = LETTERING.map(([x]) => x);
+  const ys = LETTERING.map(([, y]) => y);
+  const [left, top] = [Math.min(...xs) - 1, Math.min(...ys) - 1];
+  const grid = Array.from({ length: Math.max(...ys) - top + 2 }, () => Array<string>(Math.max(...xs) - left + 2).fill(EMPTY));
+  for (const [x, y] of LETTERING) grid[y - top][x - left] = TITLE_GREENS[Math.floor(next() * TITLE_GREENS.length)];
+  return { rows: rows(grid), flakes: snow(FLAKES, next), snow: SNOW };
 }
 
 async function site(native?: NativeModule | null): Promise<string> {
@@ -144,8 +148,6 @@ async function tree(userName: string, seed: number, now: number, native?: Native
     origin,
     path: `/tree?userName=${encodeURIComponent(userName)}`,
     total: all.reduce((sum, d) => sum + d.count, 0),
-    green,
-    snowy: YEAR - green,
     rows: rows(planted.grid.map((cells) => cells.map((c) => c?.color ?? NIGHT))),
     scene: scene(planted, all, flakes),
     snow: SNOW,

@@ -33,7 +33,7 @@ cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu 
 bash netlify/build.sh                # 깨끗한 머신에서 dist/까지. Netlify의 빌드 명령이다
 ```
 
-동작을 바꾼 뒤에는 `verify-xmas-tree` 스킬로 검증한다.
+화면, 색, 문구를 바꾸기 전에는 `xmas-tree-design` 스킬(디자인 시스템)을 읽는다. 동작을 바꾼 뒤에는 `verify-xmas-tree` 스킬로 검증한다.
 
 ## 설정
 
@@ -57,6 +57,8 @@ Netlify가 push마다 사이트를 빌드한다. `netlify.toml`의 `command`가 
 앱은 아래 파일들이 전부다.
 
 - `app.contract`: 화면. 라우트는 `home "/"`와 그 아래 `tree "/tree"` 둘이다. 트리 화면의 사용자는 쿼리 `?userName=`에서 읽는다.
+  - 홈: 밤하늘 위에 빈 날 칸으로 된 잔디 그래프가 있고, 제목이 그 위에 초록 칸으로 쓰여 있다. 그 아래에 라벨 없는 입력창(placeholder `GitHub username`)과 filled 버튼 `Let it snow`가 있다. 없는 사용자면 문장 없이 폼이 한 칸씩 좌우로 흔들리고 `haptic("error")`가 울린다.
+  - 트리: 플랫폼 바(`header`)에 Back(플랫폼이 그린다), 제목 `@<name>`, 부제 `<총합> contributions`, 공유 버튼이 있고, 그 아래를 밤하늘의 장면이 채운다. 공유는 `exactPage().canShare`면 `share(url=…)`로 공유 시트를 열고, 아니면 링크를 복사하고 버튼을 1초 동안 체크 표시로 바꾼다. 로드가 실패하면 장면 자리에 `EmptyState`와 `Go back`이 있다.
 - `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 눈송이 생성, 상자 격자 색과 GPU 장면 문자열 작성이 여기 있다. 밤하늘과 눈의 색은 여기에 있다.
 - `tree.ts`: 트리 알고리즘. 순수 함수이고 무작위는 넘겨받은 `next`(`generator(seed)`)에서만 나온다. `plant(days, next)`가 잎, 오너먼트, 별, 줄기를 놓은 격자와 격자 크기, 날마다 그 날이 된 칸(`homes`)과 그 칸의 그늘 값(`shade`), 3D 칸마다 뒤에서 앞으로의 블록 색(`stacks`)을 돌려준다. 트리의 칸 색과 격자 비율은 여기에만 있다.
 - `tree.test.ts`: `bun test`로 도는 `tree.ts`의 성질 테스트(잎 수, 3단 이상, 아래 단이 더 넓음, 떠 있는 칸과 구멍 없음, 줄기와 별의 자리, 오너먼트, 명암 정렬, 같은 seed면 같은 그림, green day 0일).
@@ -76,7 +78,7 @@ Netlify가 push마다 사이트를 빌드한다. `netlify.toml`의 `command`가 
 
 데이터 흐름:
 
-1. 홈에서 제출하면 `findUser` mutation이 GitHub를 조회한다. 성공하면 `afterFind`가 `/tree?userName=<name>`을 push하고, 실패하면 홈에 머문다.
+1. 홈에서 제출하면 `findUser` mutation이 GitHub를 조회한다. 성공하면 `afterFind`가 `/tree?userName=<name>`을 push하고, 실패하면 `refused`를 0.4초 켜서 폼을 흔들고 홈에 머문다.
 2. 트리 화면의 `tree` resource가 `loadTree(userName)`을 부른다. `app.ts`는 사용자명별 조회 Promise를 `fetched` Map에 기억하므로 1의 응답을 다시 쓴다. 딥링크로 열면 여기서 처음 조회한다.
 3. `tree.ts`의 `plant`가 트리를 짓는다. contribution이 있는 날 하나가 잎 하나다.
    - 모양: 크라운은 잎과 오너먼트 수만큼의 칸으로 된 3~5단 전나무다. 단 수는 트리 높이로 정한다. 각 단은 아래로 넓어지는 원뿔이고 마지막 행에서 가장 넓다. 큰 트리에서는 그 끝이 아래로 처진다. 다음 단은 그 아래 행에서 안쪽으로 들어가 시작하고, 아래 단일수록 길고 넓다. 칸은 단 안쪽으로의 깊이 순으로 정확히 그 수만큼 고르고, 떠 있는 칸과 갇힌 빈칸이 없도록 고친다. 단의 가장자리 흔들림은 seed에서 나오고, 작은 트리(높이 12행 이하)에는 없다. 줄기는 가운데 아래로 맨 아래 행까지 내려오고, 크라운 밑이 양쪽 6칸 이상이면 3칸 굵기다. 별은 꼭대기, 오너먼트는 단마다 아랫자락을 따라 서로 붙지 않게 달린다. green day가 0이면 줄기와 별만 선다.
@@ -103,9 +105,9 @@ WebGPU가 없거나 surface가 첫 프레임 전에 실패하면 캔버스가 �
 - 모든 결정이 내려앉고 알갱이가 다 멈추면 장면도 멈춘다. 그려지는 프레임은 시뮬레이션보다 한 틱 늦어서, 화면에 나오는 자세는 모두 지난 틱이 검사한 것이다.
 - `snow_on_the_tree_moves_on_smoothly_and_lands_where_it_touches` 테스트가 이것을 잰다. 세 fixture를 seed 세 개로 돌리고, 쌓인 뒤 탭 세 번까지 넣어 60fps 프레임마다 모든 조각을 따라간다. 프레임당 이동이 1/6칸 이하인지, 트리 블록 속으로 0.01칸 넘게 들어간 조각이 없는지, 결정이 받쳐 주는 것에서 0.1칸 안에서만 풀리는지, 그려지기 전에 풀린 결정이 없는지 본다. 이 아홉 번은 `--release`에서만 돈다. `verify`는 테스트를 debug 빌드로 돌리는데 거기서는 눈이 100배쯤 느리므로, debug 빌드에서는 거의 다 초록인 해를 seed 하나로만 따라간다(5초 안팎).
 
-WebGPU가 없을 때와 홈 화면의 눈은 상자다. `Snow` 컴포넌트가 눈송이마다 격자 높이만큼 긴 투명 기둥을 두고, 그 바닥에 붙은 흰 상자를 `fall` keyframes로 위에서 내린다. 홈에서는 `infinite`로 반복하고, 트리에서는 한 번 내려 바닥에 쌓인다.
+WebGPU가 없을 때와 홈 화면의 눈은 상자다. `Snow` 컴포넌트가 눈송이마다 격자 높이만큼 긴 투명 기둥을 40열 중 한 열에 두고, 그 바닥에 붙은 흰 상자를 `fall` keyframes로 위에서 내린다. 기둥은 `steps(64)`로 한 칸씩 내려온다. 홈에서는 `infinite`로 반복하고, 트리에서는 한 번 내려 바닥에 쌓인다. Reduce Motion이면 홈의 눈은 떨어지던 자리에 멈추고(`paused`와 음수 지연), 트리의 눈은 바닥에 놓인다. 홈의 눈은 제목 그래프와 폼 뒤로 내린다. 그래프는 밤하늘색 판이라 칸 사이로 눈이 비치지 않는다.
 
-픽셀 아트 색은 다크 모드에서도 바뀌지 않아야 하므로 해당 줄 위에 `// exact-accept lower-colour-one-scheme` 주석으로 컴파일러 경고를 받아들였다. 그 밖의 배경과 글자색은 플랫폼에 맡긴다.
+픽셀 아트 색은 다크 모드에서도 바뀌지 않아야 하므로 해당 줄 위에 `// exact-accept lower-colour-one-scheme` 주석으로 컴파일러 경고를 받아들였다. 두 라우트는 밤하늘이라 `color-scheme="dark"`로 고정했고, 플랫폼의 바와 컨트롤은 두 모드에서 다크 변형으로 그려진다. 트리 라우트는 `color="-exact-label"`도 쓴다. 웹에서는 밝은 페이지가 물려준 검은 글자색이 다크 서브트리에 그대로 남아, `EmptyState`의 제목이 밤하늘 위에 검게 그려졌기 때문이다.
 
 ## 규칙
 

@@ -2,6 +2,7 @@
 // own data module with GitHub's reply stood in, so the snow's motion tests (gpu/src/world.rs) run
 // on trees shaped as the app shapes them. Run from the repository: bun gpu/fixtures/make.ts
 import { answer } from '../../app.ts';
+import { YEAR } from '../../tree.ts';
 
 const NOW = Date.UTC(2026, 11, 8);
 // Name, the share of days with contributions, and the seed the screen would pass.
@@ -29,5 +30,5 @@ for (const [name, green, seed] of YEARS) {
   globalThis.fetch = (async () => new Response(JSON.stringify(reply(green, seed)))) as typeof fetch;
   const tree = await answer('loadTree', [name, seed, NOW], undefined as never, undefined as never, null);
   await Bun.write(new URL(`${name}.scene`, import.meta.url), `${tree.scene}\n`);
-  console.log(`${name}: ${tree.green} green days, ${tree.snowy} flakes`);
+  console.log(`${name}: ${YEAR - tree.flakes.length} green days, ${tree.flakes.length} flakes`);
 }

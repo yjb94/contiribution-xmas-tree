@@ -1,24 +1,24 @@
 # Contribution tree
 
-사용자명을 제출하면 앱은 GitHub에서 1년치 contribution을 가져와 `/tree?userName=<name>`으로 이동한다. WebGPU 캔버스는 먼저 1년치 잔디 표를 보여 준다. 그다음 가장 바쁜 날들이 제자리에서 튀어 올라 오너먼트 공이 되고, 잔디 표가 화면 위로 올라가 하늘이 되는 동안 초록 날들이 자기 칸으로 떨어져 3D 블록 트리가 된다. 트리는 green day 하나가 잎 하나인 3~5단 전나무이고, 각 날은 그 날의 단계 색 그대로 진할수록 그늘진 자리에 놓인다. 하늘에 남은 빈 날은 작은 큐브 13개로 된 눈 결정으로 풀려 바람을 타고 내리고, 트리와 땅에 닿으면 알갱이로 흩어져 쌓인다. 트리가 선 뒤 캔버스를 탭하면 그 자리에서 눈송이 6개가 내린다. 통계는 그 아래에 나타난다.
+사용자명을 제출하면 앱은 GitHub에서 1년치 contribution을 가져와 `/tree?userName=<name>`으로 이동한다. WebGPU 캔버스는 먼저 1년치 잔디 표를 보여 준다. 그다음 가장 바쁜 날들이 제자리에서 튀어 올라 오너먼트 공이 되고, 잔디 표가 화면 위로 올라가 하늘이 되는 동안 초록 날들이 자기 칸으로 떨어져 3D 블록 트리가 된다. 트리는 green day 하나가 잎 하나인 3~5단 전나무이고, 각 날은 그 날의 단계 색 그대로 진할수록 그늘진 자리에 놓인다. 하늘에 남은 빈 날은 작은 큐브 13개로 된 눈 결정으로 풀려 바람을 타고 내리고, 트리와 땅에 닿으면 알갱이로 흩어져 쌓인다. 트리가 선 뒤 캔버스를 탭하면 그 자리에서 눈송이 6개가 내린다. 바에는 `@<name>`과 contribution 총합 하나만 있다. green day와 빈 날은 장면이 보여 준다.
 
 ## Sub-features
 
 - `tree-submit-button`은 `submit` 버튼으로 트리 화면에 도달한다.
 - `tree-submit-enter`는 입력창에서 Enter로 같은 곳에 도달한다.
 - `tree-deeplink`는 URL을 직접 열어 트리 화면이 스스로 데이터를 가져오게 한다.
-- `tree-stats`는 `Total Contributions`, `Green days`, `Snowy days`, `Merry Christmas!`를 보여 준다.
+- `tree-bar`는 바의 제목에 `@<name>`을, 부제에 `<총합> contributions`(천 단위 쉼표)를 보여 준다. 제목은 데이터 전에 나오고 부제는 데이터가 온 뒤에 나온다.
 - `tree-shape`은 green day 수에 맞춘 3~5단 전나무를 짓는다. 아래 단일수록 넓고, 줄기는 가운데 아래, 별은 꼭대기, 오너먼트는 단의 아랫자락에 있다. green day가 0이면 줄기와 별만 선다.
 - `tree-shading`은 진한 날을 그늘진 칸에, 옅은 날을 빛 쪽 칸에 놓는다. 3D의 뒤쪽 블록도 같은 규칙이다.
 - `tree-intro`는 잔디 표(`calendar`), 오너먼트 튀어 오르기(`highlight`, green day가 없으면 건너뛴다), 모으기(`gathering`)를 거쳐 `tree`가 된다. 그동안의 탭은 무시된다. Reduce Motion이면 눈까지 쌓인 트리로 바로 시작한다.
 - `tree-scene`은 트리를 3D 블록으로 그리고, 오너먼트를 공으로, 별을 입체 별로, 줄기를 땅까지 그린다.
 - `tree-snow`는 `365 - green days`개의 눈송이를 하늘에서 내려 쌓는다.
 - `tree-tap-snow`는 `tree` 단계에서 탭하거나 Enter를 누르면 눈송이 6개를 더한다. 알갱이 9750개에서 멈춘다.
-- `tree-error`는 로드가 실패했을 때 `Couldn't load this tree.`와 `Go back`을 보여 준다.
+- `tree-error`는 로드가 실패했을 때 장면 자리에 `Couldn't load this tree`와 `Go back`(`tree-error-back`)을 보여 주고, 바의 공유를 끈다.
 
 ## How to get to it (user POV)
 
-- 홈에서 사용자명을 입력하고 `🎄Let it snow!`를 누르거나 Enter를 누른다.
+- 홈에서 사용자명을 입력하고 `Let it snow`를 누르거나 Enter를 누른다.
 - `/tree?userName=<name>`을 직접 연다(공유된 링크로 들어오는 경로다).
 - 트리 화면이 열리면 기다린다(`tree-intro`, `tree-snow`). 다른 사용자를 제출하면 연출이 다시 시작된다.
 - 트리가 선 뒤 캔버스를 탭하거나, 포커스를 두고 Enter를 누른다(`tree-tap-snow`).
@@ -31,31 +31,31 @@ Preconditions:
 
 테스트는 모두 `bun exact.mjs verify web --shots <dir>` 한 번으로 돈다. 하나만 돌리려면 `bun exact.mjs test web --only "<테스트 이름>"`을 쓴다.
 
-- **버튼 제출.** `the button opens the tree with stats computed from GitHub's reply` 테스트. `total`, `green`, `snowy`가 11, 4, 361이고 `draft`가 비었다.
+- **버튼 제출.** `the button opens the tree under the user's name and their year's total` 테스트. `title`이 `@octo`, `total`이 `11 contributions`이고 `draft`가 비었다.
 - **Enter 제출.** `Enter submits too` 테스트.
-- **딥링크.** `a tree link opens on its own` 테스트가 `at "/tree?userName=octo"`로 연다.
-- **1년치 트리와 눈.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. 통계가 1573, 257, 108이고, `drawn.days`가 365, `drawn.flakes`가 108이다. 40초 뒤 `drawn.snow`가 `settled`, `drawn.grains`가 108 x 13 = 1404, `drawn.perched`가 1 이상이고 DOM 눈송이는 없다. 끝 화면 `web-t7-*.png`를 열어 3D 트리, 입체 별, 공, 줄기, 트리와 땅에 쌓인 눈을 본다.
+- **딥링크.** `a tree link opens on its own` 테스트가 `at "/tree?userName=octo"`로 열고 `title`과 `total`을 확인한다.
+- **1년치 트리와 눈.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. `total`이 `1,573 contributions`이고, `drawn.days`가 365, `drawn.flakes`가 108(빈 날)이다. 40초 뒤 `drawn.snow`가 `settled`, `drawn.grains`가 108 x 13 = 1404, `drawn.perched`가 1 이상이고 DOM 눈송이는 없다. 끝 화면 `web-t9-*.png`를 열어 3D 트리, 입체 별, 공, 줄기, 트리와 땅에 쌓인 눈을 본다.
 - **등장 연출.** 다음 세 테스트가 단계를 단언한다.
   - `the tree opens on the year's calendar and gathers into a tree`: `calendar`(7칸, 눈 `waiting`)에서 시작해 2.7초 뒤 `gathering`, 다시 5초 뒤 `tree`(눈 `falling`)가 된다.
   - `the busiest day lights up as an ornament between the calendar and the gathering`: 1.5초 뒤 `highlight`이고 오너먼트가 1개다.
   - `a year without a green day goes from its calendar straight to gathering`: green day가 없으면 `highlight` 없이 `gathering`으로 간다.
 - **Reduce Motion.** `Reduce Motion opens on the finished tree with its snow down` 테스트. 열리자마자 `tree`이고 눈송이 361개가 `settled`다. 탭한 눈도 바로 쌓인다(`grains` 4693에서 4771).
-- **탭한 눈.** `tapping the standing tree lets more snow fall on it, and the stats stay` 테스트(잔디 표에서의 탭은 무시되고, 트리에서의 탭은 `dropped` 6, 통계는 그대로)와 `Enter on the tree lets snow fall too` 테스트.
+- **탭한 눈.** `tapping the standing tree lets more snow fall on it, and the total stays` 테스트(잔디 표에서의 탭은 무시되고, 트리에서의 탭은 `dropped` 6, 총합은 그대로)와 `Enter on the tree lets snow fall too` 테스트.
 - **다른 사용자.** `another user's tree opens on its calendar again` 테스트. 트리가 선 뒤 뒤로 가서 다른 이름을 제출하면 다시 `calendar`로 시작한다.
 - **트리 모양과 명암.** `bun test`가 `38 pass`, `0 fail`로 끝나야 한다.
 - **눈의 움직임.** `verify`의 `rust (contiribution-xmas-tree-gpu): clean`이 `gpu/`의 `cargo test`를 포함한다. 측정값을 보려면 `cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release snow_on_the_tree -- --nocapture`를 실행한다(약 30초).
-- **로드 실패.** `bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree`. 트리에 `tree-error` `"Couldn't load this tree."`와 `back`이 있어야 한다. 토큰 없이 된다(2026-12-08 확인).
+- **로드 실패.** `a tree that fails to load says so in the scene's place and goes back from there` 테스트가 `fail source loadTree`로 실패를 만들고, `scene`이 없고 `share`가 꺼져 있고 `tree-error-back`이 홈으로 돌아가는지 확인한다. 끝 화면은 홈이므로 실패 화면은 `bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree "screenshot .exact/evidence/fail.png"`로 본다. 트리에 `"Couldn't load this tree"`와 `tree-error-back`이 있어야 한다. 토큰 없이 된다(2026-12-08 확인).
 - **live 확인 기록.** 2026-12-08 torvalds: 프레임 29장에 잔디 표, 오너먼트, 하늘, 모이는 트리, 별이 순서대로 찍혔고, `clock +40000` 뒤 `snow`가 `settled`, `tree.total`이 2929였다.
-- **live.** 실제 사용자의 연출과 장면은 SKILL.md의 Drive 절 첫 명령으로 본다. `intro.png.frames/`에서 잔디 표, 튀어 오르는 오너먼트, 하늘로 올라가는 표, 3D 트리로 이어지는지 보고, `tree.png`의 통계가 같은 실행의 `state tree` 값과 같은지 본다. 탭한 자리의 눈은 `"tap scene down at <x> <y>" "tap up" "screenshot <png> over 2000 every 100"`으로 그 점 둘레에 눈이 나타나는지 본다.
+- **live.** 실제 사용자의 연출과 장면은 SKILL.md의 Drive 절 첫 명령으로 본다. `intro.png.frames/`에서 잔디 표, 튀어 오르는 오너먼트, 하늘로 올라가는 표, 3D 트리로 이어지는지 보고, `tree.png` 바의 총합이 같은 실행의 `state tree.total`과 같은지 본다. 탭한 자리의 눈은 `"tap scene down at <x> <y>" "tap up" "screenshot <png> over 2000 every 100"`으로 그 점 둘레에 눈이 나타나는지 본다.
 
 ## Gotchas
 
-- 눈송이 수와 `Snowy days`는 원본 앱처럼 `365 - green days`다. 실제 GitHub 응답은 대개 366일이라, 장면에서는 가장 오래된 빈 날 하나가 눈이 되지 않고 사라진다.
-- `tree-error`를 다루는 테스트는 아직 없다. agent의 `--fail-fetch` 구동만 있다.
+- 눈송이 수는 원본 앱처럼 `365 - green days`다. 실제 GitHub 응답은 대개 366일이라, 장면에서는 가장 오래된 빈 날 하나가 눈이 되지 않고 사라진다.
 - 단 가장자리의 흔들림, 오너먼트 자리와 색, 명암의 흩뿌림은 실행마다 다른 seed에서 나온다. 같은 사용자라도 스크린샷이 픽셀 단위로 같지 않고 `blocks`도 조금 다르다. 스크린샷 diff로 회귀를 판정하지 않는다.
 - 오너먼트는 contribution이 가장 많은 green day들 자신이다. 수는 green days의 5 %를 내림하되 잎이 있으면 최소 1개다(`tree.ts`의 `roles`). 잎 수와 오너먼트 수를 더하면 green days다.
 - 홈에서 제출하면 GitHub 조회는 한 번만 일어난다. 데이터 모듈이 사용자명별로 응답을 기억한다. 같은 세션에서 같은 사용자를 다시 열면 새 contribution이 반영되지 않는다.
 - 상자 격자(`boxes`)는 WebGPU가 있어도 캔버스 아래에 있고 0.6초 뒤에 나타난다. 캔버스가 첫 프레임을 내기 전(`drawn.presented`가 false)에는 캔버스가 `inert`라서 탭이 상자 격자로 간다. DOM 눈(`tree-flake-*`)은 캔버스가 첫 프레임을 내지 못했을 때만 있다. Exact의 구동에는 늘 WebGPU가 있어서 이 경로는 검증되지 않는다.
 - 등장 연출은 실측 약 7초이고, 1년치 눈은 트리가 선 뒤 실측 18~24초에 다 쌓인다. 빈 날이 많은 해는 더 걸리므로 `clock +40000` 뒤 `state drawn.snow`가 `settled`인지 보고, 아니면 `clock +<ms>`를 더 넣는다. `clock until state`는 시계를 멈춘 채 기다려서 여기에 맞지 않는다(2026-12-08 torvalds에서 60초 동안 `falling`에 머물렀다).
-- 테스트 끝 화면은 그 테스트가 멈춘 순간이다. 연출 테스트(`web-t8`~`web-t10`)의 끝 화면은 연출 중이거나 눈이 내리는 중이다. 다 쌓인 트리는 `web-t7`, `web-t11`을 본다.
+- 테스트 끝 화면은 그 테스트가 멈춘 순간이다. 연출 테스트(`web-t10`~`web-t12`)의 끝 화면은 연출 중이거나 눈이 내리는 중이다. 다 쌓인 트리는 `web-t9`, `web-t13`을 본다.
+- 테스트의 `fail fetch "https://api.github.com"`은 파일 첫 줄의 `answer fetch`가 먼저 답해서 로드를 실패시키지 못했다(2026-12-08). 실패 테스트는 `fail source loadTree`를 쓴다. `verify`는 이 실패를 테스트가 만든 것으로 세고 finding으로 치지 않는다.
 - fixture는 `fake-week`, `fake-year`, `fake-empty-year`, `active-user`, `moderate-user`, `empty-user`다. 되돌릴 것은 없다.

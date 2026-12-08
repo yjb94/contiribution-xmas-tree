@@ -29,13 +29,13 @@
 ## Features
 
 - [Home page](./home-page.md)는 홈 렌더링, 사용자명 입력, 없는 사용자 제출을 다룬다.
-- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 통계, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 3D 눈, 탭한 자리의 눈, 로드 실패를 다룬다.
-- [Share and back](./share-and-back.md)는 공유 링크 복사와 홈으로 돌아가기를 다룬다.
+- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 바의 제목과 총합, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 3D 눈, 탭한 자리의 눈, 로드 실패를 다룬다.
+- [Share and back](./share-and-back.md)는 공유 시트, 공유 시트가 없을 때의 복사, 바의 Back으로 홈에 돌아가기를 다룬다.
 
 ## Not covered
 
 - iOS, Android, macOS 호스트. 아직 빌드한 적이 없다.
 - 배포된 사이트. `bun exact.mjs web-build --out dist`가 정적 산출물을 내는 것까지만 확인했다.
 - WebGPU가 없는 브라우저의 상자 격자와 DOM 눈. Exact의 웹 구동은 GPU 앱에 늘 WebGPU가 되는 Chrome을 쓰고, 그것을 끄는 옵션이 없다. `agent web --browser firefox|webkit`은 시도하지 않았다.
-- 공유 버튼이 실제 클립보드에 쓴 내용. 테스트와 agent는 세션의 메모리 클립보드를 쓰므로, 테스트는 `copyText`에 넘기는 값만 확인한다.
+- 공유 시트가 받은 주소와 실제 클립보드에 쓴 내용. 테스트와 agent는 공유 시트를 응답을 기다리는 요청으로, 클립보드를 세션의 메모리로 대신하므로, 테스트는 넘기는 값과 버튼 상태만 확인한다.
 - Safari, Firefox, 실제 기기.
