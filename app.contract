@@ -194,20 +194,20 @@ component GlassAction
     if glass == "native"
       // The browser never draws this button, so its accent being unreachable there while disabled does not matter.
       // exact-accept lower-colour-one-scheme forma-unreachable
-      button press=press disabled=disabled buttonStyle=(prominent ? "prominent-glass" : "glass") accent-color="#40c463" testId=id
+      button press=press disabled=disabled buttonStyle=(prominent ? "prominent-glass" : "glass") accent-color="#ebedf0" testId=id
         text label
     else
       // exact-accept lower-colour-one-scheme
       button press=press disabled=disabled appearance="none" testId=id min-height=52 box-sizing="border-box" padding="13px 26px" border-width=0 border-radius=999
-        display="flex" align-items="center" justify-content="center" font-weight=600 color=(prominent ? "#000000" : "#ebedf0")
-        background-color=(prominent ? (glass == "frosted" ? "#40c463" : "rgba(64,196,99,0.86)") : (glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)"))
+        display="flex" align-items="center" justify-content="center" font-weight=600 color=(prominent ? "#25305d" : "#ebedf0")
+        background-color=(prominent ? (glass == "frosted" ? "#ebedf0" : "rgba(235,237,240,0.88)") : (glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)"))
         backdrop-filter="blur(14px) saturate(180%)"
         background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
         box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
         :active
           -exact-press-scale = 0.96
         :focus-visible
-          box-shadow = "0px 0px 0px 3px #9be9a8"
+          box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
         text label
 
 component GlassRound
@@ -233,7 +233,7 @@ component GlassRound
         :active
           -exact-press-scale = 0.92
         :focus-visible
-          box-shadow = "0px 0px 0px 3px #9be9a8"
+          box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
         children
 
 component GlassField
@@ -259,7 +259,7 @@ component GlassField
           appearance="none" width="100%" min-height=52 box-sizing="border-box" padding="0px 26px" border-width=0 border-radius=999
           background-color="transparent" color="#ebedf0"
           :focus-visible
-            box-shadow = "0px 0px 0px 3px #9be9a8"
+            box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
 
 // The way between the 3D scene and its 2D boxes, shown once the scene has drawn.
 component ModeToggle

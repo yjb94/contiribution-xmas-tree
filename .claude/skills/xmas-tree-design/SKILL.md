@@ -61,7 +61,7 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 │ ▪▪▪ ▪  ▪  ▪ ▪ ▪▪▪ ▪▪▪   │
 │                         │
 │ ( GitHub username     ) │  유리 입력창, placeholder만
-│ (      Let it snow    ) │  green-2로 물든 유리 버튼 하나
+│ (      Let it snow    ) │  snow색 primary 유리 버튼 하나
 │                     (2D)│  2D/3D 전환, 3D가 준비된 뒤에만
 └─────────────────────────┘
 ```
@@ -99,7 +99,7 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 컨트롤은 iOS 26 HIG를 따른다.
 
 - 컨트롤과 내비게이션은 장면 위에 뜬다. 내용은 투명한 바 밑까지 끝에서 끝으로 이어진다.
-- 화면마다 주 동작 하나만 물든(prominent) 유리다. 나머지는 보통 유리다. 물들인 색은 `green-2` 하나다.
+- 화면마다 주 동작 하나만 primary(prominent) 유리다. 나머지는 보통 유리다. primary는 shadcn처럼 무채색인 snow(`#ebedf0`)에 night 글자이고, 포커스 고리도 같은 snow다.
 - 모양은 캡슐이다(`border-radius=999`). 함께 놓인 컨트롤은 같은 높이의 캡슐이라 모서리가 겹쳐 맞는다. 칸의 2px radius는 장면에만 쓴다.
 - 유리 위에 유리를 겹치지 않는다. 유리 컨트롤은 장면 위에만 놓는다.
 - 아이콘만 있는 버튼에는 `aria-label`을 단다. 누르는 영역은 44pt 이상이다.
@@ -108,7 +108,7 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 
 | 컴포넌트 | 쓰임 | `native`(iOS 26 등) | 웹 대역 |
 | --- | --- | --- | --- |
-| `GlassAction` | 글자 버튼. `Let it snow`(prominent), `Go back` | `buttonStyle="prominent-glass"` 또는 `"glass"`, 주 동작은 `accent-color="#40c463"` | 캡슐, 높이 52 이상, 좌우 26, 글자 굵기 600 |
+| `GlassAction` | 글자 버튼. `Let it snow`(prominent), `Go back` | `buttonStyle="prominent-glass"` 또는 `"glass"`, 주 동작은 `accent-color="#ebedf0"`(snow) | 캡슐, 높이 52 이상, 좌우 26, 글자 굵기 600 |
 | `GlassRound` | 아이콘이나 짧은 낱말 하나. 뒤로, 공유, 2D/3D | `buttonStyle="glass"`. 바 안에서는 UIKit 바 버튼이다 | 44 x 44 이상의 원, 글리프는 slot으로 받는다(`symbol:*`는 `font-size="-exact-title3"`) |
 | `GlassField` | 사용자명 입력 | `backgroundMaterial="glass"` 캡슐 안의 `appearance="none"` 입력(Exact Messages의 composer와 같은 방식) | 캡슐, 높이 52 이상, 좌우 26, 투명한 입력 |
 
@@ -117,13 +117,13 @@ Exact의 웹 호스트는 유리를 색과 blur로만 그린다. 그래서 웹�
 | 부분 | 값 |
 | --- | --- |
 | 보통 유리의 색 | `rgba(72,72,80,0.42)` |
-| 물든 유리의 색과 글자 | `rgba(64,196,99,0.86)`(green-2), 글자 `#000000` |
-| `frosted`(Reduce Transparency) | 보통 `#3a4675`(empty), 물든 것 `#40c463`, 둘 다 불투명 |
+| 주 동작(primary) 유리의 색과 글자 | `rgba(235,237,240,0.88)`(snow), 글자 `#25305d`(night). shadcn처럼 primary는 무채색이다. 초록은 잔디의 색이라 컨트롤에 쓰지 않는다 |
+| `frosted`(Reduce Transparency) | 보통 `#3a4675`(empty), 주 동작 `#ebedf0`(snow), 둘 다 불투명 |
 | blur | `backdrop-filter="blur(14px) saturate(180%)"` |
 | 위에서 비친 광택 | `background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"` |
 | 띄운 그림자와 테두리 빛 | `box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"` |
 | 누름 | `:active`에서 `-exact-press-scale` 글자 버튼 0.96, 원 0.92 |
-| 키보드 포커스 | `:focus-visible`에서 `box-shadow="0px 0px 0px 3px #9be9a8"`(green-1) |
+| 키보드 포커스 | shadcn의 `focus-visible:border-ring ring-[3px] ring-ring/50`를 따른다. `:focus-visible`에서 `box-shadow="0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"`. 3px 바깥 고리는 snow 50 %, 테두리는 snow로 밝아지고, 띄운 그림자는 남는다 |
 | 글자와 글리프 | `snow`(`#ebedf0`), 꺼진 원은 `rgba(235,237,240,0.4)` |
 
 - 웹에는 굴절과 반사광이 없다. 위 레시피가 그 대역이다. 굴절을 흉내 내는 CSS를 더하지 않는다.
