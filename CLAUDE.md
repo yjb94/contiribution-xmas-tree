@@ -26,6 +26,7 @@ bun exact.mjs verify web             # 빌드, 테스트, 라이트/다크, 두 
 bun exact.mjs contract build app.contract --json --errors-only   # 컴파일 게이트, []면 통과
 bun exact.mjs web-build --out dist   # 정적 사이트 산출물
 bun exact.mjs agent web "<op>" ...   # 화면을 직접 구동(tree, tap, type, state, clock, screenshot)
+bash netlify/build.sh                # 깨끗한 머신에서 dist/까지. Netlify의 빌드 명령이다
 ```
 
 동작을 바꾼 뒤에는 `verify-xmas-tree` 스킬로 검증한다.
@@ -36,6 +37,16 @@ bun exact.mjs agent web "<op>" ...   # 화면을 직접 구동(tree, tap, type, 
 
 - `GITHUB_TOKEN`: GitHub GraphQL API의 Bearer 토큰. 없으면 모든 조회가 실패한다.
 - `SITE_URL`: 네이티브 호스트에서 공유 링크의 앞부분. 기본값은 `http://127.0.0.1:8765`다. 웹에서는 쓰이지 않는다. 웹은 `modules/web/index.js`가 답하는 페이지의 실제 origin을 쓴다.
+
+## 배포
+
+Netlify가 push마다 사이트를 빌드한다. `netlify.toml`의 `command`가 Netlify UI에 저장된 빌드 명령보다 우선하므로 UI 설정과 상관없이 `netlify/build.sh`가 돈다.
+
+- 스크립트는 Exact 커밋과 Bun 버전을 `exact.mjs`에서 읽는다. `bun exact.mjs update`로 Exact를 올려도 스크립트는 고치지 않는다.
+- Bun과 rustup이 없으면 설치하고, Exact를 `~/.cache/exact-checkout/<commit>`에 얕게 받은 뒤 `setup --platform web`과 `web-build --out dist`를 돈다. `EXACT=`로 기존 체크아웃을 넘길 수 있고, 커밋이 다르면 멈춘다.
+- 토큰은 Netlify 환경 변수 `GITHUB_TOKEN`에서 읽는다. 없으면 Expo 시절 이름인 `EXPO_PUBLIC_GITHUB_API_KEY`를 쓴다. 둘 다 없으면 빌드가 멈춘다.
+- 캐시 없는 빌드가 12코어 Mac에서 6~7분 걸렸다. Netlify의 기본 빌드 제한은 15분이다. Netlify 로그의 `==> [  Ns]` 줄이 단계별 경과 시간이다.
+- `bun exact.mjs serve dist`를 앱 디렉터리에서 띄우면 소스가 바뀌었다고 보고 지금 환경으로 dist/를 다시 빌드할 수 있다. 토큰 없이 띄우면 토큰 없는 사이트가 된다.
 
 ## 아키텍처
 

@@ -1,6 +1,8 @@
-# The site is built locally with `bun exact.mjs web-build --out dist` and the
-# dist/ directory is deployed as is: Netlify's build image has no Exact checkout.
+# netlify/build.sh installs Bun, the pinned Rust toolchains and the Exact checkout that exact.mjs records,
+# then runs `bun exact.mjs web-build --out dist`. This command overrides the build command set in Netlify's UI.
+# The build needs GITHUB_TOKEN in the site's environment variables (the older EXPO_PUBLIC_GITHUB_API_KEY also works).
 [build]
+  command = "bash netlify/build.sh"
   publish = "dist"
 
 [[redirects]]
