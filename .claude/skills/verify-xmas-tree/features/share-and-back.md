@@ -1,13 +1,13 @@
 # Share and back
 
-트리 화면의 오른쪽 위 구석(`corner`)에 2D/3D 전환과 그 오른쪽의 유리 공유 버튼(`symbol:share`)이 있고, 바 왼쪽에 유리 Back(`back`)이 있다. 홈에서 트리로 갈 때 Back과 공유는 이름이 제목으로 나는 0.48초 동안 없다. 전환은 제자리에 그대로 있다가 구석에서 자라는 공유에 밀려 왼쪽으로 미끄러지고, Back으로 돌아가면 공유가 줄어들며 전환이 구석으로 미끄러져 돌아온다. `going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home` 테스트가 전환이 push를 지나도 남아 있는지, 데이터가 와도 공유가 이름이 날 동안 없는지, 끝자리를 확인한다. 미끄러짐은 `bun exact.mjs agent web --size 390x844 "clock data" "clock +1500" "type username octo" "tap submit" "clock data" "screenshot .exact/evidence/push.png over 1200 every 80" "tap back" "screenshot .exact/evidence/back.png over 600 every 60"`의 프레임으로 본다. `tree corner`의 `mode-toggle` 번호가 push 앞뒤로 같으면 다시 마운트되지 않은 것이다. 공유는 브라우저에 공유 시트가 있으면(`exactPage().canShare`) 현재 트리의 주소로 공유 시트를 연다. 없으면 주소를 클립보드에 복사하고 버튼이 1초 동안 체크 표시(접근성 이름 `Copied`)로 바뀐다. Back은 홈으로 돌아간다.
+트리 화면의 오른쪽 위 구석(`corner`)에 2D/3D 전환과 그 오른쪽의 유리 공유 버튼(`symbol:share`)이 있고, 바 왼쪽에 유리 Back(`back`)이 있다. 홈에서 트리로 갈 때 Back과 공유는 이름이 제목으로 나는 0.48초 동안 없다. 전환은 제자리에 그대로 있다가 구석에서 자라는 공유에 밀려 왼쪽으로 미끄러지고, Back으로 돌아가면 먼저 0.3초 동안 장면과 부제와 Back이 사라지고 공유가 줄어들며 전환이 구석으로 미끄러져 돌아온다. 그다음 라우트가 pop하고, 홈이 다시 나타나고 폼이 한 `pitch` 올라오는 동안 이름이 제목에서 입력창으로 날아가 남는다. 흔들림은 없다. `going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home` 테스트가 전환이 push를 지나도 남아 있는지, 데이터가 와도 공유가 이름이 날 동안 없는지, 끝자리를 확인한다. 미끄러짐은 `bun exact.mjs agent web --size 390x844 "clock data" "clock +1500" "type username octo" "tap submit" "clock data" "screenshot .exact/evidence/push.png over 1200 every 80" "tap back" "screenshot .exact/evidence/back.png over 600 every 60"`의 프레임으로 본다. `tree corner`의 `mode-toggle` 번호가 push 앞뒤로 같으면 다시 마운트되지 않은 것이다. 공유는 브라우저에 공유 시트가 있으면(`exactPage().canShare`) 현재 트리의 주소로 공유 시트를 연다. 없으면 주소를 클립보드에 복사하고 버튼이 1초 동안 체크 표시(접근성 이름 `Copied`)로 바뀐다. Back은 홈으로 돌아간다.
 
 ## Sub-features
 
 - `share-sheet`는 `<페이지 origin>/tree?userName=<name>`으로 플랫폼의 공유 시트를 연다.
 - `share-copy`는 공유 시트가 없을 때 같은 주소를 클립보드에 쓴다.
 - `share-feedback`은 복사한 뒤 버튼을 1초 동안 `symbol:checkmark`와 접근성 이름 `Copied`로 바꿨다가 `Share`로 되돌린다.
-- `back-home`은 바의 유리 Back으로 홈에 돌아간다.
+- `back-home`은 바의 유리 Back으로 홈에 돌아간다. 이름은 입력창으로 날아가 남는다. `Back fades the tree from around the name, which flies back into the input and stays there without a shake` 테스트가 `leaving`, 0.3초 뒤의 pop, `landing`, 입력창의 이름, 꺼진 `refused`를 확인한다. 프레임은 `"tap back" "screenshot .exact/evidence/back.png over 1000 every 50"`으로 본다.
 
 ## How to get to it (user POV)
 
@@ -22,7 +22,7 @@ Preconditions:
 - **공유 시트와 복귀.** `Share hands the platform's share sheet a link with only the user name, and Back returns home` 테스트. `/tree?userName=octo&__EXPO_ROUTER_key=abc`로 열어 `tree.path`가 `/tree?userName=octo`이고 `tree.origin`이 빌드 설정 기본값(`http://127.0.0.1:8765`)이 아닌지 확인한다. `share`를 누른 뒤 `tap "@share" shared`가 공유 시트의 응답을 기다리던 요청에 답한다. 요청이 없으면 이 줄에서 실패한다. 그다음 `back`의 접근성 이름이 `Back`이고, `tap "back"` 뒤 `tree`가 없고 `username`이 있는지 확인한다.
 - **복사.** `without a share sheet, Share copies the link and turns into a check for a second` 테스트. `prefer can-share false`로 공유 시트를 없애고, `share`를 누르면 접근성 이름이 `Copied`가 되고 `clock +1000` 뒤 `Share`로 돌아오는지 확인한다.
 - **live.** SKILL.md Drive 절의 셋째 명령이 실제 사용자로 복사 경로와 Back을 구동한다. 트리에서 `share`의 이름이 `Copied`이고, Back 뒤 트리에 `username`이 있어야 한다.
-- **홈에서 들어온 뒤의 복귀.** `another user's tree opens on its calendar again` 테스트가 홈에서 제출해 들어온 뒤 `back` 동작으로 홈에 돌아가 다시 제출한다.
+- **홈에서 들어온 뒤의 복귀.** `another user's tree opens on its calendar again` 테스트가 홈에서 제출해 들어온 뒤 `tap back`으로 홈에 돌아가 다시 제출한다.
 - **로드 실패에서의 복귀.** `a tree that fails to load says so in the scene's place and goes back from there` 테스트가 `tree-error-back`으로 홈에 돌아간다.
 
 ## Gotchas

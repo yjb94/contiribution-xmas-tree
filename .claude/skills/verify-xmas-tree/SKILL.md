@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 27개를 돌린다.
+- `app.test.contract`의 테스트 30개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -56,7 +56,7 @@ bun test
 ```sh
 bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "state drawn.stage" "screenshot .exact/evidence/intro.png over 7000 every 250" "clock +40000" "state drawn.snow" "state tree.total" "screenshot .exact/evidence/tree.png"
 bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree
-bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can-share false" "tap share" tree "back" "clock settle" tree
+bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can-share false" "tap share" tree "tap back" "clock settle" tree
 ```
 
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
@@ -65,7 +65,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - Reduce Motion은 `prefer prefers-reduced-motion reduce`, Reduce Transparency(불투명한 유리)는 `prefer prefers-reduced-transparency reduce`, 화면 크기는 `--size <w>x<h>`, 2배 스크린샷은 `--scale 2`다.
 - 2D/3D 전환은 장면이 그려진 뒤(`state drawn.presented`가 true)에만 있다. `"clock data" "clock +8000" "tap mode-toggle" "screenshot .exact/evidence/turn.png over 1100 every 100"`이 3D에서 평면으로 눕는 프레임이고, 한 번 더 `tap mode-toggle`이 다시 일으킨다.
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
-- 뒤로는 바의 유리 버튼 `back`이다. `tap back`으로 누른다. `main`의 `navigationBack="back"`이 이 버튼을 가리키므로 `back` 동작도 같은 버튼을 누른다.
+- 뒤로는 바의 유리 버튼 `back`이다. `tap back`으로 누른다. 누르면 트리가 0.3초 동안 이름 둘레에서 사라진 뒤 pop하므로(`leaving`), `main`의 `navigationBack`이 가리키는 같은 버튼을 누르는 `back` 동작은 pop이 바로 오지 않았다며 `back refused`를 남긴다. 동작은 그대로 일어나지만 테스트와 구동에서는 `tap back`을 쓴다. `back` 동작은 키보드처럼 누르는 것이라 홈 라우트에 0.2초 포커스 링이 보이고, 포인터로 누르면 보이지 않는다.
 - agent는 공유 시트가 있는 브라우저(`can-share` 참)로 뜬다. `tap share` 뒤 공유 시트가 응답을 기다리므로 `tap @share shared`나 `tap @share dismissed`로 답한다. 복사 경로는 `prefer can-share false`로 본다.
 - `--fail-fetch`가 아닌 구동은 실제 GitHub를 부르므로 `doctor.sh`의 토큰 줄이 `ok`여야 한다. agent에는 응답을 가짜로 넣는 동작이 없다. 가짜 응답이 필요하면 `app.test.contract`에 테스트를 쓰고 `verify --shots`로 끝 화면을 찍는다.
 
@@ -90,7 +90,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | 캡션의 글을 화면 읽기 프로그램에 알리는 보이지 않는 `role="status"` | `caption-status` |
 | 구석의 유리 공유 버튼(트리에서만, 접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
 | 트리 격자(상자 격자와 DOM 눈을 담는다. 3D 트리도 이 자리에 그려진다) | `grid` |
-| 상자 격자(WebGPU가 없거나 장면이 첫 프레임을 내기 전에만 보이는 2D 트리) | `boxes` |
+| 상자 격자(WebGPU가 없거나, 있어도 장면이 5초 안에 첫 프레임을 내지 못했을 때만 마운트되는 2D 트리) | `boxes` |
 | WebGPU가 없을 때 날마다의 상자를 담는 층(격자 가운데) | `days` |
 | WebGPU가 없을 때 한 날의 상자 | `day-w<주>d<요일>` |
 | 3D 트리 캔버스(트리 화면을 바 밑까지 꽉 채운다. 트리가 선 뒤 탭하면 그 자리에 눈이 내린다. 2D도 이 캔버스의 평면 시점이다) | `scene` |
@@ -103,6 +103,8 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 
 - `presented`: 캔버스가 첫 프레임을 냈는지.
 - `stage`: `calendar`, `highlight`, `gathering`, `tree`.
+- `sky`: 장면이 하늘을 깐 `underBar`의 천분율. 앱의 `underBarMilli`와 같아야 한다.
+- `left`, `top`: 잔디 표 첫 칸의 왼쪽 위(캔버스 너비와 높이의 만분율). 캡션이 여기에 선다.
 - `blocks`, `ornaments`.
 - `days`: 잔디 표의 칸 수. 답을 기다리는 동안은 366이다.
 - `flakes`: 1년치 눈송이 수.
