@@ -33,11 +33,12 @@ test "a tree link opens on its own"
   expect text "total" == "Total Contributions: 11"
   expect text "snowy" == "Snowy days: 361"
 
-test "Share Link confirms for a second, and Go back returns home"
-  at "/tree?userName=octo"
+test "Share Link shares only the user name, confirms for a second, and Go back returns home"
+  at "/tree?userName=octo&__EXPO_ROUTER_key=abc"
   clock data
-  expect state tree.link != ""
-  expect state tree.link != "http://127.0.0.1:8765/tree?userName=octo"
+  expect state tree.path == "/tree?userName=octo"
+  expect state tree.origin != ""
+  expect state tree.origin != "http://127.0.0.1:8765"
   tap "share"
   expect text "share-label" == "Successfully Copied!"
   clock +1000

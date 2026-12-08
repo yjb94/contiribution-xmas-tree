@@ -74,7 +74,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +900
 - `.exact/verify/web-findings.txt`와 `.exact/verify/properties.txt`는 마지막 `verify`의 finding과 영수증이다. 다음 실행이 덮어쓰므로 남길 것은 증거 디렉터리로 복사한다.
 - 화면의 숫자는 테스트가 넣은 GitHub 응답으로 계산한 값과 비교한다. live 구동에서는 `state tree`의 값과 화면 문구를 함께 남긴다.
 - `verify: clean`만 보고 끝내지 않는다. 트리가 그려진 스크린샷을 최소 한 장 직접 읽는다. 눈은 CSS 애니메이션으로 움직이는 상자라서 스크린샷으로만 위치를 확인할 수 있다.
-- 공유 버튼이 클립보드에 실제로 쓴 내용은 테스트로 읽을 수 없다. 테스트는 `copyText`에 넘기는 값(`tree.link`)과 버튼 문구만 확인한다.
+- 공유 버튼이 클립보드에 실제로 쓴 내용은 Exact의 테스트와 agent로 읽을 수 없다. 테스트는 `copyText`에 넘기는 값(`tree.origin`, `tree.path`)과 버튼 문구만 확인한다. 실제 클립보드는 `scripts/share-live.sh`로 증명한다.
 
 ## Fixtures
 
@@ -82,10 +82,12 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +900
 
 ## Cleanup
 
-`verify`, `test`, `agent`는 끝나면 자기 서버와 브라우저를 스스로 정리한다. 중단된 실행이 남긴 빌드 산출물은 `target/web-runs/` 아래에 있고 지워도 된다. `.exact/evidence/`는 지우지 않는다. 프로세스를 이름으로 죽이지 않는다.
+`verify`, `test`, `agent`, `share-live.sh`는 끝나면 자기 서버와 브라우저를 스스로 정리한다. 중단된 실행이 남긴 빌드 산출물은 `target/web-runs/` 아래에 있고 지워도 된다. `.exact/evidence/`는 지우지 않는다. 프로세스를 이름으로 죽이지 않는다.
 
 ## Helpers
 
 | 스크립트 | 호출 | 역할 |
 | --- | --- | --- |
 | `scripts/doctor.sh` | `.claude/skills/verify-xmas-tree/scripts/doctor.sh` | 툴체인, Exact 체크아웃, GitHub 토큰을 읽기 전용으로 검사한다 |
+| `scripts/share-live.sh` | `.claude/skills/verify-xmas-tree/scripts/share-live.sh [githubUser]` | 사이트를 빌드해 포트 8799(`VERIFY_PORT`)로 서빙하고, 진짜 헤드리스 Chrome에서 Share Link를 눌러 클립보드 내용을 읽는다. 실제 GitHub를 부른다. 포그라운드, 타임아웃 120초(실측 15초). 자기가 띄운 서버만 종료하고 증거를 `.exact/evidence/<UTC 시각>-share-live/`에 남긴다 |
+| `scripts/share-live.mjs` | `share-live.sh`가 호출한다 | Chrome을 CDP로 구동하는 본체 |

@@ -185,7 +185,8 @@ async function tree(userName: string, seed: number, now: number, native?: Native
   const green = all.filter((d) => d.count > 0).length;
   return {
     userName,
-    link: `${origin}/tree?userName=${encodeURIComponent(userName)}`,
+    origin,
+    path: `/tree?userName=${encodeURIComponent(userName)}`,
     total: all.reduce((sum, d) => sum + d.count, 0),
     green,
     snowy: FLAKES - green,

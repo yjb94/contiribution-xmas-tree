@@ -14,7 +14,8 @@ shape Home
 
 shape Tree
   userName: string
-  link: string
+  origin: string
+  path: string
   total: number
   green: number
   snowy: number
@@ -61,7 +62,7 @@ component App
   action follow(url: string)
     nav = go(nav, url)
   action copyLink
-    copyText(tree.link)
+    copyText(tree.origin + tree.path)
     copied = true
   action uncopy
     copied = false
