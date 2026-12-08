@@ -1,5 +1,6 @@
 mod intro;
 mod scene;
+mod snow;
 mod tree_scene;
 mod view;
 mod world;
