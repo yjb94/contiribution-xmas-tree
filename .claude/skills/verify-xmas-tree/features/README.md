@@ -13,7 +13,8 @@
 - 테스트는 `bun exact.mjs test web`, 전체 검사는 `bun exact.mjs verify web --shots <dir>`, 손으로 하는 구동은 `bun exact.mjs agent web "<op>" ...`다.
 - 핸들은 `testId`다. 좌표를 쓰지 않는다.
 - 시간은 `clock data`, `clock settle`, `clock +<ms>`로만 진행시킨다.
-- 테스트는 파일 첫 줄의 `answer fetch`로 GitHub 응답을 가짜로 넣는다. 실제 GitHub는 agent의 live 구동만 부른다.
+- 테스트는 파일 첫 줄의 `answer fetch`로 GitHub 응답을 가짜로 넣는다. 실제 GitHub는 agent의 live 구동과 `scripts/share-live.sh`, `scripts/scene-live.sh`만 부른다.
+- 캔버스의 픽셀은 테스트와 agent로 판정하지 않는다. `scripts/scene-live.sh`가 진짜 Chrome의 스크린샷으로 판정한다.
 
 ## Proof and skip reporting
 
@@ -35,3 +36,5 @@
 
 - iOS, Android, macOS 호스트. 아직 빌드한 적이 없다.
 - 배포된 사이트. `bun exact.mjs web-build --out dist`가 정적 산출물을 내는 것까지만 확인했다.
+- WebGPU가 없는 실제 브라우저. `scene-live.sh`는 Chrome의 `--disable-features=WebGPUService`로 어댑터가 없는 상태를 흉내 낸다.
+- 1x가 아닌 화면 배율에서의 3D 장면. `scene-live.sh`는 `--force-device-scale-factor=1`로 돈다.
