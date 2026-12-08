@@ -3,9 +3,7 @@ struct View {
   // x: progress to flat, y: the flat view's inset per side and z: its corner radius, both in cells, w: 1 when the target encodes sRGB
   look: vec4f,
   sky: vec4f,
-  // columns, rows, then the target's width and height in pixels
-  grid: vec4f,
-  // clip units per cell across, up and toward the eye, then 1 once the box grid shows behind the tree
+  // clip units per cell across, up and toward the eye
   cell: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
@@ -45,8 +43,9 @@ const CORNERS = array<vec2f, 6>(
   vec2f(-0.5, -0.5), vec2f(0.5, -0.5), vec2f(0.5, 0.5),
   vec2f(-0.5, -0.5), vec2f(0.5, 0.5), vec2f(-0.5, 0.5),
 );
-// Top, front and right faces catch the light; the flat view shows the front face at full colour.
-const SHADES = array<f32, 6>(0.72, 0.6, 1.0, 0.5, 0.86, 0.6);
+// The light comes from the upper left, as it does for the leaves' shades: top faces catch the most, the
+// right ones the least of those in view. The flat view shows the front face at full colour.
+const SHADES = array<f32, 6>(0.62, 0.8, 1.0, 0.5, 0.86, 0.6);
 
 struct Instance {
   @location(0) centre: vec3f,
@@ -162,7 +161,7 @@ fn star_vs(@builtin(vertex_index) i: u32, s: Instance) -> Star {
   let cy = cos(s.spin);
   let turn = mat3x3f(vec3f(cy, 0.0, -sy), vec3f(0.0, 1.0, 0.0), vec3f(sy, 0.0, cy));
   let normal = turn * normalize(cross(a - apex, b - apex));
-  let light = normalize(vec3f(0.3, 0.8, 0.5));
+  let light = normalize(vec3f(-0.3, 0.8, 0.5));
   var out: Star;
   out.at = view.matrix * vec4f(s.centre + turn * corners[i % 3u] * s.size, 1.0);
   out.color = s.rgb.rgb * (0.5 + 0.65 * max(dot(normal, light), 0.0)) + vec3f(0.12, 0.09, 0.0);
@@ -180,12 +179,7 @@ fn sky_vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   return vec4f(p * 2.0 - 1.0, 1.0, 1.0);
 }
 
-// The flat view's empty cells, as the box grid draws them: rounded sky squares on black.
 @fragment
-fn sky_fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
-  let progress = view.look.x;
-  let cell = at.xy / view.grid.zw * view.grid.xy;
-  let inside = rounded(fract(cell) - 0.5, 0.5 - view.look.y, view.look.z) <= 0.0;
-  let flat = select(vec3f(0.0), view.sky.rgb, inside);
-  return vec4f(encoded(mix(view.sky.rgb, flat, progress * view.cell.w)), 1.0);
+fn sky_fs() -> @location(0) vec4f {
+  return vec4f(encoded(view.sky.rgb), 1.0);
 }

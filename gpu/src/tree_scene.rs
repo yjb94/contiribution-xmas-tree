@@ -18,7 +18,7 @@ const RADIUS: f32 = 2.0;
 const SAMPLES: u32 = 4;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const STRIDE: u64 = 32;
-const UNIFORMS: u64 = 128;
+const UNIFORMS: u64 = 112;
 
 pub struct TreeScene {
     text: String,
@@ -106,19 +106,17 @@ impl TreeScene {
         }
     }
 
-    fn uniforms(&self, world: &World, frame: &Frame, t: f32, grid: bool, srgb: bool) -> Vec<u8> {
+    fn uniforms(&self, world: &World, frame: &Frame, t: f32, srgb: bool) -> Vec<u8> {
         let camera = Camera::at(world.framing, world.columns, world.rows, t);
-        let (w, h) = frame.pixels();
         let cell = frame.width / world.columns;
         let mut out: Vec<f32> = camera.matrix.concat();
         out.extend([t, GAP / cell, RADIUS / cell, if srgb { 1.0 } else { 0.0 }]);
         out.extend([self.sky[0], self.sky[1], self.sky[2], 1.0]);
-        out.extend([world.columns, world.rows, w as f32, h as f32]);
         out.extend([
             camera.per_cell[0],
             camera.per_cell[1],
             camera.per_cell[2],
-            if grid { 1.0 } else { 0.0 },
+            0.0,
         ]);
         out.iter().flat_map(|v| v.to_le_bytes()).collect()
     }
@@ -212,7 +210,7 @@ impl Surface for TreeScene {
                 bytes(list, &mut data);
                 drawn[n] = list.len() as u32;
             }
-            self.uniforms(world, frame, t, stage == Stage::Tree, format.is_srgb())
+            self.uniforms(world, frame, t, format.is_srgb())
         });
 
         if self.gpu.as_ref().map(|g| g.format) != Some(format) {

@@ -116,7 +116,7 @@ component App
           column navigationKey=`${e.id}` navigationBar="none" navigationScroll="tree-scroll" position="absolute" inset=0 align-items="center" testId="tree"
             scroll id="tree-scroll" width="100%" max-width="33.75rem" flex=1 min-height=0
               // exact-accept lower-colour-one-scheme
-              view position="relative" background-color="#000000" testId="grid"
+              view position="relative" background-color="#25305d" testId="grid"
                 if tree.userName == userName
                   // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
                   view animation="appear 400ms 600ms both" testId="boxes"
