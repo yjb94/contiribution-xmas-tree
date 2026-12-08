@@ -490,22 +490,24 @@ function wideRows(image, sky, within) {
   return { bottom, left, right, across: right - left + 1 };
 }
 
-// Follows the snow frame by frame. A flake's crystal is a patch of snow pixels with its cubes, a
-// cube apart, joined: one no more than three cells across. Each such patch in a frame is matched to
-// the one patch in the frame before within the farthest a flake's middle can go between them (8
-// cells a second for falling at most 5.5 and blowing at most 2.5, and a third of a cell for how its
-// patch's middle shifts as it turns and flutters), and only
-// where that one has no other patch so near in this frame. A matched patch is falling when it went
-// down a tenth of a cell or more. Of the patches that were falling and are in open air in both
-// frames (nothing but snow and its own shaded faces within a cell, so no branch hides part of one
-// and no heap grows under it):
-// - rises: how far each one's centre went up the canvas;
+// Follows the snow frame by frame. A flake's crystal is a patch of snow pixels with its cubes, up to
+// two steps of the snow's grid apart, joined: one no more than three cells across and of no more
+// pixels than its cubes' faces toward the viewer, `CUBES` squares `FLYING` cells across (two
+// crystals side by side are a patch of more). Each such patch in a frame is matched to the one
+// patch in the frame before within the farthest a flake's middle can go between them (8 cells a
+// second for falling at most 5.5 and blowing at most 2.5, and a third of a cell for how its patch's
+// middle shifts as it turns and flutters) and of about as many pixels (two crystals that touched
+// and parted are a patch of twice as many), and only where that one has no other patch so near in
+// this frame. A matched patch is falling when it went down a tenth of a cell or more. Of the patches
+// that were falling and are in open air in both frames (nothing but snow and its own shaded faces
+// within a cell, so no branch hides part of one and no heap grows under it):
+// - worst: the farthest one's centre went up the canvas, where, and the two frames;
 // - sizes: how far across each one is once it has fallen five frames in a row, grown from its square.
 // Besides, popped: patches with nothing at all drawn within that reach in the frame before (no
 // snow, no tree, no sky), so they came out of open air; and where the first snow showed.
 function snowWatch(cell, sky) {
-  const join = Math.ceil(cell / 3) + 1;
-  const seen = { steps: 0, rises: [], sizes: [], popped: [], first: null, frames: 0 };
+  const join = Math.ceil(cell / STEPS) + 1;
+  const seen = { steps: 0, worst: null, sizes: [], popped: [], first: null, frames: 0 };
   let last = null;
   return {
     seen,
@@ -525,21 +527,21 @@ function snowWatch(cell, sky) {
       if (last) {
         const edge = (b) => b.x0 === 0 || b.y0 === 0 || b.x1 === width - 1 || b.y1 === height - 1;
         for (const b of now) if (!b.near && !edge(b) && b.n >= 4) seen.popped.push({ ms, x: b.x, y: b.y });
-        const crystal = (b) => b.across <= 3 * cell;
+        const crystal = (b) => b.across <= 3 * cell && b.n <= CUBES * (FLYING * cell) ** 2;
         const close = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= reach;
         for (const b of now.filter(crystal)) {
-          const from = last.blobs.filter((a) => crystal(a) && close(a, b));
+          const from = last.blobs.filter((a) => crystal(a) && close(a, b) && Math.max(a.n, b.n) <= 1.5 * Math.min(a.n, b.n));
           if (from.length !== 1 || now.filter((o) => close(from[0], o)).length !== 1) continue;
           const a = from[0];
           b.falling = b.y - a.y >= 0.1 * cell;
           b.age = b.falling ? (a.age ?? 0) + 1 : 0;
           if (!a.falling || a.crowded || b.crowded || edge(b)) continue;
           seen.steps++;
-          seen.rises.push({ rise: a.y - b.y, ms, x: b.x, y: b.y });
+          if (!seen.worst || a.y - b.y > seen.worst.rise) seen.worst = { rise: a.y - b.y, ms, x: b.x, y: b.y, before: last.image, after: image };
           if (b.age >= 5) seen.sizes.push(b.across);
         }
       }
-      last = { ms, drawn, blobs: now };
+      last = { ms, drawn, blobs: now, image };
     },
   };
 }
@@ -665,11 +667,17 @@ function snowOnBranches(image, cell) {
 
 const RESTING = /(\d+) snowflakes? settled as (\d+) grains? of snow, (\d+) on the tree/;
 // A snowflake is a crystal of this many cubes, the grains it breaks into, and the scene takes at
-// most this many flakes' grains.
+// most this many flakes' grains. The snow's grid is `STEPS` steps to a cell, a grain a step across,
+// and a crystal's cubes about a step apart.
 const CUBES = 13;
+const STEPS = 5;
+// A cube of a falling crystal is this many cells across, four fifths of a step.
+const FLYING = 0.8 / STEPS;
 const MOST_FLAKES = 750;
 // Milliseconds into the gathering the sky has just come to rest: it rises for 1.6 s.
 const SKY_AT = 1700;
+// A single crystal's median width on the canvas, in cells, is within these.
+const WIDE = [1.1, 1.45];
 // A single crystal's middle may go up the canvas this share of a cell from one frame to the next.
 const RISE = 0.25;
 // A year with at least this many flakes may fill the air too thickly to follow a crystal alone.
@@ -820,20 +828,21 @@ async function withWebGpu() {
     const fell = watch.seen;
     const sizes = fell.sizes.map((s) => s / cell).sort((a, b) => a - b);
     const at = (q) => sizes[Math.min(sizes.length - 1, Math.floor(q * sizes.length))]?.toFixed(2);
-    // A year of many empty days fills the air with crystals that touch one another, and none can be
-    // followed alone: then the crystals' size and rises are left to a year with few (torvalds has
-    // 8), and only to one with at least `CROWD` flakes, so a sparse year never skips.
+    // A year of many empty days may fill the air with crystals that touch one another so that none
+    // can be followed alone: then the crystals' size and rises are left to a year with few
+    // (torvalds has 8), and only to one with at least `CROWD` flakes, so a sparse year never skips.
     const crowd = flakes >= CROWD && fell.steps < 10;
-    const sized = `${sizes.length} sightings of single crystals followed five frames and more measure ${at(0.5)} cells across at the median (${at(0.1)} to ${at(0.9)} from the 10th to the 90th percentile; limits 1 to 2.2 for the median, as a crystal spans 1.3 to 1.9 cells and tilts as it flutters); its grains are a third of a cell (cargo test a_flake_is_a_crystal_a_little_over_a_cell_across_and_its_grains_smaller)`;
-    if (crowd) skip(`18. a falling snowflake is a crystal a cell and a bit across: ${flakes} flakes fell too close together to follow one alone (${fell.steps} steps of single crystals); ${sized}`);
-    else judge(sizes.length >= 5 && at(0.5) >= 1 && at(0.5) <= 2.2, `18. a falling snowflake is a crystal a cell and a bit across: ${sized}`);
+    const sized = `${sizes.length} sightings of single crystals followed five frames and more measure ${at(0.5)} cells across at the median (${at(0.1)} to ${at(0.9)} from the 10th to the 90th percentile; limits ${WIDE[0]} to ${WIDE[1]} for the median); its grains are 1/${STEPS} of a cell (cargo test a_flake_is_a_crystal_a_little_over_a_cell_across_and_its_grains_smaller)`;
+    if (crowd) skip(`18. a falling snowflake is a crystal about 1.3 cells across: ${flakes} flakes fell too close together to follow one alone (${fell.steps} steps of single crystals); ${sized}`);
+    else judge(sizes.length >= 5 && at(0.5) >= WIDE[0] && at(0.5) <= WIDE[1], `18. a falling snowflake is a crystal about 1.3 cells across: ${sized}`);
     const band = skyWide.bottom + cell;
-    const worst = fell.rises.reduce((w, r) => (r.rise > w.rise ? r : w), { rise: -Infinity });
+    const worst = fell.worst ?? { rise: -Infinity };
     const below = fell.popped.filter((b) => b.y > band);
     const firstStage = fell.first ? (intro.find((f) => f.ms === fell.first.ms)?.stage ?? "tree") : "";
     if (fell.first) savePng(path.join(OUT, "20-first-snow.png"), fell.first.image);
+    if (worst.before) { savePng(path.join(OUT, "20-rise-before.png"), worst.before); savePng(path.join(OUT, "20-rise-after.png"), worst.after); }
     const rises = crowd ? `rises not followed: ${flakes} flakes fell too close together to follow one alone (${fell.steps} steps)`
-      : `${fell.steps} frame-to-frame steps of single crystals over ${fell.frames} frames, the largest rise ${worst.rise.toFixed(2)} px at ${worst.ms} ms (limit ${(RISE * cell).toFixed(1)} px, ${RISE} of a cell)`;
+      : `${fell.steps} frame-to-frame steps of single crystals over ${fell.frames} frames, the largest rise ${worst.rise.toFixed(2)} px at ${worst.ms} ms at ${worst.x?.toFixed(0)},${worst.y?.toFixed(0)} (20-rise-before.png, 20-rise-after.png; limit ${(RISE * cell).toFixed(1)} px, ${RISE} of a cell)`;
     judge(fell.first !== null && fell.first.lowest <= band && below.length === 0 && (crowd || (fell.steps >= 10 && worst.rise <= RISE * cell)),
       `20. the snow comes down from the sky and never goes up: the first snow showed ${fell.first?.ms} ms after the calendar (${firstStage}), reaching down to ${fell.first?.lowest} px with the sky's rows ending at ${skyWide.bottom} px (limit a cell lower, ${band.toFixed(0)} px); ${fell.popped.length} patches came out of open air, ${below.length} of them below that${below.length ? ` (${below.slice(0, 3).map((b) => `${b.ms} ms at ${b.x.toFixed(0)},${b.y.toFixed(0)}`).join("; ")})` : ""}; ${rises} (20-first-snow.png)`);
     const announcedBalls = Number((await page.ev(DESCRIPTION)).match(/(\d+) ornaments?/)?.[1]);
