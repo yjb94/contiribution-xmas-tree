@@ -63,8 +63,10 @@ const DECORATED_FROM = 10;
 const LIGHT = unit([-0.55, 0.7, 0.45]);
 // How far a leaf's shade may stray, so the tones do not lie in clean bands.
 const SCATTER = 0.08;
-// A tree with no green days is a bare trunk this tall.
+// A tree with no green days is a bare trunk this tall. A crown whose foot reaches this many cells either side
+// stands on a trunk three cells wide, a smaller one on a single column.
 const BARE = 5;
+const TRUNK_WIDE = 6;
 
 const STARS: Record<number, string[]> = {
   1: ['#'],
@@ -359,7 +361,7 @@ export function plant(days: Day[], next: () => number): Planted {
   const lowest = new Map<number, number>();
   for (const p of plots) lowest.set(p.x, Math.max(lowest.get(p.x) ?? -1, p.y));
   const ground = plots.length ? Math.max(...plots.map((p) => p.y)) + Math.max(1, Math.round(0.08 * height)) : BARE - 1;
-  const trunk = spread(height) * height >= 9 ? 1 : 0;
+  const trunk = spread(height) * height >= TRUNK_WIDE ? 1 : 0;
   for (let x = -trunk; x <= trunk; x++) {
     for (let y = (lowest.get(x) ?? -1) + 1; y <= ground; y++) parts.push({ x, y, kind: 'trunk' });
   }
