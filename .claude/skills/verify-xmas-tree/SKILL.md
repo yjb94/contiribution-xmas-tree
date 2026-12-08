@@ -62,7 +62,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
 - `screenshot <png> over <ms> every <ms>`는 그동안의 프레임을 `<png>.frames/`에 한 장씩 쓰고, `<png>`에는 프레임을 모은 한 장을 쓴다. 등장 연출과 눈이 내리는 모습은 이것으로 본다.
 - 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다. 누른 채 끄는 눈은 `"tap scene drag 220 0 from 80 330 press 300 over 1500 hold 100"`이다(누른 동안 시계가 간다).
-- Reduce Motion은 `prefer prefers-reduced-motion reduce`, Reduce Transparency(불투명한 유리)는 `prefer prefers-reduced-transparency reduce`, 화면 크기는 `--size <w>x<h>`, 2배 스크린샷은 `--scale 2`다.
+- Reduce Motion은 `prefer prefers-reduced-motion reduce`, Reduce Transparency(불투명한 유리)는 `prefer prefers-reduced-transparency reduce`, 화면 크기는 `--size <w>x<h>`다. 웹의 스크린샷은 1포인트에 1픽셀이고 `--scale`은 웹에서 거부된다(iOS, macOS 전용).
 - 2D/3D 전환은 장면이 그려진 뒤(`state drawn.presented`가 true)에만 있다. `"clock data" "clock +8000" "tap mode-toggle" "screenshot .exact/evidence/turn.png over 1100 every 100"`이 3D에서 평면으로 눕는 프레임이고, 한 번 더 `tap mode-toggle`이 다시 일으킨다.
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
 - 뒤로는 바의 유리 버튼 `back`이다. `tap back`으로 누른다. 누르면 트리가 0.3초 동안 이름 둘레에서 사라진 뒤 pop하므로(`leaving`), `main`의 `navigationBack`이 가리키는 같은 버튼을 누르는 `back` 동작은 pop이 바로 오지 않았다며 `back refused`를 남긴다. 동작은 그대로 일어나지만 테스트와 구동에서는 `tap back`을 쓴다. `back` 동작은 키보드처럼 누르는 것이라 홈 라우트에 0.2초 포커스 링이 보이고, 포인터로 누르면 보이지 않는다.
