@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Builds the site, serves it on its own port, and judges the tree's scene in real Chrome: the
-# intro opens on the calendar GitHub answered and gathers into the 3D tree, the snow falls and
-# settles and turns with the view, a smooth turn to flat, flat equals the box grid, back to 3D,
-# instant under Reduce Motion, and the box grid without WebGPU.
+# intro opens on the calendar GitHub answered, its busiest days pop into ornaments, it rises to be
+# the sky while its green days fall into the 3D tree, the snow falls from the sky and settles, taps
+# drop snow where they touch and it lands without jumping, instant under Reduce Motion, and the
+# box grid without WebGPU.
 # Calls real GitHub: GITHUB_TOKEN must be valid.
 # Usage: .claude/skills/verify-xmas-tree/scripts/scene-live.sh [githubUser]   (default torvalds)
-# Honors VERIFY_PORT (default 8798). Run in the foreground with a 300 s timeout.
+# Honors VERIFY_PORT (default 8798). Run in the foreground with a 600 s timeout.
 set -uo pipefail
 DIR="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$DIR/../../../.." && pwd)"; cd "$ROOT"
 export PATH="$HOME/.bun-1.4.2/bin:$HOME/.cargo/bin:$PATH"
