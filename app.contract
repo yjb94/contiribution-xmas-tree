@@ -28,9 +28,6 @@ shape Tree
   snow: string
   flakes: Flake[]
 
-shape Found
-  ok: bool
-
 shape Time
   seed: number
   epochAtZero: number
@@ -111,6 +108,9 @@ fn count(n: number, one: string, many: string): string = `${formatNumber(n, "dec
 
 component App
   state draft = ""
+  // The name lifting out of the input as the form sends it, and the name the form sent to the tree.
+  state lifting = ""
+  state sent = ""
   state copied = false
   state refused = false
   state flat = false
@@ -160,22 +160,32 @@ component App
     : drawn.stage == "gathering" ? "The green days gather into a tree"
     : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes + drawn.dropped, "snowflake", "snowflakes")} ${lying}`
     : "")
-  mutation found as shape Found then afterFind
 
   action edit(v: string)
     draft = v
+  // The form goes to the tree at once, which looks the name up. The name lifts out of the input in one commit and the
+  // next pushes the tree, whose title takes it: a shared element flies only when its leaver goes and its arriver comes
+  // in the same commit.
   action find
-    if draft.trim() != "" and not pending(found)
-      send found = findUser(draft.trim(), time.epochAtZero + performanceNow())
-  action afterFind
-    let ok = match found { case some(r) => r.ok, case none => false }
-    if ok
-      held = ready
-      nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
-      draft = ""
-    else
-      haptic("error")
-      refused = true
+    if draft.trim() != "" and lifting == ""
+      lifting = draft.trim()
+  task lift when lifting != ""
+    after(1, go)
+  action go
+    held = ready
+    sent = lifting
+    nav = push(nav, path("tree") + `?userName=${encodeURIComponent(lifting)}`)
+    draft = ""
+    lifting = ""
+  // A name the form sent that GitHub does not know, or could not answer for, goes back into the input, which shakes.
+  task refusing when onTree and sent != "" and sent == userName and failed(tree)
+    after(1, refuse)
+  action refuse
+    draft = sent
+    sent = ""
+    nav = back(nav)
+    haptic("error")
+    refused = true
   action unrefuse
     refused = false
   task calm when refused
@@ -213,6 +223,7 @@ component App
   task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown}`
     change(place)
   action goBack
+    sent = ""
     nav = back(nav)
   action follow(url: string)
     nav = go(nav, url)
@@ -265,8 +276,16 @@ component App
                 Pixels(rows=home.rows, gap=3)
               column position="relative" width="100%" gap=13
                 animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
-                GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
-                GlassAction(label="Let it snow", press=find, disabled=pending(found), prominent=true, id="submit", glass=glass)
+                view position="relative"
+                  GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
+                  // The name as it lifts out of the input, laid over the input's own text, to fly into the tree's title.
+                  if lifting != ""
+                    view position="absolute" left=26 top=0 bottom=0 display="flex" align-items="center" pointer-events="none"
+                      aria-hidden=true
+                      // exact-accept lower-colour-one-scheme
+                      text lifting color="#ebedf0" white-space="nowrap" sharedElement="name"
+                        -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
+                GlassAction(label="Let it snow", press=find, disabled=(lifting != ""), prominent=true, id="submit", glass=glass)
             // Only when the scene is slow to draw: the night with three columns of cells lighting in turn.
             if deep and slow and not risen and not homeDrawn.presented
               // exact-accept lower-colour-one-scheme
@@ -288,10 +307,12 @@ component App
               GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
                 image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
-                text `@${userName}` role="heading" aria-level=2 testId="title"
+                text `@${userName}` role="heading" aria-level=2 testId="title" align-self="flex-start" max-width="100%"
+                  sharedElement="name"
+                  -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
                 if shown
                   text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" testId="total"
-            if failed(tree)
+            if failed(tree) and sent != userName
               EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
                 GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else

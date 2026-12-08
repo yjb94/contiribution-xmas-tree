@@ -56,14 +56,18 @@ test "on a window wider than a phone the app is an iPhone in its frame, laid out
   expect layout "submit" bottom <= layout "home" bottom - 60
   type "username" "octo"
   tap "submit"
+  clock +1
   clock data
   clock +600
   expect layout "tree" right <= layout "device" right
   expect layout "back" top >= layout "tree" top + 60
 
-test "the button opens the tree under the user's name and their year's total"
+test "the button opens the tree under the user's name at once, then their year's total"
   type "username" "octo"
   tap "submit"
+  clock +10
+  expect tree has "tree"
+  expect text "title" == "@octo"
   clock data
   clock settle
   expect tree has "tree"
@@ -90,6 +94,7 @@ test "going to the tree, the toggle holds its corner until Share grows in and sl
   expect layout "mode-toggle" right >= layout "corner" right - 1
   type "username" "octo"
   tap "submit"
+  clock +1
   clock data
   expect tree has "share"
   expect tree has "mode-toggle"
@@ -140,14 +145,18 @@ test "a tree that fails to load says so in the scene's place and goes back from 
   expect tree missing "tree"
   expect tree has "username"
 
-test "an unknown name stays on the home screen"
+test "an unknown name goes to the tree, then back into the home's input, which shakes"
   answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":null}}
   type "username" "no--such--user"
   tap "submit"
+  clock +1
   clock data
-  clock settle
+  clock +10
   expect tree missing "tree"
   expect state draft == "no--such--user"
+  expect state refused == true
+  clock settle
+  expect state refused == false
   expect enabled "submit"
 
 test "a full year draws a tree and one snowflake per day without a contribution"
@@ -276,6 +285,7 @@ test "Enter on the tree lets snow fall too"
 test "another user's tree opens on its calendar again"
   type "username" "octo"
   tap "submit"
+  clock +1
   clock data
   clock +8000
   expect state drawn.stage == "tree"
@@ -283,6 +293,7 @@ test "another user's tree opens on its calendar again"
   clock settle
   type "username" "cat"
   tap "submit"
+  clock +1
   clock data
   expect state drawn.stage == "calendar"
   clock +8000

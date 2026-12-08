@@ -79,7 +79,8 @@ function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[
   return [...header, ...paints, ...cells, ...depth, ...days, ...snowfall].join('\n');
 }
 
-// GitHub answers a year of days once per user name; the tree screen asks again after the home form did.
+// GitHub answers a year of days once per user name, so a tree opened again draws at once; a failed answer is
+// forgotten, so the next try asks again.
 const fetched = new Map<string, Promise<Day[]>>();
 
 async function fetchDays(userName: string, now: number): Promise<Day[]> {
@@ -203,13 +204,5 @@ async function tree(userName: string, seed: number, now: number, native?: Native
 const sources: Sources = {
   loadHome: ([seed], _store, _storage, native) => home(seed, native),
   loadTree: ([userName, seed, now], _store, _storage, native) => tree(userName, seed, now, native),
-  findUser: async ([userName, now]) => {
-    try {
-      await days(userName, now);
-      return { ok: true };
-    } catch {
-      return { ok: false };
-    }
-  },
 };
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

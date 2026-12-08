@@ -1,6 +1,6 @@
 # Contribution tree
 
-사용자명을 제출하면 앱은 GitHub에서 1년치 contribution을 가져와 `/tree?userName=<name>`으로 이동한다. WebGPU 캔버스는 먼저 1년치 잔디 표를 보여 준다. 그다음 가장 바쁜 날들이 제자리에서 튀어 올라 오너먼트 공이 되고, 잔디 표가 바 바로 밑으로 올라가 하늘이 되는 동안 초록 날들이 자기 칸으로 떨어져 3D 블록 트리가 된다. 트리는 green day 하나가 잎 하나인 3~5단 전나무이고, 각 날은 그 날의 단계 색 그대로 진할수록 그늘진 자리에 놓인다. 하늘에 남은 빈 날은 작은 큐브 13개로 된 눈 결정으로 풀려 바람을 타고 내리고, 트리와 땅에 닿으면 알갱이로 흩어져 쌓인다. 트리가 선 뒤 캔버스를 탭하면 그 자리에서 눈송이 6개가 내린다. 바에는 `@<name>`과 contribution 총합 하나만 있다. green day와 빈 날은 장면이 보여 준다.
+사용자명을 제출하면 앱은 곧바로 `/tree?userName=<name>`으로 이동하고(이름이 입력창에서 바의 제목으로 난다), 거기서 GitHub의 1년치 contribution을 가져온다. WebGPU 캔버스는 먼저 1년치 잔디 표를 보여 준다. 그다음 가장 바쁜 날들이 제자리에서 튀어 올라 오너먼트 공이 되고, 잔디 표가 바 바로 밑으로 올라가 하늘이 되는 동안 초록 날들이 자기 칸으로 떨어져 3D 블록 트리가 된다. 트리는 green day 하나가 잎 하나인 3~5단 전나무이고, 각 날은 그 날의 단계 색 그대로 진할수록 그늘진 자리에 놓인다. 하늘에 남은 빈 날은 작은 큐브 13개로 된 눈 결정으로 풀려 바람을 타고 내리고, 트리와 땅에 닿으면 알갱이로 흩어져 쌓인다. 트리가 선 뒤 캔버스를 탭하면 그 자리에서 눈송이 6개가 내린다. 바에는 `@<name>`과 contribution 총합 하나만 있다. green day와 빈 날은 장면이 보여 준다.
 
 ## Sub-features
 
@@ -32,7 +32,7 @@ Preconditions:
 
 테스트는 모두 `bun exact.mjs verify web --shots <dir>` 한 번으로 돈다. 하나만 돌리려면 `bun exact.mjs test web --only "<테스트 이름>"`을 쓴다.
 
-- **버튼 제출.** `the button opens the tree under the user's name and their year's total` 테스트. `title`이 `@octo`, `total`이 `11 contributions`이고 `draft`가 비었다.
+- **버튼 제출.** `the button opens the tree under the user's name at once, then their year's total` 테스트. 제출 10ms 뒤 `title`이 `@octo`이고, 데이터 뒤 `total`이 `11 contributions`이며 `draft`가 비었다. 이름이 입력창에서 제목으로 나는 모습은 `"clock data" "clock +2500" "type username octocat" "tap submit" "screenshot .exact/evidence/fly.png over 600 every 60"`의 프레임으로 본다.
 - **Enter 제출.** `Enter submits too` 테스트.
 - **딥링크.** `a tree link opens on its own` 테스트가 `at "/tree?userName=octo"`로 열고 `title`과 `total`을 확인한다.
 - **1년치 트리와 눈.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. `total`이 `1,573 contributions`이고, `drawn.days`가 365, `drawn.flakes`가 108(빈 날)이다. 40초 뒤 `drawn.snow`가 `settled`, `drawn.grains`가 108 x 13 = 1404, `drawn.perched`가 1 이상이고 `drawn.view`가 `3d`다. 끝 화면 `web-t9-*.png`를 열어 3D 트리, 입체 별, 공, 줄기, 트리와 땅에 쌓인 눈을 본다.
