@@ -27,7 +27,8 @@ bun exact.mjs contract build app.contract --json --errors-only   # 컴파일 게
 bun exact.mjs web-build --out dist   # 정적 사이트 산출물
 bun exact.mjs agent web "<op>" ...   # 화면을 직접 구동(tree, tap, type, state, clock, screenshot)
 cargo fmt --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu   # gpu/ 포맷, verify가 unformatted라고 하면
-.claude/skills/verify-xmas-tree/scripts/scene-live.sh   # 진짜 Chrome에서 3D 장면과 평면 전환을 판정
+cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu  # gpu/ 단위 테스트(장면 읽기, 조각, 등장 연출, 셰이더 검증)
+.claude/skills/verify-xmas-tree/scripts/scene-live.sh   # 진짜 Chrome에서 등장 연출, 3D 장면, 평면 전환, 3D 눈을 판정
 ```
 
 동작을 바꾼 뒤에는 `verify-xmas-tree` 스킬로 검증한다.
@@ -44,26 +45,37 @@ cargo fmt --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu  
 앱은 아래 파일들이 전부다.
 
 - `app.contract`: 화면. 라우트는 `home "/"`와 그 아래 `tree "/tree"` 둘이다. 트리 화면의 사용자는 쿼리 `?userName=`에서 읽는다.
-- `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 트리 격자 계산, 눈송이 생성이 모두 여기 있다.
+- `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 트리 격자 계산, 눈송이 생성, GPU 장면 문자열 작성이 모두 여기 있다. 격자 크기와 색은 여기에만 있다.
 - `constants.ts`: 홈 화면 글자의 좌표와 트리 비율표(`TREE_BREAKPOINTS`).
 - `modules/web/index.js`: 웹 페이지 모듈. 데이터 모듈은 페이지를 볼 수 없어서, `loadTree`가 `native.later`로 여기에 페이지의 origin을 묻는다.
 - `app.test.contract`: 테스트. 파일 첫 줄의 `answer fetch`가 GitHub 응답을 가짜로 넣는다.
-- `gpu/`: 트리를 3D 블록으로 그리는 GPU 모듈(Rust, wgpu). `src/lib.rs`가 surface `tree_scene`을 등록하고, `src/tree_scene.rs`가 블록을 만들고 카메라를 움직이며, `src/tree_scene.wgsl`이 블록과 밤하늘을 그린다. Exact가 `.exact/gpu/`에 workspace를 만들어 빌드한다. 웹 빌드는 이 crate를 `dist/gpu_bg.wasm`으로 낸다. 루트의 `rust-toolchain.toml`과 `.cargo/config.toml`은 Exact가 생성하고 gitignore돼 있다. 이 crate는 Exact의 lock에 더하는 의존성이 없어서 `Cargo.gpu.lock`이 없다.
+- `gpu/`: 트리 화면의 장면을 그리는 GPU 모듈(Rust, wgpu). Exact가 `.exact/gpu/`에 workspace를 만들어 빌드한다.
+  - `src/lib.rs`: surface `tree_scene`을 등록한다.
+  - `src/scene.rs`: `app.ts`가 쓴 장면 문자열을 한 번 읽어 칸(종류와 색), 날(잔디 표 자리와 그 날이 된 칸), 눈송이로 바꾼다. 형식은 파일 머리 주석에 있다.
+  - `src/world.rs`: 칸을 3D 조각(블록, 오너먼트 공, 별)으로 쌓고, 조각마다 등장하는 방식과 눈송이의 낙하를 정한다.
+  - `src/intro.rs`: 등장 연출의 단계와 시간표, 잔디 표의 배치.
+  - `src/view.rs`: 3D 시점과 평면 시점의 카메라, 그 사이의 보간.
+  - `src/tree_scene.rs`: surface 본체. 시계, 시점 전환, 레코드 발행, 렌더 패스.
+  - `src/tree_scene.wgsl`: 블록, 공, 별, 밤하늘 셰이더. 웹 빌드는 이 crate를 `dist/gpu_bg.wasm`으로 낸다. 루트의 `rust-toolchain.toml`과 `.cargo/config.toml`은 Exact가 생성하고 gitignore돼 있다. 이 crate는 Exact의 lock에 더하는 의존성이 없어서 `Cargo.gpu.lock`이 없다.
 
 데이터 흐름:
 
 1. 홈에서 제출하면 `findUser` mutation이 GitHub를 조회한다. 성공하면 `afterFind`가 `/tree?userName=<name>`을 push하고, 실패하면 홈에 머문다.
 2. 트리 화면의 `tree` resource가 `loadTree(userName)`을 부른다. `app.ts`는 사용자명별 조회 Promise를 `fetched` Map에 기억하므로 1의 응답을 다시 쓴다. 딥링크로 열면 여기서 처음 조회한다.
-3. `drawTree`가 55 x 40 격자를 색 문자열로 채운다. contribution이 있는 날만 잎이 되고, 색은 contribution 사분위를 따른다. 별과 장식은 같은 격자에 덮어쓴다.
-4. 같은 격자가 두 번 나간다. `tree.rows`는 `Pixels`가 그리는 상자 격자이고, `tree.scene`은 GPU surface가 읽는 문자열이다. `scene`은 행마다 칸을 `rrggbb`로(밤하늘은 `......`) 잇고 행을 줄바꿈으로 잇는다. 밤하늘 색은 `tree.sky`로 따로 간다.
+3. `drawTree`가 55 x 40 격자를 칸 종류(잎, 오너먼트, 별, 줄기)와 색으로 채우고, contribution이 있는 날마다 그 날이 된 칸을 기억한다. contribution이 있는 날만 잎이 되고, 색은 contribution 사분위를 따른다. 별과 오너먼트는 같은 격자에 덮어쓴다.
+4. 같은 그림이 두 번 나간다. `tree.rows`는 `Pixels`가 그리는 상자 격자의 색이고, `tree.scene`은 GPU surface가 읽는 장면 문자열이다. `scene`은 한 줄에 레코드 하나로, 칸의 종류와 색, 1년치 날의 주와 요일과 그 날이 된 칸, 눈송이와 그 눈송이가 된 빈 날을 담는다.
 
 Exact의 데이터 모듈은 시계와 난수를 직접 읽을 수 없다. 그래서 `exactTime()`의 `seed`와 `epochAtZero`를 resource의 `with` 절로 넘기고, `app.ts`의 `generator(seed)`가 트리 가장자리, 장식 위치, 눈송이를 만든다. seed는 실행마다 새로 나온다.
 
-트리 화면의 `grid` 안에는 상자 격자가 늘 있고, 그 위를 `canvas surface=tree_scene(tree.scene, tree.sky, flat)`이 덮는다. 시점은 Contract 상태 `flat`이 정한다. 캔버스를 탭하면 `flip`이 `flat`을 뒤집고, surface는 `bind`로 새 값을 받아 진행도를 목표로 부드럽게 쫓는다. 움직임이 끝나면 `render`가 `false`를 돌려 프레임을 더 그리지 않는다. Reduce Motion이면 바로 끝낸다. 평면 시점은 깊이를 0으로 접고 정면에서 보므로 블록마다 자기 칸에 자기 색으로 놓인다. 3D 시점은 행마다 줄기 열을 축으로 돌려 만든 부피다. 새 트리는 `afterFind`가 `flat`을 `false`로 돌려 3D로 시작한다.
+트리 화면의 `grid` 안에는 트리 데이터가 오면 상자 격자(`boxes`)와 그 위를 덮는 `canvas surface=tree_scene(tree.scene, flat)`이 함께 생긴다. 캔버스는 등장 연출로 시작한다. 1년치 잔디 표가 1.3초 보이고(`calendar`), 초록 날들이 순서대로 자기 칸의 맨 앞 블록으로 날아가는 동안 카메라가 평면에서 3D로 돌고 줄기, 칸의 깊이, 오너먼트 공, 별이 자라난다(`gathering`, 2.9초). 빈 날은 하얗게 변해 눈송이로 떨어진다. 그다음이 `tree` 단계다. 모든 자세는 연출이 시작된 뒤의 초로 계산하므로 시계가 건너뛰어도 맞는 프레임이 나온다. 장면이 바뀌면(다른 사용자) 연출이 다시 시작된다. Reduce Motion이면 연출을 건너뛰고 눈까지 쌓인 트리로 시작한다.
 
-WebGPU가 없거나 surface가 첫 프레임 전에 실패하면 캔버스가 보이지 않고 아래의 상자 격자가 그대로 보인다. 그때 캔버스가 탭을 가로채지 않도록 `exactSurface("tree_scene")`의 `presented`가 참이 될 때까지 캔버스를 `inert`로 둔다. 같은 레코드의 `blocks`는 장면의 블록 수다.
+surface는 레코드 `exactSurface("tree_scene")`로 단계(`stage`), 블록 수(`blocks`), 오너먼트 수(`ornaments`), 날 수(`days`), 눈송이 수(`flakes`), 눈 상태(`snow`: `waiting`, `falling`, `settled`)를 알리고, 호스트가 `presented`를 더한다. Contract는 `tree` 단계 전의 탭을 무시하고(`flip`), 그동안 캔버스를 `aria-busy`로 두고, 단계마다 `aria-description`을 쓴다.
 
-눈은 캔버스가 아니라 상자다. `Snow` 컴포넌트가 눈송이마다 격자 높이만큼 긴 투명 기둥을 두고, 그 바닥에 붙은 흰 상자를 `fall` keyframes로 위에서 내린다. 홈에서는 `infinite`로 반복하고, 트리에서는 한 번 내려 바닥에 쌓인다.
+`tree` 단계에서 캔버스를 탭하면 `flip`이 `flat`을 뒤집고, surface는 `bind`로 새 값을 받아 진행도를 목표로 부드럽게 쫓는다. 평면 시점은 깊이를 거의 0으로 접고(앞뒤 순서만 남긴다) 정면에서 보므로 칸마다 맨 앞 조각이 그 칸의 색으로 보인다. 3D 시점은 행마다 줄기 열을 축으로 돌려 만든 부피다. 오너먼트는 3D에서 칸 앞에 달린 공이고 평면에서는 자기 칸의 상자로 접힌다. 그 칸의 깊이는 같은 행의 가까운 잎 색으로 채운다. 별은 3D에서 입체 별이고 평면에서는 별 칸들로 바뀐다. 줄기는 3D에서만 맨 아래 잎보다 더 내려와 땅에 선다. 움직이는 것이 없으면 `render`가 `false`를 돌려 프레임을 더 그리지 않는다. 새 트리는 `afterFind`가 `flat`을 `false`로 돌려 3D로 시작한다.
+
+WebGPU가 없거나 surface가 첫 프레임 전에 실패하면 캔버스가 보이지 않고 상자 격자와 DOM 눈이 보인다. 그때 캔버스가 탭을 가로채지 않도록 `presented`가 참이 될 때까지 캔버스를 `inert`로 둔다. 상자 격자는 0.6초 기다렸다가 나타난다. 캔버스는 그보다 먼저(실측 약 0.1초) 잔디 표를 내므로, 완성된 2D 트리가 잔디 표보다 먼저 비치지 않는다.
+
+눈은 두 가지다. WebGPU가 있으면 눈송이는 장면 안의 작은 큐브다. 빈 날의 잔디 칸에서 출발해(빈 날이 모자라면 캔버스 위에서) 저마다의 깊이로 흔들리며 떨어지고, 줄기가 선 땅에 쌓인다. 시점을 바꾸면 같은 카메라로 함께 움직이고, 평면 시점에서는 맨 아래 행의 칸 중심보다 아래에 눕는다. 눈송이 수는 `365 - green days`다. 응답이 366일이면 가장 오래된 빈 날 하나는 눈이 되지 않고 사라진다. WebGPU가 없을 때와 홈 화면의 눈은 상자다. `Snow` 컴포넌트가 눈송이마다 격자 높이만큼 긴 투명 기둥을 두고, 그 바닥에 붙은 흰 상자를 `fall` keyframes로 위에서 내린다. 홈에서는 `infinite`로 반복하고, 트리에서는 한 번 내려 바닥에 쌓인다.
 
 픽셀 아트 색은 다크 모드에서도 바뀌지 않아야 하므로 해당 줄 위에 `// exact-accept lower-colour-one-scheme` 주석으로 컴파일러 경고를 받아들였다. 그 밖의 배경과 글자색은 플랫폼에 맡긴다.
 

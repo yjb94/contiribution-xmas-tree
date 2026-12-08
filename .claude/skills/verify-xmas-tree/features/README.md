@@ -29,7 +29,7 @@
 ## Features
 
 - [Home page](./home-page.md)는 홈 렌더링, 사용자명 입력, 없는 사용자 제출을 다룬다.
-- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크로 트리와 통계에 도달하는 경로를 다룬다.
+- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크로 트리와 통계에 도달하는 경로, 등장 연출, 3D 장면과 평면 전환, 오너먼트와 별, 3D 눈을 다룬다.
 - [Share and back](./share-and-back.md)는 공유 링크 복사와 홈으로 돌아가기를 다룬다.
 
 ## Not covered

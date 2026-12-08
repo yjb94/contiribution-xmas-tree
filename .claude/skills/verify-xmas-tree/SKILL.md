@@ -1,11 +1,11 @@
 ---
 name: verify-xmas-tree
-description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify와 agent, 진짜 Chrome으로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 3D 트리 장면과 평면 전환, 통계, 공유 링크를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
+description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify와 agent, 진짜 Chrome으로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 등장 연출(잔디 표에서 트리로), 3D 트리 장면과 평면 전환, 오너먼트와 별, 3D 눈, 통계, 공유 링크를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
 ---
 
 # verify-xmas-tree
 
-GitHub 사용자명을 받아 1년치 contribution을 픽셀 트리로 그리는 Exact 앱을 검증한다. 트리 화면은 그 트리를 GPU 캔버스에 3D 블록으로 그리고, 탭하면 평면 시점으로 바뀐다. 모든 명령은 레포 루트에서 실행한다. Exact가 요구하는 Bun 1.4.2와 rustup이 PATH에 있어야 하므로 먼저 다음을 실행한다.
+GitHub 사용자명을 받아 1년치 contribution을 픽셀 트리로 그리는 Exact 앱을 검증한다. 트리 화면의 GPU 캔버스는 먼저 1년치 잔디 표를 보여 주고, 초록 날들이 자기 칸으로 날아가 3D 블록 트리가 된다. 빈 날은 눈송이가 되어 장면 안에서 내린다. 트리가 선 뒤에 탭하면 평면 시점으로 바뀐다. 모든 명령은 레포 루트에서 실행한다. Exact가 요구하는 Bun 1.4.2와 rustup이 PATH에 있어야 하므로 먼저 다음을 실행한다.
 
 ```sh
 export PATH="$HOME/.bun-1.4.2/bin:$HOME/.cargo/bin:$PATH"
@@ -43,11 +43,11 @@ bun exact.mjs verify web --shots .exact/evidence/$(date -u +%Y%m%dT%H%M%SZ)
 테스트 밖에서 화면을 직접 구동할 때는 agent를 쓴다. 한 명령에 여러 동작을 순서대로 넣는다.
 
 ```sh
-bun exact.mjs agent web "type username torvalds" "tap submit" "clock data" "clock +9000" tree "state tree.total" "screenshot .exact/evidence/live-tree.png"
-bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +9000" "screenshot .exact/evidence/live-deeplink.png"
+bun exact.mjs agent web "type username torvalds" "tap submit" "clock data" "clock +20000" tree "state tree.total" "state drawn" "screenshot .exact/evidence/live-tree.png"
+bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "state drawn.stage" "clock +20000" "screenshot .exact/evidence/live-deeplink.png"
 ```
 
-포그라운드로 실행하고 타임아웃은 120초로 둔다(실측 6초 안팎). agent 구동에서는 시간이 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +9000`은 9초를 진행시켜 눈과 통계의 페이드인을 끝낸다. `sleep`으로 기다리지 않는다.
+포그라운드로 실행하고 타임아웃은 120초로 둔다(실측 6초 안팎). agent 구동에서는 시간이 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, 그 직후의 장면은 잔디 표(`drawn.stage`가 `calendar`)다. `clock +20000`은 20초를 진행시켜 등장 연출(4.2초), 눈(마지막 눈송이가 늦어도 약 17초에 쌓인다), 통계의 페이드인을 끝낸다. `sleep`으로 기다리지 않는다.
 
 위 두 명령은 실제 GitHub를 부르므로 `doctor.sh`의 토큰 줄이 `ok`여야 한다. agent에는 응답을 가짜로 넣는 동작이 없다. 가짜 응답이 필요하면 `app.test.contract`에 테스트를 쓴다.
 
@@ -59,24 +59,25 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +900
 | 사용자명 입력 | `username` |
 | 제출 버튼 | `submit` |
 | 트리 화면 루트 | `tree` |
-| 트리 격자 | `grid` |
-| 3D 트리 캔버스(탭하면 평면과 3D가 바뀐다) | `scene` |
+| 트리 격자(캔버스와 상자 격자를 담는다) | `grid` |
+| 상자 격자(WebGPU가 없을 때 보이는 2D 트리) | `boxes` |
+| 3D 트리 캔버스(트리가 선 뒤 탭하면 평면과 3D가 바뀐다) | `scene` |
 | 통계 | `total`, `green`, `snowy` |
 | 공유 버튼과 그 문구 | `share`, `share-label` |
 | 뒤로 | `back` |
 | 로드 실패 문구 | `tree-error` |
-| 눈송이 | `home-flake-f<n>`, `tree-flake-f<n>` |
+| DOM 눈송이(홈, 그리고 WebGPU가 없을 때의 트리) | `home-flake-f<n>`, `tree-flake-f<n>` |
 
-상태는 `state draft`, `state userName`, `state tree.green`, `state tree.flakes`처럼 읽는다. 시점은 `state flat`(`true`면 평면)이다. 캔버스가 첫 프레임을 화면에 냈는지는 `state drawn.presented`, 장면의 블록 수는 `state drawn.blocks`로 읽는다.
+상태는 `state draft`, `state userName`, `state tree.green`, `state tree.flakes`처럼 읽는다. 시점은 `state flat`(`true`면 평면)이다. 장면이 알리는 값은 `state drawn`으로 읽는다. `presented`(캔버스가 첫 프레임을 화면에 냈다), `stage`(`calendar`, `gathering`, `tree`), `blocks`, `ornaments`, `days`(잔디 표의 칸 수), `flakes`, `snow`(`waiting`, `falling`, `settled`)다. 캔버스는 같은 내용을 `aria-description`으로, 연출 중임을 `aria-busy`로 드러낸다.
 
 ## Evidence
 
 - `verify web --shots <dir>`가 `<dir>`에 첫 화면 4장(두 크기, 라이트와 다크)과 테스트마다 끝 화면 1장을 쓴다. 증거는 `.exact/evidence/<UTC 시각>/`에 둔다(`.exact/`는 gitignore돼 있다).
 - `.exact/verify/web-findings.txt`와 `.exact/verify/properties.txt`는 마지막 `verify`의 finding과 영수증이다. 다음 실행이 덮어쓰므로 남길 것은 증거 디렉터리로 복사한다.
 - 화면의 숫자는 테스트가 넣은 GitHub 응답으로 계산한 값과 비교한다. live 구동에서는 `state tree`의 값과 화면 문구를 함께 남긴다.
-- `verify: clean`만 보고 끝내지 않는다. 트리가 그려진 스크린샷을 최소 한 장 직접 읽는다. 눈은 CSS 애니메이션으로 움직이는 상자라서 스크린샷으로만 위치를 확인할 수 있다.
+- `verify: clean`만 보고 끝내지 않는다. 트리가 그려진 스크린샷을 최소 한 장 직접 읽는다. 홈의 눈과 WebGPU가 없을 때의 눈은 CSS 애니메이션으로 움직이는 상자라서 스크린샷으로만 위치를 확인할 수 있다.
 - 공유 버튼이 클립보드에 실제로 쓴 내용은 Exact의 테스트와 agent로 읽을 수 없다. 테스트는 `copyText`에 넘기는 값(`tree.origin`, `tree.path`)과 버튼 문구만 확인한다. 실제 클립보드는 `scripts/share-live.sh`로 증명한다.
-- 3D 장면의 그림은 테스트가 단언하지 않는다. 테스트는 탭이 `flat`을 뒤집는 것만 본다. 캔버스 픽셀(3D로 그려졌는지, 전환이 여러 프레임에 걸치는지, 평면 시점이 상자 격자와 칸마다 같은 색인지, WebGPU가 없을 때 상자 격자가 보이는지)은 `scripts/scene-live.sh`로 증명한다.
+- 3D 장면의 그림은 테스트가 단언하지 않는다. 테스트는 장면이 알리는 값(단계, 날 수, 눈송이 수, 눈 상태)과 탭이 `flat`을 뒤집는지만 본다. 캔버스 픽셀(잔디 표가 GitHub 응답과 칸마다 맞는지, 연출이 여러 프레임에 걸쳐 3D로 끝나는지, 3D로 그려졌는지, 전환이 여러 프레임에 걸치는지, 평면 시점이 상자 격자와 칸마다 같은 색인지, 눈이 내려 쌓이고 시점을 따라가는지, WebGPU가 없을 때 상자 격자가 보이는지)은 `scripts/scene-live.sh`로 증명한다.
 
 ## Fixtures
 
@@ -93,5 +94,5 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +900
 | `scripts/doctor.sh` | `.claude/skills/verify-xmas-tree/scripts/doctor.sh` | 툴체인, Exact 체크아웃, GitHub 토큰을 읽기 전용으로 검사한다 |
 | `scripts/share-live.sh` | `.claude/skills/verify-xmas-tree/scripts/share-live.sh [githubUser]` | 사이트를 빌드해 포트 8799(`VERIFY_PORT`)로 서빙하고, 진짜 헤드리스 Chrome에서 Share Link를 눌러 클립보드 내용을 읽는다. 실제 GitHub를 부른다. 포그라운드, 타임아웃 120초(실측 15초). 자기가 띄운 서버만 종료하고 증거를 `.exact/evidence/<UTC 시각>-share-live/`에 남긴다 |
 | `scripts/share-live.mjs` | `share-live.sh`가 호출한다 | Chrome을 CDP로 구동하는 본체 |
-| `scripts/scene-live.sh` | `.claude/skills/verify-xmas-tree/scripts/scene-live.sh [githubUser]` | 사이트를 빌드해 포트 8798(`VERIFY_PORT`)로 서빙하고, 진짜 헤드리스 Chrome에서 3D 장면을 판정한다. 1) 캔버스가 3D로 그려졌다 2) 클릭하면 평면으로 여러 프레임에 걸쳐 바뀐다 3) 평면 시점의 칸마다 색이 같은 페이지의 상자 격자와 같다 4) 다시 클릭하면 처음 3D 그림으로 돌아온다 5) WebGPU를 끈 Chrome에서 상자 격자, 통계 세 줄, 눈이 보이고 캔버스는 누를 수 없다. Reduce Motion에서 전환이 즉시 끝나는지도 본다. 실제 GitHub를 부른다. 포그라운드, 타임아웃 180초(실측 24초). 줄마다 `PASS`나 `FAIL`을 내고 하나라도 실패하면 종료 코드 1이다. 증거는 `.exact/evidence/<UTC 시각>-scene-live/`(전환 프레임 전부는 `2-frames/`) |
+| `scripts/scene-live.sh` | `.claude/skills/verify-xmas-tree/scripts/scene-live.sh [githubUser]` | 사이트를 빌드해 포트 8798(`VERIFY_PORT`)로 서빙하고, 진짜 헤드리스 Chrome에서 장면을 판정한다. 기다림은 고정 sleep이 아니라 캔버스의 `aria-description`과 `aria-busy`가 알리는 단계를 따른다. 1) 캔버스가 3D로 그려졌다 2) 클릭하면 평면으로 여러 프레임에 걸쳐 바뀐다 3) 평면 시점의 칸마다 색이 같은 페이지의 상자 격자와 같다 4) 다시 클릭하면 처음 3D 그림으로 돌아온다 5) WebGPU를 끈 Chrome에서 상자 격자, 통계 세 줄, DOM 눈이 보이고 캔버스는 누를 수 없다 6) 눈송이 수가 `365 - green days`이고 내리는 동안 프레임이 바뀐다 7) 눈이 다 쌓이면 화면이 멈춘다 8) 쌓인 눈이 시점을 따라 움직이고 평면에서는 맨 아래 행에 있다 9) 상자 격자보다 잔디 표가 먼저 보이고, CDP로 가로챈 GitHub 응답의 날마다 잔디 표 스크린샷의 그 주와 요일 자리에 칸이 있으며 색이 단계마다 하나다 10) 모으기가 여러 프레임에 걸치고 그 사이의 클릭은 무시되며 3D 트리로 끝난다 11) Reduce Motion으로 열면 잔디 표 없이 눈까지 쌓인 트리로 시작한다. Reduce Motion에서 전환이 즉시 끝나는지도 본다. 실제 GitHub를 부른다. 포그라운드, 타임아웃 300초(실측 41초, 눈이 많은 사용자는 1분 안팎). 줄마다 `PASS`나 `FAIL`을 내고 하나라도 실패하면 종료 코드 1이다. 증거는 `.exact/evidence/<UTC 시각>-scene-live/`(연출 프레임 전부는 `10-frames/`, 전환 프레임 전부는 `2-frames/`) |
 | `scripts/scene-live.mjs` | `scene-live.sh`가 호출한다 | Chrome을 CDP로 구동하고 스크린샷 PNG를 직접 디코딩해 비교하는 본체 |
