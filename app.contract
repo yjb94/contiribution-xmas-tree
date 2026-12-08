@@ -175,6 +175,11 @@ component App
   state lifting = ""
   state sent = ""
   state landing = ""
+  // The name flying back is one GitHub did not know: the form shakes as it lands.
+  state stung = false
+  // The tree is going back to the home: its scene, the total and the bar's controls fade, Share draws back into the
+  // toggle, then the route pops and the name flies from the title into the input as the home comes back.
+  state leaving = false
   // The tree screen comes in in turn: from the form, the name flies into the title over the empty night ("flying");
   // the bar's controls and the total come in as it lands ("dressed"); then the scene opens on the calendar ("open").
   // Each starts a little before the last ends, so they read as one motion. A link opens dressed.
@@ -232,7 +237,7 @@ component App
   derive onTree = top(nav).name == "tree"
   // The name the form sent failed to load: the tree goes back to the home once the name has landed in its title.
   derive doomed = sent != "" and sent == userName and failed(tree)
-  derive dressed = onTree and (arrival == "dressed" or arrival == "open") and not doomed
+  derive dressed = onTree and (arrival == "dressed" or arrival == "open") and not doomed and not leaving
   derive opened = still or arrival == "open"
   // Without WebGPU, once the home knows, the tree is boxes; until then it is the scene, which draws at once if it can.
   derive boxed = not home.gpu and not pending(home)
@@ -271,7 +276,7 @@ component App
     if draft.trim() == ""
       haptic("error")
       refused = true
-    else if lifting == ""
+    else if lifting == "" and landing == ""
       lifting = draft.trim()
   task lift when lifting != ""
     after(1, go)
@@ -313,19 +318,20 @@ component App
     treeBoxes = true
   // A name the form sent that GitHub does not know, or could not answer for, flies back into the input, which shakes,
   // as the form does when sent without a name.
-  task refusing when onTree and doomed and opened
+  task refusing when onTree and doomed and opened and not leaving
     after(1, refuse)
   action refuse
-    landing = sent
-    sent = ""
-    nav = back(nav)
+    stung = true
+    leaving = true
   task returning when landing != ""
     after(still ? 1 : 560, land)
   action land
     draft = landing
     landing = ""
-    haptic("error")
-    refused = true
+    if stung
+      haptic("error")
+      refused = true
+    stung = false
   action unrefuse
     refused = false
   task calm when refused
@@ -372,8 +378,15 @@ component App
     change(place)
   action relaid(width: number, height: number)
     laidOut = laidOut + 1
+  // Back hands the name back to the form, once the tree has faded from around it.
   action goBack
+    leaving = true
+  task leavingTree when leaving
+    after(still ? 1 : 300, leave)
+  action leave
+    landing = userName
     sent = ""
+    leaving = false
     nav = back(nav)
   action follow(url: string)
     arrival = "dressed"
@@ -398,13 +411,19 @@ component App
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
       background-color=(framed ? "#1b2347" : "#25305d")
       if framed
+        // The frame comes and goes with a fade as the window grows past a phone's width or shrinks back.
         view position="absolute" left="50%" top="50%" width=frameW() height=frameH() translate="-50% -50%" scale=fit
+          animation=(still ? "none" : "appear 300ms both") -exact-exit-animation=(still ? "none" : "fade 300ms both")
           testId="device"
           view position="absolute" inset=6 border-radius=68 corner-shape="-exact-continuous" box-shadow="0px 30px 80px rgba(0,0,0,0.5)"
           // exact-accept lower-colour-one-scheme
           view position="absolute" inset=0 clip-path=`path('${airRimPath()}')` background-color="#3a4370"
           // exact-accept lower-colour-one-scheme
           view position="absolute" inset=4 clip-path=`path('${airGlassPath()}')` background-color="#0d1128"
+        // The night under the routes, as the window's is unframed.
+        // exact-accept lower-colour-one-scheme
+        view position="absolute" left="50%" top="50%" width=`${airW()}px` height=`${airH()}px` translate="-50% -50%" scale=fit
+          clip-path=clip background-color="#25305d"
       for e in stack(nav) key=e.id
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
@@ -415,18 +434,21 @@ component App
             // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
             if home.gpu and home.scene != ""
               canvas surface=home_scene(home.scene, flat or not risen, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
-                opacity=(homeDrawn.presented ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
+                opacity=(homeDrawn.presented and not onTree ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
                 inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
             // Until the home knows whether it can draw 3D, nothing shows, so the form does not jump to the bottom.
             column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13
               padding-top=(13 + insetTop) padding-bottom=((deep ? 39 : 13) + insetBottom) overflow="hidden" align-items="center" justify-content=(deep ? "space-between" : "center")
-              opacity=(pending(home) ? 0 : 1) transition=(still ? "none" : "opacity 300ms ease-out")
+              opacity=(pending(home) or onTree ? 0 : 1) transition=(still ? "none" : "opacity 300ms ease-out")
               if not deep
                 Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
               view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(deep or pending(home) ? 0 : 1)
                 transition=(still ? "none" : "opacity 300ms ease-out") role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows)
-              column position="relative" width="100%" gap=13
+              // Going to the tree, the form sinks a pitch as the home fades under the tree's night; it rises back as the
+              // name flies home.
+              column position="relative" width="100%" gap=13 translate=(onTree and not still ? "0px 13px" : "0px 0px")
+                transition=(still ? "none" : "translate 300ms ease-out")
                 animation=(refused and not still ? "shake 300ms ease-in-out both" : "none")
                 view position="relative"
                   GlassField(value=draft, edit=edit, submit=find, label="GitHub username", hush=(landing != ""), id="username", glass=glass)
@@ -437,7 +459,8 @@ component App
                       // exact-accept lower-colour-one-scheme
                       text (lifting != "" ? lifting : landing) color="#ebedf0" white-space="nowrap" sharedElement="name"
                         -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
-                GlassAction(label="Let it snow", press=find, disabled=(lifting != "" or landing != ""), prominent=true, id="submit", glass=glass)
+                // It never greys out: a press while a name flies does nothing, so the button does not flash dim and back.
+                GlassAction(label="Let it snow", press=find, disabled=false, prominent=true, id="submit", glass=glass)
             // Only when the scene is slow to draw: the night with three columns of cells lighting in turn.
             if deep and slow and not risen and not homeDrawn.presented
               // exact-accept lower-colour-one-scheme
@@ -454,12 +477,17 @@ component App
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
-            background-color="#25305d" color-scheme="dark" color="-exact-label" id="tree-screen" testId="tree"
+            color-scheme="dark" color="-exact-label" id="tree-screen" testId="tree"
+            // The tree's night is the one under the routes, so the home stays in sight under it while the home fades
+            // and the name flies into the title: the route's entrance holds the home there until the flight ends.
+            ::view-transition-new
+              animation=(still ? "none" : "appear 300ms ease-out both")
             // The right of the bar is kept for the corner's controls; the bar lies over the scene.
             header id="bar" resize=relaid position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
               // Back is there from the start, hidden, so the title lands where it stays and the host draws no Back of its
               // own; it comes in as the name lands.
-              view opacity=(dressed ? 1 : 0) scale=(dressed ? 1 : 0.6) inert=(not dressed)
+              // Leaving, it keeps the focus it was pressed with until the route pops, which hands the focus on as a pop does.
+              view opacity=(dressed ? 1 : 0) scale=(dressed ? 1 : 0.6) inert=(not dressed and not leaving)
                 transition=(still ? "none" : "opacity 250ms ease-out, scale 350ms cubic-bezier(0.34, 1.56, 0.64, 1)")
                 GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
                   image "symbol:back" font-size="-exact-title3"
@@ -470,19 +498,21 @@ component App
                 // The subtitle's line is kept from the start by a blank that holds its height, so the title does not move
                 // when the total takes its place: it flies up from the caption as the calendar lifts or its boxes gather.
                 // It hugs its text, so the flight moves it as it is, without stretching it across the bar.
-                if shown and dressed and lifted
+                if shown and lifted and (dressed or leaving)
                   text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" sharedElement="total"
-                    align-self="flex-start" max-width="100%"
+                    align-self="flex-start" max-width="100%" opacity=(leaving ? 0 : 1) transition=(still ? "none" : "opacity 250ms ease-in")
                     -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)") testId="total"
                 else
                   text " " white-space="pre" aria-hidden=true
             // The calendar fades out as the error fades in where it lay.
             if failed(tree) and sent != userName
               column flex=1 min-height=0 animation=(still ? "none" : "appear 300ms 150ms both")
+                opacity=(leaving ? 0 : 1) transition=(still ? "none" : "opacity 250ms ease-in")
                 EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
                   GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
+                opacity=(leaving ? 0 : 1) transition=(still ? "none" : "opacity 250ms ease-in")
                 view id="grid" resize=relaid position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   // With WebGPU the box grid and its DOM snow are not there at all while the scene will draw, so nothing
                   // of them shows as the canvas fades in. They stand in only for a scene that has not drawn in 5 s, and
@@ -526,7 +556,7 @@ component App
               // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
               if not boxed and opened and gridW > 0 and not failed(tree) and (shown or year.scene != "")
                 canvas surface=tree_scene((shown ? tree.scene : year.scene), flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
-                  opacity=(drawn.presented ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
+                  opacity=(drawn.presented and not leaving ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
                   -exact-exit-animation=(still ? "none" : "fade 300ms both")
                   inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                   aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
@@ -575,8 +605,10 @@ component App
           // The Dynamic Island and the home indicator.
           // exact-accept lower-colour-one-scheme
           view position="absolute" left=147 top=11 width=126 height=37 border-radius=18.5 background-color="#000000"
+            animation=(still ? "none" : "appear 300ms both") -exact-exit-animation=(still ? "none" : "fade 300ms both")
           // exact-accept lower-colour-one-scheme
           view position="absolute" left=140 bottom=8 width=140 height=5 border-radius=2.5 background-color="#ebedf0"
+            animation=(still ? "none" : "appear 300ms both") -exact-exit-animation=(still ? "none" : "fade 300ms both")
 
 // The glass controls. Natively they are Exact's Liquid Glass (buttonStyle, backgroundMaterial). The browser has none,
 // so it draws a stand-in: a tint over a blur that lifts what is under it, a sheen lit from the top, a rim, a lift
