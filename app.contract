@@ -299,19 +299,17 @@ component App
                 view id="grid" position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   if shown
                     // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
-                    view animation=(flat or drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
+                    view animation=(drawn.presented ? "none" : "appear 400ms 600ms both") testId="boxes"
                       Pixels(rows=tree.rows, gap=1)
-                    view position="absolute" inset=0 pointer-events="none" opacity=(flat or not drawn.presented ? 1 : 0)
-                      transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
+                    view position="absolute" inset=0 pointer-events="none" opacity=(drawn.presented ? 0 : 1)
+                      transition=(still ? "none" : "opacity 300ms")
                       Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
-              // snow reach every edge. Flat, the scene turns to its face, which lies on the boxes, and then gives way
-              // to them. Both it and the boxes' snow stay as they are while hidden, so neither starts over when it
-              // shows again.
+              // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
+              // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
               if shown and gridW > 0
                 canvas surface=tree_scene(tree.scene, flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
-                  opacity=(flat ? 0 : 1) transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
-                  inert=(flat or not drawn.presented) aria-hidden=flat role="application" tabindex=0 aria-label="Let it snow" testId="scene"
+                  inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                   aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
       view position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
         height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip pointer-events="none" z-index=1

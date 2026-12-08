@@ -288,7 +288,7 @@ test "another user's tree opens on its calendar again"
   clock +8000
   expect state drawn.stage == "tree"
 
-test "once the scene has drawn, the 2D/3D toggle turns it flat onto its boxes and back, and the snow goes on"
+test "once the scene has drawn, the 2D/3D toggle turns it flat and back, its snow goes on, and a tap snows in 2D too"
   at "/tree?userName=octo"
   clock data
   clock +8000
@@ -305,11 +305,14 @@ test "once the scene has drawn, the 2D/3D toggle turns it flat onto its boxes an
   expect name "mode-toggle" == "Show 3D"
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
+  tap "scene"
+  clock +100
+  expect state drawn.dropped == 6
   tap "mode-toggle"
   clock +1200
   expect state drawn.view == "3d"
   expect state drawn.stage == "tree"
   clock +40000
   expect state drawn.snow == "settled"
-  expect state drawn.grains == 4693
-  expect state drawn.dropped == 0
+  expect state drawn.grains == 4771
+  expect state drawn.dropped == 6

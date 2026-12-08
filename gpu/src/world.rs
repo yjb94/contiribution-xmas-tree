@@ -228,6 +228,7 @@ fn board_turn(lifted: f32) -> (f32, [f32; 2]) {
 }
 
 impl World {
+    #[cfg(test)]
     pub fn new(scene: &Scene, seed: u64) -> World {
         World::under(scene, seed, 1.0 - SKY_TOP)
     }
@@ -517,14 +518,23 @@ impl World {
 
     /// The flakes the `n`th tap lets go, from `now` seconds into the snow: the first `DROPS` a
     /// press lets go, `DROP_EVERY` apart.
-    pub fn dropped(&self, snow: &Snowfall, clip: Option<[f32; 2]>, n: u64, now: f32) -> Vec<Flake> {
+    #[cfg(test)]
+    pub fn dropped(
+        &self,
+        snow: &Snowfall,
+        clip: Option<[f32; 2]>,
+        t: f32,
+        n: u64,
+        now: f32,
+    ) -> Vec<Flake> {
         (0..DROPS)
-            .map(|k| self.drop(snow, clip, n, k, now + k as f32 * DROP_EVERY))
+            .map(|k| self.drop(snow, clip, t, n, k, now + k as f32 * DROP_EVERY))
             .collect()
     }
 
     /// The `k`th flake the `n`th press lets go, `from` seconds into the snow, around where it
-    /// touched the 3D view at `clip`: on the plane through the tree's axis square to the view, or,
+    /// touched the view at `t` (0 the 3D view, 1 flat) at `clip`: on the plane through the tree's
+    /// axis square to the view, or,
     /// where anything stands in front of that, just in front of it, so it shows where the press was
     /// and is not buried in the tree. From the keyboard (None), just above the top of the tree.
     /// `snow` is the snow as it lies now.
@@ -532,12 +542,13 @@ impl World {
         &self,
         snow: &Snowfall,
         clip: Option<[f32; 2]>,
+        t: f32,
         n: u64,
         k: usize,
         from: f32,
     ) -> Flake {
-        let view = self.camera(0.0);
-        let [across, _, eye] = turn(YAW, PITCH);
+        let view = self.camera(t);
+        let [across, _, eye] = turn(YAW * (1.0 - t), PITCH * (1.0 - t));
         let spot = match clip {
             Some(clip) => {
                 let a = view.unproject(clip, 0.0);
@@ -1076,81 +1087,83 @@ mod tests {
         let world = World::new(&Scene::parse(&text).unwrap(), 1);
         let mut snow = world.snowfall();
         snow.settle();
-        let view = world.camera(0.0);
-        let [_, _, eye] = turn(YAW, PITCH);
-        // How far in front of the plane through the axis square to the view.
-        let toward = |p: Vec3| eye[0] * p[0] + eye[2] * p[2];
-        let over_tree = view.project([0.0, -1.0, 0.0]);
-        let over_sky = [-0.8, 0.6];
-        let top = world
-            .pieces
-            .iter()
-            .map(|p| p.bounds())
-            .map(|(c, h)| c[1] + h[1])
-            .fold(f32::MIN, f32::max);
-        for (n, tap) in [Some(over_tree), Some(over_sky), None]
-            .into_iter()
-            .enumerate()
-        {
-            let n = n as u64;
-            let flakes = world.dropped(&snow, tap, n, snow.seconds());
-            assert_eq!(flakes.len(), DROPS);
-            for f in &flakes {
-                assert!(snow.clear(f.at), "buried at {:?}", f.at);
-                assert!(
-                    (1..400)
-                        .all(|d| snow
+        // In the 3D view and then flat, onto the snow the first taps left.
+        for t in [0.0, 1.0] {
+            let view = world.camera(t);
+            let [_, _, eye] = turn(YAW * (1.0 - t), PITCH * (1.0 - t));
+            // How far in front of the plane through the axis square to the view.
+            let toward = |p: Vec3| eye[0] * p[0] + eye[2] * p[2];
+            let over_tree = view.project([0.0, -1.0, 0.0]);
+            let over_sky = [-0.8, 0.6];
+            let top = world
+                .pieces
+                .iter()
+                .map(|p| p.bounds())
+                .map(|(c, h)| c[1] + h[1])
+                .fold(f32::MIN, f32::max);
+            for (n, tap) in [Some(over_tree), Some(over_sky), None]
+                .into_iter()
+                .enumerate()
+            {
+                let n = n as u64;
+                let flakes = world.dropped(&snow, tap, t, n, snow.seconds());
+                assert_eq!(flakes.len(), DROPS);
+                for f in &flakes {
+                    assert!(snow.clear(f.at), "buried at {:?}", f.at);
+                    assert!(
+                        (1..400).all(|d| snow
                             .clear(std::array::from_fn(|a| f.at[a] + 0.1 * d as f32 * eye[a]))),
-                    "hidden"
-                );
-                assert!(f.from >= snow.seconds() && f.held == 0.0);
-                match tap {
-                    Some(clip) => {
-                        // It shows where the tap was, give or take the spot's spread.
-                        let [x, y] = view.project(f.at);
-                        let spread = DROP_SPREAD / 2.0 + 1e-3;
-                        assert!(
-                            (x - clip[0]).abs() <= spread * view.per_cell[0]
-                                && (y - clip[1]).abs() <= spread * view.per_cell[1]
-                        );
+                        "hidden"
+                    );
+                    assert!(f.from >= snow.seconds() && f.held == 0.0);
+                    match tap {
+                        Some(clip) => {
+                            // It shows where the tap was, give or take the spot's spread.
+                            let [x, y] = view.project(f.at);
+                            let spread = DROP_SPREAD / 2.0 + 1e-3;
+                            assert!(
+                                (x - clip[0]).abs() <= spread * view.per_cell[0]
+                                    && (y - clip[1]).abs() <= spread * view.per_cell[1]
+                            );
+                        }
+                        None => assert!(f.at[1] > top, "above the top of the tree"),
                     }
-                    None => assert!(f.at[1] > top, "above the top of the tree"),
                 }
-            }
-            if tap == Some(over_tree) {
-                assert!(
-                    flakes.iter().all(|f| toward(f.at) > 0.3),
-                    "just in front of the tree, not on its axis"
+                if tap == Some(over_tree) {
+                    assert!(
+                        flakes.iter().all(|f| toward(f.at) > 0.3),
+                        "just in front of the tree, not on its axis"
+                    );
+                }
+                if tap == Some(over_sky) {
+                    assert!(
+                        flakes.iter().all(|f| toward(f.at).abs() < 1e-3),
+                        "on the plane through the axis"
+                    );
+                }
+                assert_eq!(
+                    flakes,
+                    world.dropped(&snow, tap, t, n, snow.seconds()),
+                    "the same tap drops the same snow"
                 );
-            }
-            if tap == Some(over_sky) {
-                assert!(
-                    flakes.iter().all(|f| toward(f.at).abs() < 1e-3),
-                    "on the plane through the axis"
+                assert_ne!(
+                    flakes,
+                    world.dropped(&snow, tap, t, n + 1, snow.seconds()),
+                    "the next tap other snow"
                 );
-            }
-            assert_eq!(
-                flakes,
-                world.dropped(&snow, tap, n, snow.seconds()),
-                "the same tap drops the same snow"
-            );
-            assert_ne!(
-                flakes,
-                world.dropped(&snow, tap, n + 1, snow.seconds()),
-                "the next tap other snow"
-            );
-            let (grains, perched) = (snow.grain_count(), snow.perched());
-            for f in flakes {
-                assert!(snow.add(f));
-            }
-            assert!(!snow.stopped(), "it falls again");
-            snow.settle();
-            assert_eq!(snow.grain_count(), grains + DROPS * snow::GRAINS_PER_FLAKE);
-            if tap.is_none() {
-                assert!(
-                    snow.perched() > perched,
-                    "some lands on the top of the tree"
-                );
+                let (grains, perched) = (snow.grain_count(), snow.perched());
+                for f in flakes {
+                    assert!(snow.add(f));
+                }
+                assert!(!snow.stopped(), "it falls again");
+                snow.settle();
+                assert_eq!(snow.grain_count(), grains + DROPS * snow::GRAINS_PER_FLAKE);
+                if tap.is_none() {
+                    assert!(
+                        snow.perched() > perched,
+                        "some lands on the top of the tree"
+                    );
+                }
             }
         }
     }
@@ -1346,7 +1359,7 @@ mod tests {
                 }
                 let Some(&clip) = tapped.next() else { break };
                 let n = taps.len() as u64;
-                for f in world.dropped(&snow, Some(clip), n, snow.seconds()) {
+                for f in world.dropped(&snow, Some(clip), 0.0, n, snow.seconds()) {
                     snow.add(f);
                 }
             }

@@ -135,6 +135,7 @@ impl TreeScene {
     /// more as often while it is held, where it is held then. Once the snow is full, a held press
     /// lets no more go and is over.
     fn snow_to(&mut self, now: f64, snowing: f32) -> bool {
+        let view = self.view;
         let Some(snow) = self.snow.as_mut() else {
             return true;
         };
@@ -154,7 +155,7 @@ impl TreeScene {
                     let k = press.sent;
                     let at = (from + k as f32 * DROP_EVERY).max(snow.seconds());
                     press.sent += 1;
-                    if !snow.add(world.drop(snow, press.clip, press.n, k, at)) {
+                    if !snow.add(world.drop(snow, press.clip, view, press.n, k, at)) {
                         press.held = false;
                         break;
                     }
@@ -600,7 +601,7 @@ mod tests {
             .world
             .as_ref()
             .unwrap()
-            .dropped(snow, Some([-0.8, 0.6]), 0, 40.0);
+            .dropped(snow, Some([-0.8, 0.6]), 0.0, 0, 40.0);
         let first: Vec<_> = snow.falling(1.0).collect();
         assert!(!first.is_empty(), "the first of them is in the air");
         let top = |at: [f32; 3], f: &snow::Flake| (at[1] - f.at[1]).abs() < 1.5;

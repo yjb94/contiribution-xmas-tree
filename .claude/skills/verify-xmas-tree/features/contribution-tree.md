@@ -14,7 +14,7 @@
 - `tree-scene`은 트리를 3D 블록으로 그리고, 오너먼트를 공으로, 별을 입체 별로, 줄기를 땅까지 그린다.
 - `tree-snow`는 `365 - green days`개의 눈송이를 하늘에서 내려 쌓는다.
 - `tree-tap-snow`는 `tree` 단계에서 탭하거나 Enter를 누르면 눈송이 6개를 더한다. 누르고 있으면 0.08초마다 하나씩 더하고, 끌면 포인터를 따라간다. 알갱이 9750개에서 멈춘다.
-- `tree-mode`는 장면이 그려진 뒤 나오는 2D/3D 전환(`mode-toggle`)이다. 3D에서 누르면 카메라가 평면으로 돌고 상자 격자로 넘어가며, 다시 누르면 일으킨다. 연출과 눈은 이어진다.
+- `tree-mode`는 장면이 그려진 뒤 나오는 2D/3D 전환(`mode-toggle`)이다. 3D에서 누르면 카메라가 평면으로 돌아 장면이 그대로 2D가 되고(상자 격자로 넘어가지 않는다), 다시 누르면 일으킨다. 연출과 눈은 같은 결정과 알갱이로 이어진다. 2D에서 누르면 그 자리에 눈이 내린다.
 - `tree-error`는 로드가 실패했을 때 장면 자리에 `Couldn't load this tree`와 `Go back`(`tree-error-back`)을 보여 주고, 구석의 공유를 끈다.
 
 ## How to get to it (user POV)
@@ -45,7 +45,7 @@ Preconditions:
 - **다른 사용자.** `another user's tree opens on its calendar again` 테스트. 트리가 선 뒤 뒤로 가서 다른 이름을 제출하면 다시 `calendar`로 시작한다.
 - **트리 모양과 명암.** `bun test`가 `38 pass`, `0 fail`로 끝나야 한다.
 - **눈의 움직임.** `verify`의 `rust (contiribution-xmas-tree-gpu): clean`이 `gpu/`의 `cargo test`를 포함한다. 측정값을 보려면 `cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release snow_on_the_tree -- --nocapture`를 실행한다(약 30초).
-- **2D/3D 전환.** `once the scene has drawn, the 2D/3D toggle turns it flat onto its boxes and back, and the snow goes on` 테스트. 트리가 선 뒤 눈이 내리는 중에 `mode-toggle`(`Show 2D`)을 누르면 0.1초 뒤 `view`가 `turning`, 1.1초 뒤 `flat`이고 이름이 `Show 3D`다. `stage`는 `tree`, 눈은 `falling` 그대로다. 다시 누르면 1.2초 뒤 `3d`이고, 40초 뒤 알갱이가 전환하지 않은 실행과 같은 4693개다. Reduce Motion 테스트는 전환이 돌지 않고 바로 `flat`인지 본다. 움직임은 SKILL.md Drive 절의 전환 명령으로 프레임을 본다.
+- **2D/3D 전환.** `once the scene has drawn, the 2D/3D toggle turns it flat and back, its snow goes on, and a tap snows in 2D too` 테스트. 트리가 선 뒤 눈이 내리는 중에 `mode-toggle`(`Show 2D`)을 누르면 0.1초 뒤 `view`가 `turning`, 1.1초 뒤 `flat`이고 이름이 `Show 3D`다. `stage`는 `tree`, 눈은 `falling` 그대로다. 2D에서 캔버스를 탭하면 `dropped`가 6이다. 다시 누르면 1.2초 뒤 `3d`이고, 40초 뒤 알갱이가 전환하지 않은 실행의 4693개에 탭한 6송이(78개)를 더한 4771개다. Reduce Motion 테스트는 전환이 돌지 않고 바로 `flat`인지 본다. 움직임은 SKILL.md Drive 절의 전환 명령으로 프레임을 본다.
 - **로드 실패.** `a tree that fails to load says so in the scene's place and goes back from there` 테스트가 `fail source loadTree`로 실패를 만들고, `scene`이 없고 `share`가 꺼져 있고 `tree-error-back`이 홈으로 돌아가는지 확인한다. `mode-toggle`도 없다. 끝 화면은 홈이므로 실패 화면은 `bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree "screenshot .exact/evidence/fail.png"`로 본다. 트리에 `"Couldn't load this tree"`와 `tree-error-back`이 있어야 한다. 토큰 없이 된다(2026-12-08 확인).
 - **live 확인 기록.** 2026-12-08 torvalds: 프레임 29장에 잔디 표, 오너먼트, 하늘, 모이는 트리, 별이 순서대로 찍혔고, `clock +40000` 뒤 `snow`가 `settled`, `tree.total`이 2929였다.
 - **live.** 실제 사용자의 연출과 장면은 SKILL.md의 Drive 절 첫 명령으로 본다. `intro.png.frames/`에서 잔디 표, 튀어 오르는 오너먼트, 하늘로 올라가는 표, 3D 트리로 이어지는지 보고, `tree.png` 바의 총합이 같은 실행의 `state tree.total`과 같은지 본다. 탭한 자리의 눈은 `"tap scene down at <x> <y>" "tap up" "screenshot <png> over 2000 every 100"`으로 그 점 둘레에 눈이 나타나는지 본다.
