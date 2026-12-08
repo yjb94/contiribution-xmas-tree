@@ -74,6 +74,10 @@ const snow = (count: number, next: () => number): Flake[] =>
 
 // The tree screen's GPU surface reads this text (gpu/src/scene.rs), one record per line.
 function scene({ grid, homes }: Drawing, all: Day[], flakes: Flake[]): string {
+  // The year's last days without a contribution become its snowflakes, one each, falling from the calendar.
+  const empty = all.flatMap((d, i) => (d.count > 0 ? [] : [i]));
+  const born = empty.slice(Math.max(0, empty.length - flakes.length));
+  const unborn = flakes.length - born.length;
   const keys = new Map<string, string>();
   const paints: string[] = [];
   const paint = (kind: Kind | 'empty', color: string) => {
@@ -92,7 +96,9 @@ function scene({ grid, homes }: Drawing, all: Day[], flakes: Flake[]): string {
     return `day ${d.week} ${d.weekday} ${paint(d.count > 0 ? 'leaf' : 'empty', shade(d))}${home ? ` ${home[1]} ${home[0]}` : ''}`;
   });
   // The DOM draws a flake a column wide from `left` per cent of the grid; the scene takes its centre.
-  const snowfall = flakes.map((f) => `flake ${(f.left / 100) * WIDTH + 0.5} ${f.depth} ${f.delay} ${f.duration}`);
+  const snowfall = flakes.map(
+    (f, i) => `flake ${(f.left / 100) * WIDTH + 0.5} ${f.depth} ${f.delay} ${f.duration}${i < unborn ? '' : ` ${born[i - unborn]}`}`,
+  );
   const header = [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `axis ${AXIS}`];
   return [...header, ...paints, ...cells, ...days, ...snowfall].join('\n');
 }

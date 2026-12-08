@@ -72,20 +72,114 @@ async function browser(flags) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
   await new Promise((r) => (ws.onopen = r));
   let id = 0, sessionId;
-  const pending = new Map();
-  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } };
+  const pending = new Map(), listeners = [];
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+    if (d.method) for (const [method, fn] of listeners) if (method === d.method) fn(d.params);
+  };
   const send = (method, params = {}) => new Promise((res) => { pending.set(++id, (d) => res(d.result ?? d)); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   ({ sessionId } = await send("Target.attachToTarget", { targetId, flatten: true }));
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   const ev = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result?.value;
   const close = async () => { chrome.kill(); await sleep(500); fs.rmSync(profile, { recursive: true, force: true }); };
-  return { send, ev, close };
+  const on = (method, fn) => listeners.push([method, fn]);
+  return { send, ev, on, close };
 }
+
+// The body of the page's first response from a URL that matches, as JSON.
+async function capture(page, pattern) {
+  await page.send("Network.enable");
+  return new Promise((resolve) => {
+    // A CORS preflight answers the same URL first, without a body.
+    const requests = new Set();
+    page.on("Network.responseReceived", (e) => { if (e.type !== "Preflight" && pattern.test(e.response.url)) requests.add(e.requestId); });
+    page.on("Network.loadingFinished", async (e) => {
+      if (!requests.has(e.requestId)) return;
+      const { body, base64Encoded } = await page.send("Network.getResponseBody", { requestId: e.requestId });
+      if (typeof body === "string") resolve(JSON.parse(base64Encoded ? Buffer.from(body, "base64").toString() : body));
+    });
+  });
+}
+
+// The calendar GitHub answered: each day's week, weekday and level. The first week starts on the
+// year's first day, so it lines up with the bottom of the others; a day with contributions that
+// GitHub ranks NONE is drawn as the first level, as the app draws it.
+function calendarOf(reply) {
+  const weeks = reply?.data?.user?.contributionsCollection?.contributionCalendar?.weeks ?? [];
+  return weeks.flatMap((w, week) => w.contributionDays.map((d, i) => ({
+    week, weekday: (week === 0 ? 7 - w.contributionDays.length : 0) + i,
+    level: d.contributionCount > 0 ? (d.contributionLevel === "NONE" ? "FIRST_QUARTILE" : d.contributionLevel) : "NONE",
+  })));
+}
+
+// The squares in a screenshot of the calendar: every patch of pixels apart from the sky, by its
+// centre and the colour there.
+function squaresIn(image) {
+  const sky = [...image.rgb.subarray(0, 3)];
+  const apart = (p) => [0, 1, 2].some((c) => Math.abs(image.rgb[p * 3 + c] - sky[c]) > 12);
+  const seen = new Uint8Array(image.width * image.height), squares = [];
+  for (let p = 0; p < seen.length; p++) {
+    if (seen[p] || !apart(p)) continue;
+    const stack = [p];
+    let area = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    seen[p] = 1;
+    while (stack.length) {
+      const q = stack.pop(), x = q % image.width, y = Math.floor(q / image.width);
+      area++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        const n = ny * image.width + nx;
+        if (nx >= 0 && ny >= 0 && nx < image.width && ny < image.height && !seen[n] && apart(n)) { seen[n] = 1; stack.push(n); }
+      }
+    }
+    if (area < 9) continue;
+    const x = Math.round((x0 + x1) / 2), y = Math.round((y0 + y1) / 2), at = (y * image.width + x) * 3;
+    squares.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, rgb: [...image.rgb.subarray(at, at + 3)].join() });
+  }
+  return squares;
+}
+
+// Each day of the reply against the square at its place: the colours must follow the levels,
+// one colour per level and a different one for each.
+function judgeCalendar(image, days, gridColours) {
+  const squares = squaresIn(image);
+  const weeks = Math.max(...days.map((d) => d.week)) + 1;
+  const xs = squares.map((q) => q.x), ys = squares.map((q) => q.y);
+  const pitch = (Math.max(...xs) - Math.min(...xs)) / Math.max(1, weeks - 1);
+  const at = new Map(squares.map((q) => [`${Math.round((q.x - Math.min(...xs)) / pitch)},${Math.round((q.y - Math.min(...ys)) / pitch)}`, q.rgb]));
+  const byLevel = new Map();
+  let placed = 0;
+  for (const d of days) {
+    const rgb = at.get(`${d.week},${d.weekday}`);
+    if (rgb === undefined) continue;
+    placed++;
+    byLevel.set(d.level, (byLevel.get(d.level) ?? new Set()).add(rgb));
+  }
+  const colours = [...byLevel.values()].map((set) => [...set]);
+  const onePerLevel = colours.every((c) => c.length === 1) && new Set(colours.flat()).size === colours.length;
+  const greens = [...byLevel].filter(([level]) => level !== "NONE").flatMap(([, set]) => [...set]);
+  const fromTheTree = greens.every((rgb) => gridColours.has(rgb));
+  return {
+    ok: squares.length === days.length && placed === days.length && onePerLevel && fromTheTree,
+    text: `${squares.length} squares for ${days.length} days in ${weeks} weeks, ${placed} at their week and weekday; colours by level ${JSON.stringify(Object.fromEntries([...byLevel].map(([l, set]) => [l, [...set]])))}, one per level: ${onePerLevel}, green ones are the tree's: ${fromTheTree}`,
+  };
+}
+
+// Pixels that differ, leaving out snow: falling flakes are wherever they are.
+const snowish = (rgb, i) => Math.min(rgb[i], rgb[i + 1], rgb[i + 2]) >= 100 && Math.max(rgb[i], rgb[i + 1], rgb[i + 2]) - Math.min(rgb[i], rgb[i + 1], rgb[i + 2]) <= 16;
+const differingBesidesSnow = (a, b) => {
+  let n = 0;
+  for (let i = 0; i < a.rgb.length; i += 3) {
+    if (snowish(a.rgb, i) || snowish(b.rgb, i)) continue;
+    if (Math.max(Math.abs(a.rgb[i] - b.rgb[i]), Math.abs(a.rgb[i + 1] - b.rgb[i + 1]), Math.abs(a.rgb[i + 2] - b.rgb[i + 2])) > TOLERANCE) n++;
+  }
+  return n / (a.width * a.height);
+};
 
 // Every box of the grid in this page: its colour and centre, read from the DOM the app drew.
 const READ_GRID = `(() => {
-  const rows = [...document.querySelector('[data-testid="grid"] > :first-child').children];
+  const rows = [...document.querySelector('[data-testid="boxes"] > :first-child').children];
   return rows.map((row) => [...row.children].map((cell) => {
     const r = cell.getBoundingClientRect();
     return { rgb: getComputedStyle(cell).backgroundColor.match(/\\d+/g).slice(0, 3).map(Number), x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -101,12 +195,54 @@ const rect = (testId) => `(() => { const r = document.querySelector('[data-testi
 
 async function open(page) {
   await page.send("Page.navigate", { url: URL });
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 600; i++) {
     // An evaluation that lands mid-navigation answers nothing.
     if ((await page.ev(STATS))?.length === 3 && (await page.ev(READ_GRID))?.length) return true;
-    await sleep(200);
+    await sleep(50);
   }
   return false;
+}
+
+// Runs in the page from its first frame: until the scene presents, counts the frames that had the
+// box grid on screen at all, which would show the finished 2D tree before the calendar.
+const WATCH_EARLY = `window.__early = { frames: 0, boxes: 0 };
+const look = () => {
+  const boxes = document.querySelector('[data-testid="boxes"]');
+  const scene = document.querySelector('[data-testid="scene"]');
+  const shown = !!scene && !scene.inert;
+  if (boxes && !shown) { __early.frames++; if (Number(getComputedStyle(boxes).opacity) > 0.02) __early.boxes++; }
+  if (!shown) requestAnimationFrame(look);
+};
+requestAnimationFrame(look);`;
+
+// The scene has presented a frame: the app wakes the canvas (no longer inert) once the host says so.
+const SHOWN = `(() => { const s = document.querySelector('[data-testid="scene"]'); return !!s && !s.inert && !!s.querySelector("canvas"); })()`;
+const BUSY = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-busy")`;
+const PRESSED = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-pressed")`;
+const stageOf = (description) => /^A year/.test(description) ? "calendar" : /^The green days/.test(description) ? "gathering" : /^A tree/.test(description) ? "tree" : "";
+
+// Screenshots of the intro, each with the stage the scene announced, until the tree stands. One
+// click lands half a second into the gathering, which the scene must ignore.
+async function followIntro(page, box) {
+  const frames = [];
+  const began = Date.now();
+  let clicked = null;
+  while (Date.now() - began < 30000) {
+    const description = await page.ev(DESCRIPTION);
+    const busy = await page.ev(BUSY);
+    const image = await shot(page, box);
+    const stage = stageOf(description);
+    frames.push({ ms: Date.now() - began, stage, busy, image });
+    const gathering = frames.find((f) => f.stage === "gathering");
+    if (!clicked && gathering && Date.now() - began - gathering.ms > 500) {
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await page.send("Input.dispatchMouseEvent", { type, x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 });
+      }
+      clicked = { ms: Date.now() - began, pressed: await page.ev(PRESSED) };
+    }
+    if (stage === "tree") break;
+  }
+  return { frames, clicked };
 }
 
 // Polls the scene's description until it matches; the scene announces its state, so nothing
@@ -167,19 +303,43 @@ function compare(image, grid, box) {
 
 async function withWebGpu() {
   const page = await browser(["--enable-unsafe-webgpu"]);
+  const reply = capture(page, /api\.github\.com\/graphql/);
   try {
+    await page.send("Page.enable");
+    const watching = await page.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH_EARLY });
+    console.log("watching the first frames:", JSON.stringify(watching));
     if (!judge(await open(page), `the tree loaded for ${USER} (is GITHUB_TOKEN valid? run doctor.sh)`)) return;
     console.log("stats:", JSON.stringify(await page.ev(STATS)));
     const grid = await page.ev(READ_GRID);
     // Only the canvas may draw what is judged: the box grid beneath it and the falling snow are hidden.
     await page.ev(`document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-testid="grid"] > :not([data-testid="scene"]) { visibility: hidden !important; }' }))`);
     const box = await page.ev(rect("scene"));
-    const presented = await page.ev(`(async () => { for (let i = 0; i < 100; i++) { const c = document.querySelector('[data-testid="scene"] canvas'); if (c && getComputedStyle(c).visibility === "visible") return true; await new Promise((r) => setTimeout(r, 100)); } return false; })()`);
+    const presented = await page.ev(`(async () => { for (let i = 0; i < 400; i++) { if (${SHOWN}) return true; await new Promise((r) => setTimeout(r, 25)); } return false; })()`);
     judge(presented, "the canvas presented a frame (WebGPU drew)");
 
+    const early = await page.ev("window.__early");
+    const { frames: intro, clicked } = await followIntro(page, box);
+    const announced = intro.filter((f) => f.stage);
+    const calendar = announced.find((f) => f.stage === "calendar");
+    const days = calendarOf(await reply);
+    const gridColours = new Set(grid.flat().map((c) => c.rgb.join()));
+    if (calendar) savePng(path.join(OUT, "9-calendar.png"), calendar.image);
+    const year = calendar ? judgeCalendar(calendar.image, days, gridColours) : { ok: false, text: "no calendar frame" };
+    judge(early?.boxes === 0 && announced[0]?.stage === "calendar" && year.ok,
+      `9. the intro opens on the year's calendar: the box grid showed in ${early?.boxes} of the ${early?.frames} frames before the canvas did; first announced stage "${announced[0]?.stage}"; ${year.text} (9-calendar.png)`);
+    const gathering = intro.filter((f) => f.stage === "gathering");
+    const moving = gathering.filter((f, i) => i > 0 && differing(f.image, gathering[i - 1].image) > SAME).length;
+    const end = intro.find((f) => f.stage === "tree");
+    if (gathering.length) savePng(path.join(OUT, "10-gathering.png"), gathering[Math.floor(gathering.length / 2)].image);
+    if (end) savePng(path.join(OUT, "10-intro-end.png"), end.image);
+    fs.mkdirSync(path.join(OUT, "10-frames"));
+    for (const f of intro) savePng(path.join(OUT, "10-frames", `${String(f.ms).padStart(5, "0")}ms-${f.stage || "none"}.png`), f.image);
+    const busyWhileGathering = gathering.every((f) => f.busy === "true") && end?.busy === "false";
+    console.log("intro (ms: stage):", announced.map((f) => `${f.ms}: ${f.stage}`).join(", "));
+
     const stats = await page.ev(STATS);
-    const falling = await until(page, /snowflakes falling/, 10);
-    const flakes = Number(falling?.match(/(\d+) snowflakes/)?.[1]);
+    const falling = await until(page, /snowflakes? falling/, 10);
+    const flakes = Number(falling?.match(/(\d+) snowflakes?/)?.[1]);
     // The flakes start above the canvas: wait until one shows, then look again a moment later.
     let before = null;
     for (let i = 0; i < 100 && !before; i++) {
@@ -193,13 +353,17 @@ async function withWebGpu() {
     const green = stat(stats, "Green days"), snowy = stat(stats, "Snowy days");
     judge(flakes === 365 - green && flakes === snowy && moved > 0,
       `6. snow falls in the scene: ${flakes} snowflakes for 365 - ${green} green days (Snowy days: ${snowy}); ${percent(moved)} of pixels changed in 250 ms while falling (6-snow-falling.png)`);
-    const landed = await until(page, /snowflakes on the ground/, 40);
+    const landed = await until(page, /snowflakes? on the ground/, 40);
     const start = await settled(page, box, "1-3d.png");
     judge(landed !== null && start !== null,
       `7. the snow settles and the scene stops: announced "${landed}", then two screenshots 150 ms apart were identical`);
     const colours = new Set();
     for (let i = 0; i < start.rgb.length; i += 3) colours.add((start.rgb[i] << 16) | (start.rgb[i + 1] << 8) | start.rgb[i + 2]);
     judge(colours.size > 1, `1. the 3D canvas is drawn: ${colours.size} distinct colours (1-3d.png)`);
+    const ended = end ? differingBesidesSnow(end.image, start) : 1;
+    const introMs = calendar && end ? end.ms - calendar.ms : NaN;
+    judge(moving >= 5 && ended <= 0.02 && clicked?.pressed === "false" && busyWhileGathering,
+      `10. the green days gather over many frames into the 3D tree: ${moving} changing frames of ${gathering.length} while gathering, ${introMs} ms from calendar to tree; a click at ${clicked?.ms} ms left aria-pressed ${clicked?.pressed}; aria-busy while gathering and not after: ${busyWhileGathering}; the first tree frame is ${percent(ended)} away from 1-3d.png besides snow (limit 2.00 %) (10-gathering.png, 10-intro-end.png)`);
 
     const click = async () => {
       for (const type of ["mousePressed", "mouseReleased"]) {
@@ -251,6 +415,23 @@ async function withWebGpu() {
     const last = differing(quick.at(-1), flat);
     judge(between === 0 && last <= SAME,
       `Reduce Motion: a click lands flat at once: ${between} in-between frames of ${quick.length}, the last ${percent(last)} away from 3-flat.png`);
+
+    // Open the tree again with Reduce Motion on from the start, and note every stage it announces.
+    await page.send("Page.navigate", { url: URL });
+    const seen = new Set();
+    let first = "";
+    const opened = Date.now();
+    while (Date.now() - opened < 30000) {
+      const description = (await page.ev(DESCRIPTION)) ?? "";
+      if (description && !first) first = description;
+      if (description) seen.add(stageOf(description));
+      if (first && Date.now() - opened > 2000) break;
+      await sleep(25);
+    }
+    await page.ev(`document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-testid="grid"] > :not([data-testid="scene"]) { visibility: hidden !important; }' }))`);
+    await shot(page, await page.ev(rect("scene")), "11-reduced.png");
+    judge(seen.size === 1 && seen.has("tree") && /on the ground/.test(first),
+      `11. Reduce Motion skips the intro: stages announced ${JSON.stringify([...seen])}, the first "${first}" (11-reduced.png)`);
   } finally {
     await page.close();
   }

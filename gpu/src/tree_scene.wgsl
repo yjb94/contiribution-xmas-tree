@@ -5,7 +5,7 @@ struct View {
   sky: vec4f,
   // columns, rows, then the target's width and height in pixels
   grid: vec4f,
-  // clip units per cell across, up and toward the eye
+  // clip units per cell across, up and toward the eye, then 1 once the box grid shows behind the tree
   cell: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
@@ -187,5 +187,5 @@ fn sky_fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
   let cell = at.xy / view.grid.zw * view.grid.xy;
   let inside = rounded(fract(cell) - 0.5, 0.5 - view.look.y, view.look.z) <= 0.0;
   let flat = select(vec3f(0.0), view.sky.rgb, inside);
-  return vec4f(encoded(mix(view.sky.rgb, flat, progress)), 1.0);
+  return vec4f(encoded(mix(view.sky.rgb, flat, progress * view.cell.w)), 1.0);
 }

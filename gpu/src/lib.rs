@@ -1,3 +1,4 @@
+mod intro;
 mod scene;
 mod tree_scene;
 mod view;

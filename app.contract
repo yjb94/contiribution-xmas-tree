@@ -35,8 +35,10 @@ shape Time
 
 shape Drawn
   presented: bool
+  stage: string
   blocks: number
   ornaments: number
+  days: number
   flakes: number
   snow: string
 
@@ -49,6 +51,8 @@ routes nav
   home "/"
     tree "/tree"
 
+fn count(n: number, one: string, many: string): string = `${n} ${n == 1 ? one : many}`
+
 component App
   state draft = ""
   state copied = false
@@ -58,6 +62,10 @@ component App
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
+  derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
+    : drawn.stage == "gathering" ? "The green days gather into a tree"
+    : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes, "snowflake", "snowflakes")} ${drawn.snow == "settled" ? "on the ground" : "falling"}`
+    : "")
   mutation found as shape Found then afterFind
 
   action edit(v: string)
@@ -72,7 +80,8 @@ component App
       draft = ""
       flat = false
   action flip
-    flat = not flat
+    if drawn.stage == "tree"
+      flat = not flat
   action goBack
     nav = back(nav)
   action follow(url: string)
@@ -108,11 +117,13 @@ component App
             scroll id="tree-scroll" width="100%" max-width="33.75rem" flex=1 min-height=0
               // exact-accept lower-colour-one-scheme
               view position="relative" background-color="#000000" testId="grid"
-                Pixels(rows=tree.rows, radius=2)
                 if tree.userName == userName
+                  // The box grid stands in for the scene, which opens on the calendar; it waits the moment the scene takes to draw.
+                  view animation="appear 400ms 600ms both" testId="boxes"
+                    Pixels(rows=tree.rows, radius=2)
                   canvas surface=tree_scene(tree.scene, flat) press=flip position="absolute" top=0 left=0 width="100%" height="100%"
                     inert=(not drawn.presented) role="button" aria-pressed=flat aria-label="Flat view" testId="scene"
-                    aria-description=(drawn.snow == "" ? "" : `A tree of ${drawn.blocks} blocks and ${drawn.ornaments} ornaments; ${drawn.flakes} snowflakes ${drawn.snow == "settled" ? "on the ground" : "falling"}`)
+                    aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
                     :active
                       opacity=1
                   if not drawn.presented

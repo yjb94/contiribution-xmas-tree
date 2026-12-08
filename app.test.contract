@@ -66,6 +66,7 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect text "green" == "Green days: 257"
   expect text "snowy" == "Snowy days: 108"
   expect state tree.flakes.107.id == "f107"
+  expect state drawn.days == 365
   expect state drawn.flakes == 108
   expect state drawn.snow == "settled"
   expect tree missing "tree-flake-f0"
@@ -75,6 +76,8 @@ test "tapping the tree turns it flat and back, and the next tree starts in 3D"
   tap "submit"
   clock data
   clock settle
+  clock +5000
+  expect state drawn.stage == "tree"
   expect state flat == false
   tap "scene"
   expect state flat == true
@@ -89,3 +92,44 @@ test "tapping the tree turns it flat and back, and the next tree starts in 3D"
   clock data
   clock settle
   expect state flat == false
+
+test "the tree opens on the year's calendar, ignores taps, and gathers into a tree"
+  at "/tree?userName=octo"
+  clock data
+  expect state drawn.stage == "calendar"
+  expect state drawn.days == 7
+  expect state drawn.snow == "waiting"
+  tap "scene"
+  expect state flat == false
+  clock +1500
+  expect state drawn.stage == "gathering"
+  tap "scene"
+  expect state flat == false
+  clock +3000
+  expect state drawn.stage == "tree"
+  expect state drawn.snow == "falling"
+  tap "scene"
+  expect state flat == true
+
+test "Reduce Motion opens on the finished tree with its snow down"
+  prefer prefers-reduced-motion reduce
+  at "/tree?userName=octo"
+  clock data
+  expect state drawn.stage == "tree"
+  expect state drawn.snow == "settled"
+  expect state drawn.flakes == 361
+
+test "another user's tree opens on its calendar again"
+  type "username" "octo"
+  tap "submit"
+  clock data
+  clock +5000
+  expect state drawn.stage == "tree"
+  tap "back"
+  clock settle
+  type "username" "cat"
+  tap "submit"
+  clock data
+  expect state drawn.stage == "calendar"
+  clock +5000
+  expect state drawn.stage == "tree"
