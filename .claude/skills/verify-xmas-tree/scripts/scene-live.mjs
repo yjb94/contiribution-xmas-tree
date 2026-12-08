@@ -92,6 +92,11 @@ const READ_GRID = `(() => {
   }));
 })()`;
 const STATS = `(document.body.innerText.match(/(Total Contributions|Green days|Snowy days): \\d+/g) ?? [])`;
+const stat = (stats, name) => Number(stats.find((s) => s.startsWith(name))?.match(/\d+/)?.[0]);
+// What the scene says it shows, as the canvas describes itself to assistive technology.
+const DESCRIPTION = `document.querySelector('[data-testid="scene"]')?.getAttribute("aria-description") ?? ""`;
+// The snowflake's colour as the scene writes a face that looks straight at the light or the eye.
+const SNOW = [0xeb, 0xed, 0xf0];
 const rect = (testId) => `(() => { const r = document.querySelector('[data-testid="${testId}"]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`;
 
 async function open(page) {
@@ -102,6 +107,29 @@ async function open(page) {
     await sleep(200);
   }
   return false;
+}
+
+// Polls the scene's description until it matches; the scene announces its state, so nothing
+// here waits a fixed time.
+async function until(page, pattern, seconds) {
+  for (let i = 0; i < seconds * 10; i++) {
+    const description = await page.ev(DESCRIPTION);
+    if (pattern.test(description)) return description;
+    await sleep(100);
+  }
+  return null;
+}
+
+// Where the snow's lit faces are in a screenshot: how many pixels and their mean position.
+function snowIn(image) {
+  let n = 0, x = 0, y = 0, top = Infinity;
+  for (let i = 0; i < image.rgb.length; i += 3) {
+    if ([0, 1, 2].every((c) => Math.abs(image.rgb[i + c] - SNOW[c]) <= TOLERANCE)) {
+      const p = i / 3;
+      n++; x += p % image.width; y += Math.floor(p / image.width); top = Math.min(top, Math.floor(p / image.width));
+    }
+  }
+  return { n, x: x / n, y: y / n, top };
 }
 
 async function shot(page, box, name) {
@@ -148,7 +176,27 @@ async function withWebGpu() {
     const box = await page.ev(rect("scene"));
     const presented = await page.ev(`(async () => { for (let i = 0; i < 100; i++) { const c = document.querySelector('[data-testid="scene"] canvas'); if (c && getComputedStyle(c).visibility === "visible") return true; await new Promise((r) => setTimeout(r, 100)); } return false; })()`);
     judge(presented, "the canvas presented a frame (WebGPU drew)");
+
+    const stats = await page.ev(STATS);
+    const falling = await until(page, /snowflakes falling/, 10);
+    const flakes = Number(falling?.match(/(\d+) snowflakes/)?.[1]);
+    // The flakes start above the canvas: wait until one shows, then look again a moment later.
+    let before = null;
+    for (let i = 0; i < 100 && !before; i++) {
+      const image = await shot(page, box);
+      if (snowIn(image).n > 0) before = image; else await sleep(100);
+    }
+    if (before) savePng(path.join(OUT, "6-snow-falling.png"), before);
+    await sleep(250);
+    const later = await shot(page, box);
+    const moved = before ? differing(before, later) : 0;
+    const green = stat(stats, "Green days"), snowy = stat(stats, "Snowy days");
+    judge(flakes === 365 - green && flakes === snowy && moved > 0,
+      `6. snow falls in the scene: ${flakes} snowflakes for 365 - ${green} green days (Snowy days: ${snowy}); ${percent(moved)} of pixels changed in 250 ms while falling (6-snow-falling.png)`);
+    const landed = await until(page, /snowflakes on the ground/, 40);
     const start = await settled(page, box, "1-3d.png");
+    judge(landed !== null && start !== null,
+      `7. the snow settles and the scene stops: announced "${landed}", then two screenshots 150 ms apart were identical`);
     const colours = new Set();
     for (let i = 0; i < start.rgb.length; i += 3) colours.add((start.rgb[i] << 16) | (start.rgb[i + 1] << 8) | start.rgb[i + 2]);
     judge(colours.size > 1, `1. the 3D canvas is drawn: ${colours.size} distinct colours (1-3d.png)`);
@@ -181,6 +229,13 @@ async function withWebGpu() {
     judge(flatCheck.filledOk === flatCheck.filled && flatCheck.filled > 0,
       `3. flat view matches the box grid: ${flatCheck.filledOk}/${flatCheck.filled} filled cells within ${TOLERANCE} per channel (worst ${flatCheck.worst}); all cells ${flatCheck.allOk}/${flatCheck.all} (3-flat.png)`);
 
+    const deepSnow = snowIn(start), flatSnow = snowIn(flat);
+    const lastRow = grid.at(-1)[0], cellHeight = lastRow.y - grid.at(-2)[0].y;
+    const flatInRow = flatSnow.top >= lastRow.y - box.y - cellHeight / 2;
+    const shift = Math.hypot(deepSnow.x - flatSnow.x, deepSnow.y - flatSnow.y);
+    judge(deepSnow.n > 0 && flatSnow.n > 0 && flatInRow && shift > cellHeight,
+      `8. the settled snow turns with the view: ${deepSnow.n} snow pixels about (${deepSnow.x.toFixed(0)}, ${deepSnow.y.toFixed(0)}) in 3D, ${flatSnow.n} about (${flatSnow.x.toFixed(0)}, ${flatSnow.y.toFixed(0)}) flat, all flat ones in the bottom row: ${flatInRow}; moved ${shift.toFixed(0)} px`);
+
     await click();
     const back = await settled(page, box, "4-3d-again.png");
     const off = differing(back, start);
@@ -208,7 +263,7 @@ async function withoutWebGpu() {
     await sleep(8000);
     const stats = await page.ev(STATS);
     const grid = await page.ev(READ_GRID);
-    const snowy = Number(stats.find((s) => s.startsWith("Snowy"))?.match(/\d+/)?.[0]);
+    const snowy = stat(stats, "Snowy days");
     const flakes = await page.ev(`document.querySelectorAll('[data-testid^="tree-flake-"]').length`);
     const inert = await page.ev(`document.querySelector('[data-testid="scene"]').inert`);
     await page.ev(`document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-testid^="tree-flake-"] { visibility: hidden !important; }' }))`);

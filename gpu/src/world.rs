@@ -4,7 +4,7 @@
 //! cell shows its nearest piece, which has the cell's colour.
 
 use crate::scene::{Cell, Kind, Rgb, Scene, Spot};
-use crate::view::{smoothstep, Framing, Vec3, PITCH, YAW};
+use crate::view::{smoothstep, turn, Framing, Vec3, PITCH, YAW};
 
 /// An ornament's ball is this many cells across, its centre this far in front of its cell's
 /// front block.
@@ -15,6 +15,14 @@ const STAR_REACH: f32 = 0.7;
 const STAR_FACING: f32 = YAW - 0.4;
 /// How much trunk the 3D view shows below the lowest leaves, in cells.
 const TRUNK_SHOWN: f32 = 2.5;
+/// A snowflake is this many cells across in the 3D view, and flat, where it must lie below the
+/// centres of the bottom row's boxes. It sways this far either side while it falls, once in this
+/// many seconds, and lands at most this far beyond the lowest branches, in front or behind.
+const FLAKE: f32 = 0.7;
+const FLAKE_FLAT: f32 = 0.4;
+const SNOW_BEYOND: f32 = 3.0;
+const SWAY: f32 = 0.45;
+const SWAY_PERIOD: f32 = 2.6;
 
 /// What the shader draws for a piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,10 +87,25 @@ pub struct Posed {
     pub stars: Vec<Instance>,
 }
 
+/// A snowflake falls from above the canvas onto the ground, at its own place round the tree.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Snowflake {
+    x: f32,
+    z: f32,
+    top: f32,
+    delay: f32,
+    fall: f32,
+    phase: f32,
+}
+
 pub struct World {
     pub columns: f32,
     pub rows: f32,
     pub pieces: Vec<Piece>,
+    pub snow: Vec<Snowflake>,
+    snow_rgb: Rgb,
+    /// How far below the grid the 3D view's ground lies.
+    ground: f32,
     pub framing: Framing,
 }
 
@@ -175,26 +198,94 @@ impl World {
                 below: 0.0,
             });
         }
+        // The snow lies in an ellipse as wide as the grid and as deep as the tree is wide.
+        let half = columns / 2.0;
+        let deep = widest(scene) as f32 + SNOW_BEYOND;
+        let mut snow: Vec<Snowflake> = scene
+            .flakes
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                let x = f.column - columns / 2.0;
+                Snowflake {
+                    x,
+                    z: f.depth * deep * (1.0 - (x / half).powi(2)).max(0.0).sqrt(),
+                    top: 0.0,
+                    delay: f.delay,
+                    fall: f.fall,
+                    phase: i as f32 * 2.4,
+                }
+            })
+            .collect();
+        let landed = -rows / 2.0 - ground + FLAKE / 2.0;
         let framing = Framing::fit(
             columns,
             rows,
             pieces
                 .iter()
                 .filter(|p| p.fold != Fold::Flat)
-                .map(Piece::bounds),
+                .map(Piece::bounds)
+                .chain(snow.iter().map(|f| ([f.x, landed, f.z], [FLAKE / 2.0; 3]))),
         );
+        // Each flake starts just above the canvas in both views, so it falls in from outside.
+        let r = turn(YAW, PITCH);
+        for f in &mut snow {
+            let above_3d = (rows / 2.0 / framing.zoom + 1.0 + framing.centre[1]
+                - r[1][0] * f.x
+                - r[1][2] * f.z)
+                / r[1][1];
+            f.top = above_3d.max(rows / 2.0 + 1.0);
+        }
         World {
             columns,
             rows,
             pieces,
+            snow,
+            snow_rgb: scene.snow,
+            ground,
             framing,
         }
     }
 
-    /// Every piece at `t`, 0 the 3D view and 1 flat.
-    pub fn pose(&self, t: f32) -> Posed {
+    /// Seconds after the snow begins that the last flake lands.
+    pub fn snow_ends(&self) -> f32 {
+        self.snow
+            .iter()
+            .map(|f| f.delay + f.fall)
+            .fold(0.0, f32::max)
+    }
+
+    /// Every piece at `t`, 0 the 3D view and 1 flat, `snow` seconds after the snow began.
+    pub fn pose(&self, t: f32, snow: f32) -> Posed {
         let flat = smoothstep(0.2, 0.8, t);
         let mut posed = Posed::default();
+        let flake = FLAKE + (FLAKE_FLAT - FLAKE) * t;
+        let ground = -self.rows / 2.0 - self.ground * (1.0 - t) + flake / 2.0;
+        for f in &self.snow {
+            let falling = snow - f.delay;
+            if falling < 0.0 {
+                continue;
+            }
+            let down = (falling / f.fall).min(1.0);
+            let at = if down < 1.0 {
+                let swing = f.phase + falling * std::f32::consts::TAU / SWAY_PERIOD;
+                let reach = SWAY * (1.0 - down);
+                [
+                    f.x + reach * swing.sin(),
+                    f.top + (ground - f.top) * down,
+                    f.z + reach * (0.7 * swing).cos(),
+                ]
+            } else {
+                [f.x, ground, f.z]
+            };
+            posed.blocks.push(Instance {
+                at,
+                size: flake,
+                below: 0.0,
+                spin: 0.0,
+                rgb: self.snow_rgb,
+            });
+        }
         for p in &self.pieces {
             let grown = match p.fold {
                 Fold::Both => 1.0,
@@ -233,6 +324,16 @@ fn fill(scene: &Scene, spot: Spot) -> Option<Rgb> {
         })
         .min_by_key(|(s, _)| (s.row.abs_diff(spot.row), s.column.abs_diff(spot.column)))
         .map(|(_, rgb)| rgb)
+}
+
+/// The farthest any leaf, ornament or trunk cell lies from the axis, in columns.
+fn widest(scene: &Scene) -> i32 {
+    (0..scene.rows)
+        .flat_map(|row| scene.row(row).iter().enumerate())
+        .filter(|(_, c)| c.is_some_and(|c| c.kind != Kind::Star))
+        .map(|(x, _)| (x as i32 - scene.axis as i32).abs())
+        .max()
+        .unwrap_or(0)
 }
 
 /// How far below the grid the 3D view stands the trunk, so it shows under the lowest leaves,
@@ -312,10 +413,10 @@ mod tests {
     #[test]
     fn the_star_is_a_star_in_3d_and_its_cells_flat() {
         let world = World::new(&scene(&["..s..", ".lll.", "..t.."]));
-        let deep = world.pose(0.0);
+        let deep = world.pose(0.0, 0.0);
         assert_eq!(deep.stars.len(), 1);
         assert!(deep.blocks.iter().all(|b| b.rgb != [0xff, 0xff, 0]));
-        let flat = world.pose(1.0);
+        let flat = world.pose(1.0, 0.0);
         assert!(flat.stars.is_empty());
         assert_eq!(
             flat.blocks
@@ -324,6 +425,38 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn snow_falls_from_above_and_lies_on_the_ground() {
+        let mut text = String::from(
+            "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n",
+        );
+        text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow lllll\nrow ..t..\nflake 0.5 1 0 2000\nflake 4.5 -0.5 1000 1000\n";
+        let world = World::new(&Scene::parse(&text).unwrap());
+        assert_eq!(world.snow_ends(), 2.0);
+        let flakes = |t, s| {
+            world
+                .pose(t, s)
+                .blocks
+                .into_iter()
+                .filter(|b| b.rgb == [0xff; 3])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(flakes(0.0, 0.5).len(), 1, "the second waits a second");
+        assert!(
+            flakes(0.0, 0.0)[0].at[1] > world.rows / 2.0,
+            "it starts above the grid"
+        );
+        let landed = flakes(0.0, 2.0);
+        assert_eq!(landed.len(), 2);
+        for f in &landed {
+            assert_eq!(f.at[1], -world.rows / 2.0 - world.ground + FLAKE / 2.0);
+        }
+        // Flat, it lies in the bottom row below the centres of its boxes.
+        for f in flakes(1.0, 2.0) {
+            assert!(f.at[1] + f.size / 2.0 < -world.rows / 2.0 + 0.5);
+        }
     }
 
     #[test]

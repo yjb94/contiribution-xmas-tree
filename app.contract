@@ -37,6 +37,8 @@ shape Drawn
   presented: bool
   blocks: number
   ornaments: number
+  flakes: number
+  snow: string
 
 keyframes fall
   from translate="0px -100%"
@@ -110,9 +112,11 @@ component App
                 if tree.userName == userName
                   canvas surface=tree_scene(tree.scene, flat) press=flip position="absolute" top=0 left=0 width="100%" height="100%"
                     inert=(not drawn.presented) role="button" aria-pressed=flat aria-label="Flat view" testId="scene"
+                    aria-description=(drawn.snow == "" ? "" : `A tree of ${drawn.blocks} blocks and ${drawn.ornaments} ornaments; ${drawn.flakes} snowflakes ${drawn.snow == "settled" ? "on the ground" : "falling"}`)
                     :active
                       opacity=1
-                  Snow(flakes=tree.flakes, color=tree.snow, settles=true, name="tree-flake")
+                  if not drawn.presented
+                    Snow(flakes=tree.flakes, color=tree.snow, settles=true, name="tree-flake")
               if failed(tree)
                 column padding=16 gap=12
                   text "Couldn't load this tree." testId="tree-error"

@@ -26,6 +26,9 @@ pub struct TreeScene {
     raw: f32,
     reduce: bool,
     last_ms: Option<f64>,
+    /// When the snow began, on the frame clock.
+    snow_from: Option<f64>,
+    record: String,
     published: Option<String>,
     gpu: Option<Gpu>,
 }
@@ -58,6 +61,8 @@ impl TreeScene {
             raw: 0.0,
             reduce: false,
             last_ms: None,
+            snow_from: None,
+            record: String::new(),
             published: None,
             gpu: None,
         }
@@ -65,17 +70,38 @@ impl TreeScene {
 
     fn set_scene(&mut self, text: String) -> Result<(), SurfaceError> {
         let scene = Scene::parse(&text).map_err(SurfaceError)?;
-        let world = World::new(&scene);
-        let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
-        self.published = Some(format!(
-            "{{\"blocks\":{},\"ornaments\":{}}}",
-            count(Look::Block),
-            count(Look::Ball)
-        ));
         self.sky = scene.sky.map(|v| v as f32 / 255.0);
-        self.world = Some(world);
+        self.world = Some(World::new(&scene));
+        self.snow_from = None;
         self.text = text;
         Ok(())
+    }
+
+    /// Seconds the snow has fallen; all of it has landed already for someone who'd rather not
+    /// watch it.
+    fn snowing(&mut self, now: f64) -> f32 {
+        let from = *self.snow_from.get_or_insert(now);
+        if self.reduce {
+            f32::INFINITY
+        } else {
+            ((now - from) / 1000.0) as f32
+        }
+    }
+
+    /// The record the app reads as `exactSurface("tree_scene")`, kept for when it changes.
+    fn publish(&mut self, world: &World, settled: bool) {
+        let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
+        let record = format!(
+            "{{\"blocks\":{},\"ornaments\":{},\"flakes\":{},\"snow\":\"{}\"}}",
+            count(Look::Block),
+            count(Look::Ball),
+            world.snow.len(),
+            if settled { "settled" } else { "falling" }
+        );
+        if record != self.record {
+            self.published = Some(record.clone());
+            self.record = record;
+        }
     }
 
     fn uniforms(&self, world: &World, frame: &Frame, t: f32, srgb: bool) -> Vec<u8> {
@@ -159,11 +185,18 @@ impl Surface for TreeScene {
             self.raw = goal;
         }
         let t = ease_in_out_cubic(self.raw);
+        let snow = self.snowing(now);
+        let mut settled = true;
+        if let Some(world) = self.world.take() {
+            settled = snow >= world.snow_ends();
+            self.publish(&world, settled);
+            self.world = Some(world);
+        }
 
         let mut drawn = [0u32; 3];
         let mut data = Vec::new();
         let uniforms = self.world.as_ref().map(|world| {
-            let posed = world.pose(t);
+            let posed = world.pose(t, snow);
             for (n, list) in [&posed.blocks, &posed.balls, &posed.stars]
                 .into_iter()
                 .enumerate()
@@ -243,7 +276,7 @@ impl Surface for TreeScene {
         }
         drop(pass);
 
-        let moving = self.raw != goal;
+        let moving = self.raw != goal || !settled;
         if !moving {
             self.last_ms = None;
         }

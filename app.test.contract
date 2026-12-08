@@ -66,9 +66,9 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect text "green" == "Green days: 257"
   expect text "snowy" == "Snowy days: 108"
   expect state tree.flakes.107.id == "f107"
-  expect tree missing "tree-flake-f108"
-  expect layout "tree-flake-f0" bottom == layout "grid" bottom within 1
-  expect layout "tree-flake-f107" bottom == layout "grid" bottom within 1
+  expect state drawn.flakes == 108
+  expect state drawn.snow == "settled"
+  expect tree missing "tree-flake-f0"
 
 test "tapping the tree turns it flat and back, and the next tree starts in 3D"
   type "username" "octo"
