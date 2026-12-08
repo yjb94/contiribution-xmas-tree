@@ -539,7 +539,7 @@ mod tests {
             .as_ref()
             .unwrap()
             .dropped(snow, Some([-0.8, 0.6]), 0, 40.0);
-        let first: Vec<_> = snow.falling(0.0).collect();
+        let first: Vec<_> = snow.falling(1.0).collect();
         assert!(!first.is_empty(), "the first of them is in the air");
         let top = |at: [f32; 3], f: &snow::Flake| (at[1] - f.at[1]).abs() < 1.5;
         assert!(

@@ -89,9 +89,9 @@ const PATTERNS: [[[i8; 2]; GRAINS_PER_FLAKE]; 3] = [
         [2, -2],
     ],
 ];
-/// A falling flake keeps its middle this far, in cells, from anything across, up and in depth;
-/// the tips of its arms may brush past.
-pub const REACH: f32 = 0.6;
+/// The farthest, in cells, a grown crystal's cubes reach from its middle across, up or in depth:
+/// its corner cubes, two steps each way at the widest spacing (1.15 steps), and half a cube.
+pub const REACH: f32 = 1.3;
 /// A crystal that lets go from nothing grows from this share of its size.
 const SPECK: f32 = 0.3;
 pub const TICK: f32 = 1.0 / 30.0;
@@ -102,6 +102,12 @@ const FRESH_FALL: u8 = 2;
 /// A landed crystal's grains take this many ticks to go from where they were in it to their steps,
 /// and to lie square.
 const SCATTER: u32 = 9;
+/// A grain with nothing under it falls as a flake does, speeding up from rest under gravity to
+/// this many cells a second; one that slides off what it rests on goes over the edge this fast,
+/// then falls. Either way it goes a step at most in a tick, and is drawn on its way.
+const GRAIN_TERMINAL: f32 = 4.5;
+const SLIDE: f32 = 2.0;
+const DOWN: [i8; 3] = [0, -1, 0];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viscosity {
@@ -196,6 +202,14 @@ struct Falling {
     landed: bool,
 }
 
+/// A piece of snow as the tests follow it: a crystal's cube, by its flake and place in it, or a grain.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Id {
+    Cube(usize, usize),
+    Grain(usize),
+}
+
 const EMPTY: u16 = 0;
 const SOLID: u16 = 1;
 /// The box's sides stop snow, but nothing clings to them as it does to the tree.
@@ -205,13 +219,19 @@ const FIRST_GRAIN: u16 = 3;
 #[derive(Clone, Copy, Debug)]
 struct Grain {
     at: [u16; 3],
-    /// Where it was a tick earlier, to draw it on its way.
-    was: [u16; 3],
+    /// The step it is on its way to, below or beside, how much of the way it has come, and how
+    /// fast it goes, in cells a second. It holds its own step until it gets there.
+    going: Option<[i8; 3]>,
+    part: f32,
+    speed: f32,
+    /// Where it was drawn a tick earlier, to draw it on its way.
+    was: Vec3,
     budget: u8,
     /// Steps fallen since it last rested; a new grain counts as having fallen.
     fell: u8,
     awake: bool,
-    /// Where it was in its crystal when the crystal landed, and on which tick.
+    /// How it was in its crystal when the crystal landed, its place there as it lay from the middle
+    /// of the step it was given, and on which tick.
     clumped: Option<(Piece, u32)>,
 }
 
@@ -237,6 +257,12 @@ pub struct Snowfall {
     most: usize,
     /// Which way the crystals face: the rows take the world to the viewer's right, up and eye.
     facing: Turn,
+    /// For each crystal that came apart, how far its nearest cube was from anything then, and which
+    /// flake it was and which grains it became.
+    #[cfg(test)]
+    pub gaps: Vec<f32>,
+    #[cfg(test)]
+    pub landings: Vec<(usize, std::ops::Range<usize>)>,
 }
 
 impl Snowfall {
@@ -270,6 +296,10 @@ impl Snowfall {
             gusts: [[[0.0; 3]; WAVES]; 2],
             most: most.min((u16::MAX - FIRST_GRAIN) as usize),
             facing,
+            #[cfg(test)]
+            gaps: Vec::new(),
+            #[cfg(test)]
+            landings: Vec::new(),
         };
         for axis in 0..2 {
             let shares: Vec<f32> = (0..WAVES).map(|_| 0.3 + snow.random()).collect();
@@ -416,41 +446,122 @@ impl Snowfall {
         self.grains.len()
     }
 
-    /// The grains, `between` (0 to 1) of the way from the last tick to the next: square on their
-    /// steps, or on their way there from the crystal they fell in.
+    /// The grains, `between` (0 to 1) of the way through the last tick: square on their
+    /// steps, or, for `SCATTER` ticks after their crystal landed, coming to them from where they
+    /// were in it. A grain that falls at once carries its cube down with it as the cube comes to it.
     pub fn grains(&self, between: f32) -> impl Iterator<Item = Piece> + '_ {
         self.grains.iter().map(move |g| {
-            let [a, b] = [
-                self.centre(g.was.map(i64::from)),
-                self.centre(g.at.map(i64::from)),
-            ];
-            let at = mix3(a, b, between);
-            let square = Piece {
-                at,
-                size: GRAIN,
-                spin: 0.0,
-                tilt: [0.0; 2],
-            };
-            let Some((p, since)) = g.clumped else {
-                return square;
-            };
-            let e = smooth(((self.ticks - since) as f32 + between) / SCATTER as f32);
-            if e >= 1.0 {
-                return square;
-            }
-            Piece {
-                at: mix3(p.at, at, e),
-                size: p.size + (GRAIN - p.size) * e,
-                spin: p.spin * (1.0 - e),
-                tilt: [p.tilt[0], p.tilt[1] * (1.0 - e)],
-            }
+            let at = mix3(g.was, self.here(g), between);
+            let age = g
+                .clumped
+                .map_or(0.0, |(_, since)| (self.ticks - since) as f32);
+            self.clear_of_solid(self.shaped(g, at, age + between))
         })
     }
 
+    /// A grain as it is drawn with its middle at `at`, `age` ticks after its crystal landed:
+    /// squaring up and growing from its cube, reaching each way no farther than it did as a cube or
+    /// will as a grain, then square.
+    fn shaped(&self, g: &Grain, at: Vec3, age: f32) -> Piece {
+        let square = Piece {
+            at,
+            size: GRAIN,
+            spin: 0.0,
+            tilt: [0.0; 2],
+        };
+        let Some((p, _)) = g.clumped else {
+            return square;
+        };
+        let e = smooth(age / SCATTER as f32);
+        if e >= 1.0 {
+            return square;
+        }
+        let (spin, tilt) = (p.spin * (1.0 - e), [p.tilt[0], p.tilt[1] * (1.0 - e)]);
+        let (was, now) = (turned(p.spin, p.tilt), turned(spin, tilt));
+        let size = (0..3)
+            .map(|a| (p.size * was[a] + (GRAIN - p.size * was[a]) * e) / now[a])
+            .fold(p.size + (GRAIN - p.size) * e, f32::min);
+        let at = [0, 1, 2].map(|a| at[a] + p.at[a] * (1.0 - e));
+        Piece {
+            at,
+            size,
+            spin,
+            tilt,
+        }
+    }
+
+    /// The deepest a piece's box goes into a step of the tree or the ground, the least across its
+    /// three axes.
+    fn in_solid(&self, p: &Piece) -> f32 {
+        let h = turned(p.spin, p.tilt).map(|t| t * p.size / 2.0);
+        let mid = [0, 1, 2].map(|a| ((p.at[a] - self.origin[a]) / STEP).floor() as i64);
+        let mut most = 0.0f32;
+        for d in 0..27 {
+            let at = [0, 1, 2].map(|a| mid[a] + (d / 3i64.pow(a as u32)) % 3 - 1);
+            if self.get(at) == SOLID {
+                let lo = [0, 1, 2].map(|a| self.origin[a] + at[a] as f32 * STEP);
+                let over = (0..3)
+                    .map(|a| (p.at[a] + h[a]).min(lo[a] + STEP) - (p.at[a] - h[a]).max(lo[a]));
+                most = most.max(over.fold(f32::MAX, f32::min));
+            }
+        }
+        most
+    }
+
+    /// A cube on its way to being a grain, pushed out of any step of the tree or the ground its box
+    /// would cut into. A cube that rests on an edge while it squares up goes straight to its grain,
+    /// and the straight way can clip that edge by a fortieth of a cell; the push grows from nothing
+    /// as the box comes to the step.
+    fn clear_of_solid(&self, mut p: Piece) -> Piece {
+        let h = turned(p.spin, p.tilt).map(|t| t * p.size / 2.0);
+        for _ in 0..3 {
+            let mid = [0, 1, 2].map(|a| ((p.at[a] - self.origin[a]) / STEP).floor() as i64);
+            let mut push: Option<(usize, f32)> = None;
+            for d in 0..27 {
+                let at = [0, 1, 2].map(|a| mid[a] + (d / 3i64.pow(a as u32)) % 3 - 1);
+                if self.get(at) != SOLID {
+                    continue;
+                }
+                let lo = [0, 1, 2].map(|a| self.origin[a] + at[a] as f32 * STEP);
+                let over = [0, 1, 2]
+                    .map(|a| (p.at[a] + h[a]).min(lo[a] + STEP) - (p.at[a] - h[a]).max(lo[a]));
+                if over.iter().any(|&o| o <= 0.0) {
+                    continue;
+                }
+                let a = (0..3).min_by(|&a, &b| over[a].total_cmp(&over[b])).unwrap();
+                let by = if p.at[a] < lo[a] + STEP / 2.0 {
+                    -over[a]
+                } else {
+                    over[a]
+                };
+                if push.is_none_or(|(_, most)| by.abs() > most.abs()) {
+                    push = Some((a, by));
+                }
+            }
+            let Some((a, by)) = push else {
+                break;
+            };
+            p.at[a] += by;
+        }
+        p
+    }
+
+    /// Where a grain is: on its step, or part of the way to the next.
+    fn here(&self, g: &Grain) -> Vec3 {
+        let mut at = self.centre(g.at.map(i64::from));
+        if let Some(d) = g.going {
+            for a in 0..3 {
+                at[a] += d[a] as f32 * STEP * g.part;
+            }
+        }
+        at
+    }
+
     /// The cubes of the crystals that have let go and are still in the air, `between` (0 to 1) of
-    /// the way from the last tick to the next.
+    /// the way through the last tick, as the grains are: a frame shows the snow a tick late, so
+    /// every pose it shows is one the last tick checked.
     pub fn falling(&self, between: f32) -> impl Iterator<Item = Piece> + '_ {
-        let now = (self.ticks as f32 + between) * TICK;
+        let now = (self.ticks as f32 - 1.0 + between) * TICK;
         self.flakes
             .iter()
             .filter(|f| !f.landed)
@@ -461,9 +572,15 @@ impl Snowfall {
     /// over `GROW` from the width it let go at to its own, its plate facing the viewer, turning in
     /// its plane and fluttering more as it grows.
     fn crystal(&self, f: &Falling, centre: Vec3, now: f32) -> Vec<Piece> {
+        self.crystal_box(f, centre, now).0
+    }
+
+    /// A crystal's cubes as `crystal` draws them, and how far each one's turned box reaches from
+    /// its middle across, up and in depth.
+    fn crystal_box(&self, f: &Falling, centre: Vec3, now: f32) -> (Vec<Piece>, Vec3) {
         let age = now - f.flake.from;
         if age < 0.0 {
-            return Vec::new();
+            return (Vec::new(), [0.0; 3]);
         }
         let grown = smooth(age / GROW);
         let pitch = STEP * f.flake.size;
@@ -481,7 +598,10 @@ impl Snowfall {
         );
         let plate = product(transpose(self.facing), product(flutter, spin));
         let (spin, tilt) = square_turn(plate);
-        PATTERNS[t.pattern]
+        let half = FLYING * scale / 2.0;
+        let reach =
+            [0, 1, 2].map(|a| half * (plate[a][0].abs() + plate[a][1].abs() + plate[a][2].abs()));
+        let cubes = PATTERNS[t.pattern]
             .iter()
             .map(|&[i, j]| {
                 let off = apply(
@@ -495,7 +615,99 @@ impl Snowfall {
                     tilt,
                 }
             })
-            .collect()
+            .collect();
+        (cubes, reach)
+    }
+
+    /// Every piece drawn `between` (0 to 1) of the way to the next tick, named so it can be followed
+    /// from one tick to the next: the cubes of the crystals in the air, then the grains.
+    #[cfg(test)]
+    pub fn drawn(&self, between: f32) -> Vec<(Id, Piece)> {
+        let now = (self.ticks as f32 + between) * TICK;
+        let now = now - TICK;
+        let mut out: Vec<(Id, Piece)> = Vec::new();
+        for (n, f) in self.flakes.iter().enumerate().filter(|(_, f)| !f.landed) {
+            let cubes = self.crystal(f, mix3(f.was, f.at, between), now);
+            out.extend(
+                cubes
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, p)| (Id::Cube(n, k), p)),
+            );
+        }
+        out.extend(
+            self.grains(between)
+                .enumerate()
+                .map(|(g, p)| (Id::Grain(g), p)),
+        );
+        out
+    }
+
+    /// How far a piece reaches into the tree or the ground: of the solid steps its box meets, the
+    /// most it overlaps one, the least of its overlaps across, up and in depth.
+    #[cfg(test)]
+    pub fn sunk(&self, p: &Piece) -> f32 {
+        self.around(p, 1)
+            .filter(|&(_, at)| self.get(at) == SOLID)
+            .map(|(depth, _)| depth)
+            .fold(0.0, f32::max)
+    }
+
+    /// How far a piece's box is from the nearest step that would hold a crystal up; within three
+    /// cells.
+    #[cfg(test)]
+    pub fn gap(&self, p: &Piece) -> f32 {
+        let h = Self::half(p);
+        let mut best = f32::MAX;
+        for (_, at) in self
+            .around(p, 3 * SPLIT as i64)
+            .filter(|&(_, at)| self.holds(at))
+        {
+            let lo = [0, 1, 2].map(|a| self.origin[a] + at[a] as f32 * STEP);
+            let d: f32 = (0..3)
+                .map(|a| {
+                    (lo[a] - (p.at[a] + h[a]))
+                        .max(p.at[a] - h[a] - (lo[a] + STEP))
+                        .max(0.0)
+                        .powi(2)
+                })
+                .sum::<f32>()
+                .sqrt();
+            best = best.min(d);
+        }
+        best
+    }
+
+    /// How far a piece, turned as the shader turns it, reaches each way from its middle.
+    #[cfg(test)]
+    fn half(p: &Piece) -> Vec3 {
+        turned(p.spin, p.tilt).map(|t| t * p.size / 2.0)
+    }
+
+    /// The steps within `reach` steps of a piece's middle, each with how far the box that holds the
+    /// turned piece overlaps it, the least across its three axes (0 or less where they do not meet).
+    #[cfg(test)]
+    fn around<'a>(
+        &'a self,
+        p: &'a Piece,
+        reach: i64,
+    ) -> impl Iterator<Item = (f32, [i64; 3])> + 'a {
+        let h = Self::half(p);
+        let mid = [0, 1, 2].map(|a| ((p.at[a] - self.origin[a]) / STEP).floor() as i64);
+        (-reach..=reach).flat_map(move |i| {
+            (-reach..=reach).flat_map(move |j| {
+                (-reach..=reach).map(move |k| {
+                    let at = [mid[0] + i, mid[1] + j, mid[2] + k];
+                    let depth = (0..3)
+                        .map(|a| {
+                            let lo = self.origin[a] + at[a] as f32 * STEP;
+                            (p.at[a] + h[a]).min(lo + STEP) - (p.at[a] - h[a]).max(lo)
+                        })
+                        .fold(f32::MAX, f32::min);
+                    (depth, at)
+                })
+            })
+        })
     }
 
     /// The centres of the flakes still in the air.
@@ -526,7 +738,7 @@ impl Snowfall {
                     flake.at = next;
                 } else {
                     flake.landed = true;
-                    self.land(&flake);
+                    self.land(&flake, now - TICK, f);
                 }
             }
             self.flakes[f] = flake;
@@ -540,9 +752,10 @@ impl Snowfall {
     }
 
     /// Where a flake goes in a tick: gravity pulls it down and the air drags it toward the wind,
-    /// which blows only across and in depth, so it never rises. The wind cannot push it into
-    /// anything it is not in already, and it falls past what is beside it. None when its underside
-    /// would reach something.
+    /// which blows only across and in depth, so it never rises. It goes there only if none of its
+    /// cubes, as they will be drawn on the way there and there `now`, would touch anything; else, the wind may not push it
+    /// into what is beside it and it falls straight, as far as it can; else it has touched, and
+    /// stops where it was.
     fn fall(&self, flake: &mut Falling, now: f32) -> Option<Vec3> {
         let [wx, wz] = self.wind(now, flake.sway);
         let drag = self.air.gravity / flake.flake.terminal;
@@ -564,106 +777,237 @@ impl Snowfall {
                 flake.velocity[a] = 0.0;
             }
         }
-        if self.blocked([next[0], flake.at[1], next[2]]) && !self.blocked(flake.at) {
-            for a in [0, 2] {
-                next[a] = flake.at[a];
-                flake.velocity[a] = 0.0;
+        // It is drawn on its way, half a tick in as well as at the end.
+        let free = |to: Vec3| {
+            !self.touches(flake, to, now)
+                && !self.touches(flake, mix3(flake.at, to, 0.5), now - TICK / 2.0)
+        };
+        if free(next) {
+            return Some(next);
+        }
+        // Straight down, or as far down as it can come this tick, slowing to touch.
+        for share in [1.0, 0.5, 0.25, 0.125] {
+            let down = [
+                flake.at[0],
+                flake.at[1] + (next[1] - flake.at[1]) * share,
+                flake.at[2],
+            ];
+            if free(down) {
+                flake.velocity = [0.0, flake.velocity[1] * share, 0.0];
+                return Some(down);
             }
         }
-        (!self.beneath(flake.at[1], next)).then_some(next)
+        None
     }
 
-    /// Whether anything that holds lies under a flake centred at `at` that fell from the height
-    /// `from`, in the steps its underside passed through on the way: the tree, the ground, or a
-    /// grain that rests on something. A grain still falling holds nothing up.
-    fn beneath(&self, from: f32, at: Vec3) -> bool {
-        let step = |a: usize, v: f32| ((v - self.origin[a]) / STEP + 1e-3).floor() as i64;
-        let span = |a: usize| step(a, at[a] - REACH)..=step(a, at[a] + REACH - 2e-3 * STEP);
-        let fell = step(1, at[1] - REACH)..=step(1, from - REACH);
-        let holds = |[i, j, k]: [i64; 3]| match self.get([i, j, k]) {
-            EMPTY => false,
-            SOLID | WALL => true,
-            _ => self.get([i, j - 1, k]) != EMPTY,
+    /// Whether any of a flake's cubes, drawn around `centre` at `now`, would meet a step that holds
+    /// it up. The box's sides do not count; its middle stays `REACH` inside them.
+    fn touches(&self, flake: &Falling, centre: Vec3, now: f32) -> bool {
+        let (cubes, reach) = self.crystal_box(flake, centre, now);
+        let step = |a: usize, v: f32| ((v - self.origin[a]) / STEP).floor() as i64;
+        cubes.iter().any(|c| {
+            let span =
+                |a: usize| step(a, c.at[a] - reach[a] + 1e-4)..=step(a, c.at[a] + reach[a] - 1e-4);
+            span(0).any(|i| span(1).any(|j| span(2).any(|k| self.holds([i, j, k]))))
+        })
+    }
+
+    /// Whether a step holds up a crystal that comes to it: the tree and the ground do, and so does
+    /// a grain at rest on something still. A grain on its way, or on one that is, holds nothing up.
+    fn holds(&self, [i, j, k]: [i64; 3]) -> bool {
+        let still = |at: [i64; 3]| match self.get(at) {
+            EMPTY | WALL => false,
+            SOLID => true,
+            g => self.grains[(g - FIRST_GRAIN) as usize].going.is_none(),
         };
-        span(0).any(|i| span(2).any(|k| fell.clone().any(|j| holds([i, j, k]))))
+        still([i, j, k]) && (self.get([i, j, k]) == SOLID || still([i, j - 1, k]))
     }
 
-    /// Whether a flake's middle, centred at `at`, would overlap anything.
-    fn blocked(&self, at: Vec3) -> bool {
-        let span = |a: usize| {
-            let lo = ((at[a] - REACH - self.origin[a]) / STEP + 1e-3).floor() as i64;
-            let hi = ((at[a] + REACH - self.origin[a]) / STEP - 1e-3).floor() as i64;
-            lo..=hi
-        };
-        span(0).any(|i| span(1).any(|j| span(2).any(|k| self.get([i, j, k]) != EMPTY)))
-    }
-
-    /// A crystal that came to rest breaks into its cubes, each a grain on the step it is in, or the
-    /// nearest free one, the lowest first. Each grain starts from where it was in the crystal.
-    fn land(&mut self, flake: &Falling) {
-        let mut pieces = self.crystal(flake, flake.at, self.ticks as f32 * TICK);
+    /// A crystal that touched breaks into its cubes as it was drawn `when`, the tick before, each a
+    /// grain on the step its middle is in, or if another of its cubes has that the nearest free one.
+    /// Each grain starts from where it was in the crystal.
+    fn land(&mut self, flake: &Falling, when: f32, #[allow(unused_variables)] n: usize) {
+        let mut pieces = self.crystal(flake, flake.at, when.max(flake.flake.from));
+        #[cfg(test)]
+        self.gaps
+            .push(pieces.iter().map(|p| self.gap(p)).fold(f32::MAX, f32::min));
         pieces.sort_by(|a, b| a.at[1].total_cmp(&b.at[1]));
+        #[cfg(test)]
+        let first = self.grains.len();
         for piece in pieces {
-            let step = [0, 1, 2].map(|a| {
-                (((piece.at[a] - self.origin[a]) / STEP).floor() as i64)
-                    .clamp(0, self.size[a] as i64 - 1)
-            });
-            self.add_grain(step, Some(piece));
+            self.add_grain(piece);
         }
+        #[cfg(test)]
+        self.landings.push((n, first..self.grains.len()));
         self.landing = Some(self.ticks);
     }
 
-    /// A new grain at `at`, or if snow is there already the nearest free step around it, else the
-    /// first above it.
-    fn add_grain(&mut self, at: [i64; 3], clumped: Option<Piece>) {
+    /// A new grain where a cube was: on the step the cube's middle is in, or the free step nearest
+    /// it, the lower of two as near, within two cells.
+    fn add_grain(&mut self, cube: Piece) {
         let inside = |p: [i64; 3]| (0..3).all(|a| p[a] >= 0 && p[a] < self.size[a] as i64);
-        let near = (-2i64..=2)
-            .flat_map(|i| (-2i64..=2).flat_map(move |j| (-2i64..=2).map(move |k| [i, j, k])))
-            .filter(|d| *d != [0, 0, 0])
-            .map(|d| [at[0] + d[0], at[1] + d[1], at[2] + d[2]])
-            .filter(|&p| inside(p) && self.get(p) == EMPTY)
-            .min_by_key(|p| {
-                (
-                    (p[0] - at[0]).pow(2) + (p[1] - at[1]).pow(2) + (p[2] - at[2]).pow(2),
-                    p[1],
-                )
-            });
-        let mut at = if self.get(at) == EMPTY {
-            at
-        } else {
-            near.unwrap_or(at)
+        let own = [0, 1, 2].map(|a| {
+            (((cube.at[a] - self.origin[a]) / STEP).floor() as i64)
+                .clamp(0, self.size[a] as i64 - 1)
+        });
+        let reach = 2 * SPLIT as i64;
+        let far = |p: &[i64; 3]| {
+            (0..3)
+                .map(|a| (self.centre(*p)[a] - cube.at[a]).powi(2))
+                .sum::<f32>()
         };
-        while self.get(at) != EMPTY {
-            at[1] += 1;
-        }
-        let at = [
-            at[0] as u16,
-            at[1].min(self.size[1] as i64 - 1) as u16,
-            at[2] as u16,
-        ];
+        let at = if self.get(own) == EMPTY {
+            own
+        } else {
+            (-reach..=reach)
+                .flat_map(|i| {
+                    (-reach..=reach).flat_map(move |j| (-reach..=reach).map(move |k| [i, j, k]))
+                })
+                .map(|d| [own[0] + d[0], own[1] + d[1], own[2] + d[2]])
+                .filter(|&p| inside(p) && self.get(p) == EMPTY)
+                .min_by(|p, q| far(p).total_cmp(&far(q)).then(p[1].cmp(&q[1])))
+                .expect("room for a crystal's grains near where it touched")
+        };
         let id = self.grains.len();
         self.grains.push(Grain {
-            at,
-            was: at,
+            at: at.map(|v| v as u16),
+            going: None,
+            part: 0.0,
+            speed: 0.0,
+            was: self.centre(at),
             budget: 0,
             fell: FRESH_FALL,
             awake: false,
-            clumped: clumped.map(|p| (p, self.ticks)),
+            clumped: Some((
+                Piece {
+                    at: [0, 1, 2].map(|a| cube.at[a] - self.centre(at)[a]),
+                    ..cube
+                },
+                self.ticks,
+            )),
         });
-        let n = self.index(at.map(i64::from));
+        let n = self.index(at);
         self.cells[n] = FIRST_GRAIN + id as u16;
         self.wake(id);
     }
 
+    /// A grain's tick. On its way to a step, it goes on, speeding up if it falls, and gets there
+    /// when it has come all the way; behind a grain falling out of that step it follows; if snow
+    /// came to rest there first, it draws back to its own. On its step with nothing under it, or a
+    /// grain falling out of the step under it, it starts to fall from rest. Else it has come to
+    /// rest: one that fell far enough may slide a few times, now and then, down beside what it
+    /// rests on, and one that landed against the tree or the ground seldom does.
     fn step(&mut self, g: usize) {
         let grain = self.grains[g];
+        self.grains[g].was = self.here(&grain);
         let [i, j, k] = grain.at.map(i64::from);
-        self.grains[g].was = grain.at;
-        if self.get([i, j - 1, k]) == EMPTY {
-            self.grains[g].fell = grain.fell.saturating_add(1);
-            self.move_grain(g, [i, j - 1, k]);
+        let Some(d) = grain.going else {
+            if self.space([i, j - 1, k]).is_some() {
+                self.grains[g].going = Some(DOWN);
+                self.grains[g].speed = 0.0;
+                return self.go(g);
+            }
+            return self.rest(g);
+        };
+        let to = [i + d[0] as i64, j + d[1] as i64, k + d[2] as i64];
+        // Behind a grain that fell into that step after it set out and is not as far on, it draws
+        // back as from one that came to rest there.
+        let behind = self.space(to).is_some_and(|(far, _)| far >= grain.part);
+        if self.get(to) == EMPTY || d == DOWN && behind {
+            return self.go(g);
+        }
+        let back = grain.part - SLIDE * TICK / (STEP * length(d));
+        self.grains[g].part = back.max(0.0);
+        if back <= 0.0 {
+            self.grains[g].going = None;
+            self.grains[g].speed = 0.0;
+        }
+        self.wake(g);
+    }
+
+    /// A grain goes a tick's way toward the step it is going to, and onto it if it gets there; a
+    /// falling one with nothing under that step falls on, the rest of its way into the next.
+    fn go(&mut self, g: usize) {
+        let grain = self.grains[g];
+        let d = grain.going.unwrap_or(DOWN);
+        let falling = d == DOWN;
+        let [i, j, k] = grain.at.map(i64::from);
+        let to = [i + d[0] as i64, j + d[1] as i64, k + d[2] as i64];
+        let mut speed = if falling {
+            (grain.speed + self.air.gravity * TICK).min(GRAIN_TERMINAL)
+        } else {
+            SLIDE
+        };
+        let mut part = grain.part + speed * TICK / (STEP * length(d));
+        if let Some((behind, pace)) = self.space(to).filter(|_| falling) {
+            if part > behind {
+                part = behind;
+                speed = speed.min(pace);
+            }
+        }
+        if self.catches(&grain, d, part) {
+            self.grains[g].speed = 0.0;
+            return self.wake(g);
+        }
+        self.grains[g].speed = speed;
+        self.grains[g].part = part.min(1.0);
+        self.wake(g);
+        if part < 1.0 {
             return;
         }
+        self.move_grain(g, to);
+        if falling {
+            self.grains[g].fell = self.grains[g].fell.saturating_add(1);
+        }
+        let on = self.space([to[0], to[1] - 1, to[2]]).filter(|_| falling);
+        if let Some((behind, pace)) = on {
+            self.grains[g].going = Some(DOWN);
+            self.grains[g].part = (part - 1.0).min(behind);
+            if part - 1.0 > behind {
+                self.grains[g].speed = speed.min(pace);
+            }
+        } else {
+            self.grains[g].going = None;
+            self.grains[g].part = 0.0;
+            self.grains[g].speed = 0.0;
+        }
+    }
+
+    /// Whether a grain still squaring up from its cube would, going `part` of the way along `d`
+    /// this tick, carry the cube into the tree or the ground beside its own column: then the cube
+    /// rests on that edge until it is square enough to pass.
+    fn catches(&self, grain: &Grain, d: [i8; 3], part: f32) -> bool {
+        let Some((_, since)) = grain.clumped else {
+            return false;
+        };
+        let age = (self.ticks - since) as f32;
+        if age >= SCATTER as f32 {
+            return false;
+        }
+        let c = self.centre(grain.at.map(i64::from));
+        let at = [0, 1, 2].map(|a| c[a] + f32::from(d[a]) * STEP * part.min(1.0));
+        [0.5, 1.0]
+            .iter()
+            .any(|&b| self.in_solid(&self.shaped(grain, mix3(grain.was, at, b), age + b)) > 1e-3)
+    }
+
+    /// How far a grain above may come down into a step, and how fast: all the way if it is empty,
+    /// or right behind a grain falling out of it, as far as that one has gone; none otherwise.
+    fn space(&self, at: [i64; 3]) -> Option<(f32, f32)> {
+        match self.get(at) {
+            EMPTY => Some((1.0, f32::MAX)),
+            SOLID | WALL => None,
+            n => {
+                let below = self.grains[(n - FIRST_GRAIN) as usize];
+                (below.going == Some(DOWN)).then_some((below.part, below.speed))
+            }
+        }
+    }
+
+    /// A grain on its step with something under it.
+    fn rest(&mut self, g: usize) {
+        let grain = self.grains[g];
+        let [i, j, k] = grain.at.map(i64::from);
         if grain.fell > 0 {
             let fresh = grain.fell >= FRESH_FALL;
             self.grains[g].fell = 0;
@@ -680,15 +1024,17 @@ impl Snowfall {
         if self.grains[g].budget == 0 {
             return;
         }
-        let mut ways = [[0i64; 2]; 8];
+        let mut ways = [[0i8; 3]; 8];
         let mut n = 0;
         for di in -1..=1 {
             for dk in -1..=1 {
                 if (di, dk) != (0, 0)
                     && self.get([i + di, j, k + dk]) == EMPTY
                     && self.get([i + di, j - 1, k + dk]) == EMPTY
+                    && self.get([i + di, j, k]) == EMPTY
+                    && self.get([i, j, k + dk]) == EMPTY
                 {
-                    ways[n] = [di, dk];
+                    ways[n] = [di as i8, 0, dk as i8];
                     n += 1;
                 }
             }
@@ -697,9 +1043,11 @@ impl Snowfall {
             return;
         }
         if self.random() < self.viscosity.slide {
-            let [di, dk] = ways[(self.random() * n as f32) as usize % n];
+            // Over the edge first, then down, and only past open sides: a grain never cuts a corner.
+            self.grains[g].going = Some(ways[(self.random() * n as f32) as usize % n]);
+            self.grains[g].part = 0.0;
             self.grains[g].budget -= 1;
-            self.move_grain(g, [i + di, j - 1, k + dk]);
+            self.go(g);
         } else {
             self.wake(g);
         }
@@ -833,6 +1181,18 @@ fn square_turn(m: Turn) -> (f32, [f32; 2]) {
         [m[0][0], m[1][0], m[2][0]],
     );
     ((-across[2]).atan2(across[0]), [axis, tip])
+}
+
+/// How far a cube of unit size, turned as the shader turns it, reaches across, up and in depth.
+fn turned(spin: f32, tilt: [f32; 2]) -> Vec3 {
+    let axes = [0, 1, 2]
+        .map(|k| crate::view::turning(spin, tilt, std::array::from_fn(|a| f32::from(a == k))));
+    [0, 1, 2].map(|a| axes.iter().map(|v| v[a].abs()).sum())
+}
+
+/// How far a move of one step each way along `d` goes, in steps.
+fn length(d: [i8; 3]) -> f32 {
+    d.iter().map(|&v| f32::from(v * v)).sum::<f32>().sqrt()
 }
 
 fn mix3(a: Vec3, b: Vec3, e: f32) -> Vec3 {

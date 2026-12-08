@@ -1009,7 +1009,8 @@ mod tests {
             tick += 1;
             snow.advance(tick);
             let falling: Vec<_> = snow.falling(0.0).collect();
-            if snow.seconds() < world.snow[0].lets_go + 0.5 || snow.grain_count() > 0 {
+            // What is drawn at a tick is where it was a tick before, half a second after it let go.
+            if snow.seconds() < world.snow[0].lets_go + 0.5 + snow::TICK || snow.grain_count() > 0 {
                 continue;
             }
             assert_eq!(
@@ -1205,6 +1206,205 @@ mod tests {
         }
     }
 
+    /// Trees as the app shapes them, from `bun gpu/fixtures/make.ts`: nearly every day green, about
+    /// two in five, and few.
+    const YEARS: [(&str, &str); 3] = [
+        ("full", include_str!("../fixtures/full.scene")),
+        ("half", include_str!("../fixtures/half.scene")),
+        ("sparse", include_str!("../fixtures/sparse.scene")),
+    ];
+
+    /// How the snow moved, followed piece by piece and frame by frame.
+    #[derive(Debug, Default)]
+    struct Motion {
+        /// Ticks until the year's snow was down, and until the tapped snow was too.
+        down: u32,
+        ticks: u32,
+        /// The farthest a crystal's cube, a grain, and a cube as it became a grain went in a frame.
+        cube: f32,
+        grain: f32,
+        handed: f32,
+        /// The moves of more than `JUMP` in a frame, the first few: what, when, how far.
+        jumps: Vec<String>,
+        jumped: usize,
+        /// Crystals that came apart as they let go, before they were ever drawn.
+        unseen: usize,
+        /// The deepest any piece went into the tree or the ground, and how many times a piece went
+        /// in more than `SUNK`.
+        sunk: f32,
+        sunken: usize,
+        /// How far from anything that would hold it each crystal's nearest cube was as it came apart.
+        gaps: Vec<f32>,
+    }
+
+    /// The frames drawn in a tick, as the share of the way to the next: a tick is a thirtieth of a
+    /// second, and the screen draws sixty a second.
+    const FRAMES: [f32; 2] = [0.0, 0.5];
+
+    /// The most any piece may move in a frame. A crystal's middle falls at most `FASTEST`, 0.3 of a
+    /// cell, in a tick, and a cube on it turns about it, under a tenth of a cell in a tick; a grain
+    /// falls at most 4.5 cells a second, 0.15 in a tick. A sixtieth of a second's share of either
+    /// stays under a sixth of a cell, ten cells a second. The bad moves this was written for went
+    /// 0.7 to 7.8 cells.
+    const JUMP: f32 = 1.0 / 6.0;
+
+    /// The most a piece may reach into the tree or the ground: float rounding, a hundredth of a
+    /// cell, a fifth of a pixel where a cell is fifteen.
+    const SUNK: f32 = 0.01;
+
+    /// The farthest a crystal may come apart from what holds it up: it closes in by halves to an
+    /// eighth of its last tick's fall, a twenty-fifth of a cell, and the nearest of its turning cubes
+    /// may stand a little off the step it reached.
+    const GAP: f32 = 0.1;
+
+    /// Runs the snow tick by tick until it stops, after `taps` taps on the tree once the year's
+    /// snow is down, each where the canvas shows `clip`, and follows every piece drawn in every
+    /// frame.
+    fn follow(world: &World, taps: &[[f32; 2]]) -> Motion {
+        use snow::Id;
+        type Frame = std::collections::HashMap<Id, Vec3>;
+        let mut snow = world.snowfall();
+        let mut m = Motion::default();
+        let mut tapped = taps.iter();
+        let mut last: Frame = Default::default();
+        for _ in 0..20_000 {
+            if snow.stopped() {
+                if m.down == 0 {
+                    m.down = m.ticks;
+                }
+                let Some(&clip) = tapped.next() else { break };
+                let n = taps.len() as u64;
+                for f in world.dropped(&snow, Some(clip), n, snow.seconds()) {
+                    snow.add(f);
+                }
+            }
+            m.ticks += 1;
+            let landed = snow.landings.len();
+            snow.advance(m.ticks);
+            for (frame, &between) in FRAMES.iter().enumerate() {
+                let now: std::collections::HashMap<Id, snow::Piece> =
+                    snow.drawn(between).into_iter().collect();
+                // A crystal's grains are its cubes: each goes on from the nearest of them a frame
+                // before.
+                let mut handed: std::collections::HashMap<usize, Vec3> = Default::default();
+                if frame == 0 {
+                    for (flake, grains) in snow.landings[landed..].iter().cloned() {
+                        let cubes: Vec<Vec3> = last
+                            .iter()
+                            .filter(|(id, _)| matches!(id, Id::Cube(f, _) if *f == flake))
+                            .map(|(_, &at)| at)
+                            .collect();
+                        if cubes.is_empty() {
+                            m.unseen += 1;
+                            continue;
+                        }
+                        for g in grains {
+                            let at = now[&Id::Grain(g)].at;
+                            handed.insert(
+                                g,
+                                cubes
+                                    .iter()
+                                    .copied()
+                                    .min_by(|a, b| apart(*a, at).total_cmp(&apart(*b, at)))
+                                    .unwrap(),
+                            );
+                        }
+                    }
+                }
+                for (id, p) in &now {
+                    let from = match (last.get(id), id) {
+                        (Some(&was), _) => Some(was),
+                        (None, Id::Grain(g)) => handed.get(g).copied(),
+                        (None, Id::Cube(..)) => None,
+                    };
+                    if from == Some(p.at) {
+                        continue;
+                    }
+                    let depth = snow.sunk(p);
+                    m.sunk = m.sunk.max(depth);
+                    m.sunken += usize::from(depth > SUNK);
+                    let Some(from) = from else { continue };
+                    let d = apart(from, p.at);
+                    let (kind, worst) = match (last.contains_key(id), id) {
+                        (true, Id::Cube(..)) => ("cube", &mut m.cube),
+                        (true, Id::Grain(_)) => ("grain", &mut m.grain),
+                        (false, _) => ("handed", &mut m.handed),
+                    };
+                    *worst = worst.max(d);
+                    if d > JUMP {
+                        m.jumped += 1;
+                        if m.jumps.len() < 5 {
+                            m.jumps.push(format!(
+                                "{kind} {id:?} {d:.2} cells at tick {} from {from:.2?} to {:.2?}",
+                                m.ticks, p.at
+                            ));
+                        }
+                    }
+                }
+                last = now.into_iter().map(|(id, p)| (id, p.at)).collect();
+            }
+        }
+        m.gaps = snow.gaps.clone();
+        m
+    }
+
+    fn apart(a: Vec3, b: Vec3) -> f32 {
+        (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f32>().sqrt()
+    }
+
+    /// Criterion 22, measured on trees as the app shapes them, from several seeds, with taps on the
+    /// tree and beside it once the year's snow is down. No piece moves farther in a frame than its
+    /// fall explains, none goes into the tree, and no crystal comes apart short of what holds it.
+    /// `cargo test --release snow_on_the_tree -- --nocapture` prints what it measured.
+    #[test]
+    fn snow_on_the_tree_moves_on_smoothly_and_lands_where_it_touches() {
+        let mut report = Vec::new();
+        let mut total = Motion::default();
+        for (name, text) in YEARS {
+            let scene = Scene::parse(text).unwrap();
+            for seed in [1, 2, 3] {
+                let world = World::new(&scene, seed);
+                let view = world.camera(0.0);
+                let taps = [
+                    view.project([0.0, 0.0, 0.0]),
+                    view.project([-3.0, world.rows / 4.0, 0.0]),
+                    view.project([4.0, -world.rows / 4.0, 0.0]),
+                ];
+                let m = follow(&world, &taps);
+                let mut gaps = m.gaps.clone();
+                gaps.sort_by(f32::total_cmp);
+                let q = |f: f32| {
+                    gaps.get(((gaps.len() as f32 - 1.0) * f) as usize)
+                        .copied()
+                        .unwrap_or(0.0)
+                };
+                report.push(format!(
+                    "{name} seed {seed}: down in {:.1} s, {} ticks in all; farthest in a frame: cube {:.3}, grain {:.3}, cube to grain {:.3}; {} moves over {JUMP:.3}; \
+                     deepest into the tree {:.3} ({} over {SUNK}); {} crystals came apart ({} unseen), short of what holds them: median {:.3}, 90th {:.3}, most {:.3}{}",
+                    m.down as f32 * snow::TICK, m.ticks, m.cube, m.grain, m.handed, m.jumped, m.sunk, m.sunken, gaps.len(), m.unseen, q(0.5), q(0.9), q(1.0),
+                    m.jumps.iter().map(|j| format!("\n    {j}")).collect::<String>(),
+                ));
+                total.jumped += m.jumped;
+                total.unseen += m.unseen;
+                total.sunken += m.sunken;
+                total.gaps.extend(m.gaps);
+            }
+        }
+        let widest = total.gaps.iter().copied().fold(0.0, f32::max);
+        let report = report.join("\n");
+        eprintln!("{report}");
+        assert!(total.jumped == 0, "pieces jumped:\n{report}");
+        assert!(
+            total.unseen == 0,
+            "crystals came apart before they were drawn:\n{report}"
+        );
+        assert!(total.sunken == 0, "pieces went into the tree:\n{report}");
+        assert!(
+            widest <= GAP,
+            "crystals stopped short in the air:\n{report}"
+        );
+    }
+
     #[test]
     fn the_calendar_rises_whole_to_lie_across_the_top_of_the_view() {
         let world = year();
@@ -1354,7 +1554,7 @@ mod tests {
         );
         let mut snow = world.snowfall();
         snow.advance((f.lets_go / snow::TICK).ceil() as u32);
-        let cubes: Vec<_> = snow.falling(0.0).collect();
+        let cubes: Vec<_> = snow.falling(1.0).collect();
         assert_eq!(cubes.len(), snow::GRAINS_PER_FLAKE);
         let grown = (snow.seconds() - f.lets_go) / 0.5;
         assert!(
