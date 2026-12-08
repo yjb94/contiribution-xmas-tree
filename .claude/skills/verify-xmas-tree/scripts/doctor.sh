@@ -25,6 +25,7 @@ if [ $fail -eq 0 ]; then
 fi
 
 TOKEN="${GITHUB_TOKEN:-$(sed -n 's/^GITHUB_TOKEN=//p' .env.local .env 2>/dev/null | head -1)}"
+TOKEN="${TOKEN%\"}"; TOKEN="${TOKEN#\"}"; TOKEN="${TOKEN%\'}"; TOKEN="${TOKEN#\'}"
 if [ -z "$TOKEN" ]; then bad "no GITHUB_TOKEN in the environment, .env.local or .env. Tests still pass (they fake GitHub's reply); a live drive cannot load any tree"
 else
   body="$(curl -s --max-time 20 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
