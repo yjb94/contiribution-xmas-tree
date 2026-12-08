@@ -66,8 +66,9 @@ const TILE: f32 = 0.25;
 /// The sky's far edge lies this far below the top of the 3D view, in clip units.
 const SKY_TOP: f32 = 0.03;
 /// The year's flakes let go from the sky from `RELEASE_FROM` seconds on the snow's clock, each its
-/// `delay` (0 to 4 s, from the data module) times `RELEASE_PER` later, that much after the tree
-/// beneath it is whole for one over the tree. An empty day whitens over `WHITEN` before it lets go,
+/// `delay` (0 to 4 s, from the data module) times `RELEASE_PER` later, or, for one over the tree, as
+/// soon as the tree beneath it will be whole when it gets there if that is later: those whose turn
+/// came while the tree was still gathering all let go then, so the snow starts in earnest. An empty day whitens over `WHITEN` before it lets go,
 /// and its square shrinks away over `CRACK` as its crystal grows out of it.
 const RELEASE_FROM: f32 = 0.3;
 const RELEASE_PER: f32 = 2.5;
@@ -475,9 +476,8 @@ impl World {
                 Snowflake {
                     from,
                     start,
-                    lets_go: RELEASE_FROM
-                        + f.delay * RELEASE_PER
-                        + ready(&pieces, start, terminal).max(0.0),
+                    lets_go: (RELEASE_FROM + f.delay * RELEASE_PER)
+                        .max(ready(&pieces, start, terminal)),
                     terminal,
                     size: between(FLAKE_SIZES, noise(seed, 2 * n as u64 + 1)),
                 }
@@ -1144,6 +1144,23 @@ mod tests {
     }
 
     #[test]
+    fn the_snow_is_falling_in_earnest_by_the_time_the_tree_stands() {
+        for (name, text) in YEARS.iter().filter(|(name, _)| *name != "full") {
+            for seed in [1, 7, 42] {
+                let world = World::new(&Scene::parse(text).unwrap(), seed);
+                let tl = world.timeline;
+                let stands = tl.snowing(0.0) - tl.standing(0.0);
+                let gone = world.snow.iter().filter(|f| f.lets_go <= stands).count();
+                assert!(
+                    gone * 5 >= world.snow.len(),
+                    "{name}, seed {seed}: {gone} of {} let go by {stands} s",
+                    world.snow.len()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn no_flake_meets_a_part_of_the_tree_before_it_is_whole() {
         let mut text = String::from(HEAD).replace("axis 2", "axis 4");
         text += "row ....s....\nrow ...lll...\nrow ..lllll..\nrow .lllllll.\nrow lllllllll\nrow ....t....\n";
@@ -1159,7 +1176,8 @@ mod tests {
         let waited = world
             .snow
             .iter()
-            .filter(|f| f.lets_go > RELEASE_FROM + 1.0 * RELEASE_PER + 1e-3)
+            .enumerate()
+            .filter(|(n, f)| f.lets_go > RELEASE_FROM + *n as f32 * 0.025 * RELEASE_PER + 1e-3)
             .count();
         assert!(waited > 0, "some wait for the tree");
         let mut snow = world.snowfall();
