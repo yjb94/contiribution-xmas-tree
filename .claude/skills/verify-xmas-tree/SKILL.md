@@ -77,12 +77,13 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | 홈 제목(접근성 이름 `Github Christmas Tree`) | `lettering` |
 | 사용자명 유리 입력(placeholder와 접근성 이름 `GitHub username`) | `username` |
 | 물든 유리 제출 버튼(`Let it snow`) | `submit` |
+| 오른쪽 위 구석(두 라우트 위에 하나. 전환, 트리에서는 그 오른쪽에 공유) | `corner` |
 | 2D/3D 전환(접근성 이름 `Show 2D`나 `Show 3D`, 장면이 그려진 뒤에만) | `mode-toggle` |
 | 트리 화면 루트 | `tree` |
 | 바의 유리 뒤로(접근성 이름 `Back`) | `back` |
 | 바의 제목(`@<name>`) | `title` |
 | 바의 부제(contribution 총합, `2,929 contributions`) | `total` |
-| 바의 유리 공유 버튼(접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
+| 구석의 유리 공유 버튼(트리에서만, 접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
 | 트리 격자(캔버스와 상자 격자를 담는다) | `grid` |
 | 상자 격자(WebGPU가 없을 때 보이는 2D 트리) | `boxes` |
 | 3D 트리 캔버스(트리가 선 뒤 탭하면 그 자리에 눈이 내린다. 2D에서도 마운트된 채 숨는다) | `scene` |

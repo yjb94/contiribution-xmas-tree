@@ -15,7 +15,7 @@
 - `tree-snow`는 `365 - green days`개의 눈송이를 하늘에서 내려 쌓는다.
 - `tree-tap-snow`는 `tree` 단계에서 탭하거나 Enter를 누르면 눈송이 6개를 더한다. 알갱이 9750개에서 멈춘다.
 - `tree-mode`는 장면이 그려진 뒤 나오는 2D/3D 전환(`mode-toggle`)이다. 3D에서 누르면 카메라가 평면으로 돌고 상자 격자로 넘어가며, 다시 누르면 일으킨다. 연출과 눈은 이어진다.
-- `tree-error`는 로드가 실패했을 때 장면 자리에 `Couldn't load this tree`와 `Go back`(`tree-error-back`)을 보여 주고, 바의 공유를 끈다.
+- `tree-error`는 로드가 실패했을 때 장면 자리에 `Couldn't load this tree`와 `Go back`(`tree-error-back`)을 보여 주고, 구석의 공유를 끈다.
 
 ## How to get to it (user POV)
 

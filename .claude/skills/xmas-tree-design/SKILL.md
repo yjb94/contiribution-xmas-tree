@@ -55,6 +55,7 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 
 ```
 ┌─────────────────────────┐
+│                    (2D) │  2D/3D 전환, 3D가 준비된 뒤에만
 │ · ·    ·   ·     ·  ·   │  night, 눈 칸이 내린다
 │ ▪▪▪ ▪ ▪▪▪ ▪ ▪ ▪▪▪ ▪ ▪   │  밤하늘 위에 green 칸만으로 쓴 제목
 │ ▪   ▪  ▪  ▪▪▪ ▪ ▪ ▪▪▪   │
@@ -62,7 +63,6 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 │                         │
 │ ( GitHub username     ) │  유리 입력창, placeholder만
 │ (      Let it snow    ) │  snow색 primary 유리 버튼 하나
-│                     (2D)│  2D/3D 전환, 3D가 준비된 뒤에만
 └─────────────────────────┘
 ```
 
@@ -76,17 +76,16 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 
 ```
 ┌─────────────────────────┐
-│ (<) @username       (⇪) │  투명한 바: 유리 뒤로, 제목, 유리 공유
+│ (<) @username  (2D) (⇪) │  투명한 바: 유리 뒤로, 제목. 오른쪽 위 구석에 전환과 공유
 │     2,929 contributions │  부제: 숫자 하나
 │                         │  장면이 바 밑까지 이어진다
 │      3D 트리 장면        │  화면을 채운다. night
-│                    (2D) │  2D/3D 전환, 장면이 그려진 뒤에만
 └─────────────────────────┘
 ```
 
 - 트리 라우트는 `navigationBar="transparent"`다. 바에 바탕이 없고 장면이 화면 맨 위까지 이어진다. iOS 26의 바처럼 뒤로와 공유만 유리로 장면 위에 뜬다. 내용이 바 밑으로 스크롤되면 플랫폼이 바의 바탕을 되돌린다.
-- 뒤로와 공유는 화면 아래 버튼이 아니라 바에 있다. 뒤로는 `main`의 `navigationBack="back"`이 가리키는 `GlassRound`(`id="back"`)다. iOS에서는 그것이 시스템 Back이 되고, 웹에서는 `appearance="none"`인 유리 대역이라 호스트가 자기 Back을 그리지 않는다. `header`는 한 줄(`display="flex"`)이고 제목과 부제는 뒤로 옆에, 공유는 오른쪽 끝에 있다.
-- 공유는 바의 `symbol:share` 유리 버튼 하나다. `exactPage().canShare`면 `share(url=…)`로 플랫폼의 공유 시트를 연다. 공유 시트가 없는 브라우저에서는 링크를 복사하고, 버튼이 1초 동안 `symbol:checkmark`(접근성 이름 `Copied`)로 바뀐다. "Successfully Copied!" 같은 문장 버튼은 쓰지 않는다. 트리가 오기 전과 로드 실패에서는 공유가 꺼져 있다.
+- 뒤로는 화면 아래 버튼이 아니라 바에 있다. 뒤로는 `main`의 `navigationBack="back"`이 가리키는 `GlassRound`(`id="back"`)다. iOS에서는 그것이 시스템 Back이 되고, 웹에서는 `appearance="none"`인 유리 대역이라 호스트가 자기 Back을 그리지 않는다. `header`는 한 줄(`display="flex"`)이고 제목과 부제는 뒤로 옆에 있다. 바의 오른쪽(`padding-right=109`)은 구석의 컨트롤 자리로 비워 둔다.
+- 공유는 오른쪽 위 구석(아래 2D/3D 절)의 `symbol:share` 유리 버튼 하나이고, 2D/3D 전환의 오른쪽에 있다. `exactPage().canShare`면 `share(url=…)`로 플랫폼의 공유 시트를 연다. 공유 시트가 없는 브라우저에서는 링크를 복사하고, 버튼이 1초 동안 `symbol:checkmark`(접근성 이름 `Copied`)로 바뀐다. "Successfully Copied!" 같은 문장 버튼은 쓰지 않는다. 트리가 오기 전과 로드 실패에서는 공유가 꺼져 있다.
 - 숫자는 contribution 총합 하나만 글자로 둔다. green day와 snowy day는 장면이 이미 보여 준다. 잎이 green day이고 눈이 빈 날이다. 같은 값을 글자로 한 번 더 쓰지 않는다.
 - "Merry Christmas!" 같은 장식 문구를 두지 않는다.
 - 제목은 `@` 붙인 사용자명이고 URL에서 바로 나온다. 부제는 데이터가 온 뒤에 나온다.
@@ -109,7 +108,7 @@ GitHub contribution 그래프의 칸이 이 앱의 픽셀이다.
 | 컴포넌트 | 쓰임 | `native`(iOS 26 등) | 웹 대역 |
 | --- | --- | --- | --- |
 | `GlassAction` | 글자 버튼. `Let it snow`(prominent), `Go back` | `buttonStyle="prominent-glass"` 또는 `"glass"`, 주 동작은 `accent-color="#ebedf0"`(snow) | 캡슐, 높이 52 이상, 좌우 26, 글자 굵기 600 |
-| `GlassRound` | 아이콘이나 짧은 낱말 하나. 뒤로, 공유, 2D/3D | `buttonStyle="glass"`. 바 안에서는 UIKit 바 버튼이다 | 44 x 44 이상의 원, 글리프는 slot으로 받는다(`symbol:*`는 `font-size="-exact-title3"`) |
+| `GlassRound` | 아이콘이나 짧은 낱말 하나. 뒤로, 공유, 2D/3D | `buttonStyle="glass"`. 바 안에서는 UIKit 바 버튼이다. 구석의 전환과 공유는 `glassGroup` 안의 유리 버튼이다 | 44 x 44 이상의 원, 글리프는 slot으로 받는다(`symbol:*`는 `font-size="-exact-title3"`) |
 | `GlassField` | 사용자명 입력 | `backgroundMaterial="glass"` 캡슐 안의 `appearance="none"` 입력(Exact Messages의 composer와 같은 방식) | 캡슐, 높이 52 이상, 좌우 26, 투명한 입력 |
 
 Exact의 웹 호스트는 유리를 색과 blur로만 그린다. 그래서 웹은 `appearance="none"` 대역을 직접 그린다. 레시피는 `enzomanuelmangano/demos`의 `WebRoundButton`에서 왔다.
@@ -134,8 +133,11 @@ Exact의 웹 호스트는 유리를 색과 blur로만 그린다. 그래서 웹�
 
 트리 화면은 같은 트리를 두 번 그린다. 3D는 GPU 장면(`tree_scene`)이고, 2D는 칸 격자(`boxes`)와 DOM 눈이다. 두 그림의 칸은 서로 겹쳐 맞는다.
 
-- 규칙은 2D 먼저, 3D는 준비되면이다. 2D/3D 전환(`ModeToggle`, `mode-toggle`)은 surface 레코드가 `presented`라고 알린 뒤에만 나온다. WebGPU가 없거나 GPU가 장면을 거절하면 2D만 있고 전환은 나오지 않는다. 열 때 2D를 먼저 보여 주고 준비되면 3D로 넘어가는 시작 순서는 아직 없다.
-- 전환은 오른쪽 아래 구석의 `GlassRound`다. 글리프는 갈 곳의 이름(`2D`, `3D`)이고 접근성 이름은 `Show 2D`, `Show 3D`다. 제목, 입력창, 뒤로, 공유를 가리지 않는다.
+- 규칙은 2D 먼저, 3D는 준비되면이다. 2D/3D 전환(`mode-toggle`)은 surface 레코드가 `presented`라고 알린 뒤에만 나온다. WebGPU가 없거나 GPU가 장면을 거절하면 2D만 있고 전환은 나오지 않는다. 열 때 2D를 먼저 보여 주고 준비되면 3D로 넘어가는 시작 순서는 아직 없다.
+- 전환은 오른쪽 위 구석의 `GlassRound`다. 글리프는 갈 곳의 이름(`2D`, `3D`)이고 접근성 이름은 `Show 2D`, `Show 3D`다. 나타날 때 0.35초 동안 0.6배에서 커지며 드러난다(`pop`).
+- 구석(`corner`)은 두 라우트 위에 하나만 있는 `row`다(`main`의 라우트들 뒤, `top=13 right=13 z-index=1 gap=8`). 홈에서는 전환 하나, 트리에서는 전환과 그 오른쪽의 공유다. 홈에서 트리로 가면 공유가 전환의 유리 안에서 자라 나오며 전환을 왼쪽으로 민다. 뒤로 가면 공유가 전환 쪽으로 줄어들며 사라지고 전환이 구석으로 돌아온다.
+- 네이티브에서는 구석이 `glassGroup=8`이라 Liquid Glass가 합쳐지고 갈라진다. Exact에서 사람의 입력이 더한 유리만 가까운 유리에서 자라 나오고, 데이터가 더한 유리는 바로 나타난다. 홈에서 트리로 가는 push는 조회 응답(`afterFind`)이 일으키므로 공유는 바로 나타나고, Back으로 사라질 때만 전환 안으로 빨려 든다.
+- 웹 대역: 전환을 감싼 `view`가 `-exact-layout-transition="520ms cubic-bezier(0.34, 1.56, 0.64, 1)"`로 튀듯이 밀려나고, 공유는 `share-in`(전환 쪽 26px, 0.5배, 투명에서) 520ms 같은 곡선으로 자라며 처음 순간 두 유리가 겹친다. 사라질 때는 `share-out` 260ms `ease-in`으로 같은 자리로 줄어든다. Reduce Motion이면 모두 `none`이라 바로 바뀐다.
 - 모드는 App의 `state flat` 하나다. 쿼리에 넣지 않는다. 공유 링크는 사용자명만 담는다.
 - 3D에서 2D로 가면 카메라가 0.8초 동안 정면 평면 시점으로 돈다. 그동안 블록의 깊이가 접혀 칸마다 상자 하나가 되고, 그 평면이 2D 격자와 겹친다. 그다음 캔버스가 0.3초 동안 사라지며 격자와 DOM 눈이 드러난다(0.7초 뒤 시작). 2D에서 3D로 가면 캔버스가 평면 시점으로 0.3초 동안 나타나고, 그다음 칸이 블록으로 두꺼워지며 카메라가 3D로 돈다.
 - 장면과 DOM 눈은 숨겨져 있어도 마운트된 채 자기 시간대로 계속 간다. 전환은 연출이나 눈을 다시 시작하지 않는다. 캔버스는 `opacity`와 `inert`, `aria-hidden`으로만 숨긴다.

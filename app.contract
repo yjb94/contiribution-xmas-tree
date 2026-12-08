@@ -59,6 +59,12 @@ keyframes fall
   from translate="0px -100%"
 keyframes appear
   from opacity=0
+keyframes pop
+  from opacity=0 scale=0.6
+keyframes share-in
+  from translate="-26px 0px" scale=0.5 opacity=0
+keyframes share-out
+  to translate="-26px 0px" scale=0.5 opacity=0
 keyframes shake
   0% translate="-13px 0px"
   33% translate="13px 0px"
@@ -83,6 +89,8 @@ component App
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
   derive shown = tree.userName == userName
+  derive onTree = top(nav).name == "tree"
+  derive still = media.prefersReducedMotion
   // The platform's Liquid Glass, or the browser's stand-in for it: "clear", or "frosted" under Reduce Transparency.
   derive glass = device.platform != "web" ? "native" : media.prefersReducedTransparency ? "frosted" : "clear"
   derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
@@ -135,28 +143,25 @@ component App
           column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
             column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13 overflow="hidden"
               align-items="center" justify-content="center"
-              Snow(flakes=home.flakes, color=home.snow, settles=false, still=media.prefersReducedMotion, name="home-flake")
+              Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
               view position="relative" width="100%" max-width="26rem" margin-bottom=26
                 role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
               column position="relative" width="100%" max-width="26rem" gap=13
-                animation=(refused and not media.prefersReducedMotion ? "shake 390ms steps(1) both" : "none")
+                animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
                 GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
                 GlassAction(label="Let it snow", press=find, disabled=pending(found), prominent=true, id="submit", glass=glass)
-            if drawn.presented
-              ModeToggle(flat=flat, toggle=toggleFlat, glass=glass)
         if e.name == "tree"
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="transparent" navigationScroll="tree-scroll" position="absolute" inset=0 background-color="#25305d" color-scheme="dark" color="-exact-label" testId="tree"
-            header display="flex" align-items="center" gap=13 padding=13
+            // The right of the bar is kept for the corner's controls.
+            header display="flex" align-items="center" gap=13 padding=13 padding-right=109
               GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
                 image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
                 text `@${userName}` role="heading" aria-level=2 testId="title"
                 if shown
                   text count(tree.total, "contribution", "contributions") font-variant-numeric="tabular-nums" testId="total"
-              GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
-                image (copied ? "symbol:checkmark" : "symbol:share") font-size="-exact-title3"
             if failed(tree)
               EmptyState(symbol="symbol:alert", title="Couldn't load this tree", message="")
                 GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
@@ -170,14 +175,25 @@ component App
                     // Flat, the scene turns to its face, which lies on the boxes, and then gives way to them. Both it
                     // and the boxes' snow stay as they are while hidden, so neither starts over when it shows again.
                     canvas surface=tree_scene(tree.scene, flat) position="absolute" top=0 left=0 width="100%" height="100%"
-                      opacity=(flat ? 0 : 1) transition=(media.prefersReducedMotion ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
+                      opacity=(flat ? 0 : 1) transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
                       inert=(flat or not drawn.presented) aria-hidden=flat role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                       aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
                     view position="absolute" inset=0 pointer-events="none" opacity=(flat or not drawn.presented ? 1 : 0)
-                      transition=(media.prefersReducedMotion ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
-                      Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=media.prefersReducedMotion, name="tree-flake")
-            if drawn.presented
-              ModeToggle(flat=flat, toggle=toggleFlat, glass=glass)
+                      transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
+                      Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
+      // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going
+      // to the tree, Share grows out of the toggle's glass and pushes it left; Back draws it back in. Natively the glass
+      // group morphs them; the web's stand-in springs the toggle aside while Share grows from inside it.
+      row position="absolute" top=13 right=13 z-index=1 gap=8 glassGroup=8 testId="corner"
+        if drawn.presented
+          view animation=(still ? "none" : "pop 350ms ease-out both") -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
+            GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
+              text (flat ? "3D" : "2D")
+        if onTree
+          view animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
+            -exact-exit-animation=(still ? "none" : "share-out 260ms ease-in both")
+            GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
+              image (copied ? "symbol:checkmark" : "symbol:share") font-size="-exact-title3"
 
 // The glass controls. Natively they are Exact's Liquid Glass (buttonStyle, backgroundMaterial). The browser has none,
 // so it draws a stand-in: a tint over a blur that lifts what is under it, a sheen lit from the top, a rim, a lift
@@ -260,17 +276,6 @@ component GlassField
           background-color="transparent" color="#ebedf0"
           :focus-visible
             box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
-
-// The way between the 3D scene and its 2D boxes, shown once the scene has drawn.
-component ModeToggle
-  props
-    flat: bool
-    toggle: action
-    glass: string
-  view
-    view position="absolute" right=13 bottom=13
-      GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggle, disabled=false, id="mode-toggle", glass=glass)
-        text (flat ? "3D" : "2D")
 
 component Pixels
   props

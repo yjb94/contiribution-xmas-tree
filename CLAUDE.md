@@ -58,7 +58,7 @@ Netlify가 push마다 사이트를 빌드한다. `netlify.toml`의 `command`가 
 
 - `app.contract`: 화면. 라우트는 `home "/"`와 그 아래 `tree "/tree"` 둘이다. 트리 화면의 사용자는 쿼리 `?userName=`에서 읽는다.
   - 홈: 밤하늘 위에 제목이 초록 칸으로만 쓰여 있다. 그 아래에 라벨 없는 유리 입력창(placeholder `GitHub username`)과 green-2로 물든 유리 버튼 `Let it snow`가 있다. 없는 사용자면 문장 없이 폼이 한 칸씩 좌우로 흔들리고 `haptic("error")`가 울린다.
-  - 트리: 라우트가 `navigationBar="transparent"`라 장면이 바 밑까지 이어진다. 바(`header`)에는 유리 Back, 제목 `@<name>`, 부제 `<총합> contributions`, 유리 공유 버튼이 있다. 공유는 `exactPage().canShare`면 `share(url=…)`로 공유 시트를 열고, 아니면 링크를 복사하고 버튼을 1초 동안 체크 표시로 바꾼다. 장면이 그려지면 오른쪽 아래에 2D/3D 전환이 나온다. 로드가 실패하면 장면 자리에 `EmptyState`와 유리 `Go back`이 있다.
+  - 트리: 라우트가 `navigationBar="transparent"`라 장면이 바 밑까지 이어진다. 바(`header`)에는 유리 Back, 제목 `@<name>`, 부제 `<총합> contributions`가 있다. 공유는 `exactPage().canShare`면 `share(url=…)`로 공유 시트를 열고, 아니면 링크를 복사하고 버튼을 1초 동안 체크 표시로 바꾼다. 2D/3D 전환과 공유는 두 라우트 위에 하나만 있는 오른쪽 위 구석(`corner`, `glassGroup`)에 있다. 홈에는 전환만, 트리에는 전환과 그 오른쪽의 공유가 있다. 트리로 가면 공유가 전환의 유리에서 자라 나오며 전환을 왼쪽으로 밀고, 돌아오면 그 안으로 줄어든다(웹은 `share-in`/`share-out`과 layout transition의 대역, Reduce Motion이면 바로). 장면이 그려지면 전환이 나온다. 로드가 실패하면 장면 자리에 `EmptyState`와 유리 `Go back`이 있다.
   - 유리 컨트롤은 `GlassAction`, `GlassRound`, `GlassField` 세 컴포넌트다. App의 `derive glass`가 웹이 아니면 Exact의 Liquid Glass(`buttonStyle`, `backgroundMaterial`)를, 웹이면 손으로 그린 대역(Reduce Transparency면 불투명한 `frosted`)을 고른다. 레시피는 `xmas-tree-design` 스킬에 있다.
 - `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 눈송이 생성, 상자 격자 색과 GPU 장면 문자열 작성이 여기 있다. 밤하늘과 눈의 색은 여기에 있다.
 - `tree.ts`: 트리 알고리즘. 순수 함수이고 무작위는 넘겨받은 `next`(`generator(seed)`)에서만 나온다. `plant(days, next)`가 잎, 오너먼트, 별, 줄기를 놓은 격자와 격자 크기, 날마다 그 날이 된 칸(`homes`)과 그 칸의 그늘 값(`shade`), 3D 칸마다 뒤에서 앞으로의 블록 색(`stacks`)을 돌려준다. 트리의 칸 색과 격자 비율은 여기에만 있다.

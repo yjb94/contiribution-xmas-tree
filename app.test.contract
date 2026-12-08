@@ -50,6 +50,7 @@ test "Share hands the platform's share sheet a link with only the user name, and
   tap "back"
   clock settle
   expect tree missing "tree"
+  expect tree missing "share"
   expect tree has "username"
 
 test "without a share sheet, Share copies the link and turns into a check for a second"
@@ -201,6 +202,8 @@ test "once the scene has drawn, the 2D/3D toggle turns it flat onto its boxes an
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
   expect name "mode-toggle" == "Show 2D"
+  expect layout "share" left >= layout "mode-toggle" left + 52
+  expect layout "share" top <= 14
   tap "mode-toggle"
   clock +100
   expect state drawn.view == "turning"
