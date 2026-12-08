@@ -1360,14 +1360,21 @@ mod tests {
     /// Criterion 22, measured on trees as the app shapes them, from several seeds, with taps on the
     /// tree and beside it once the year's snow is down. No piece moves farther in a frame than its
     /// fall explains, none goes into the tree, and no crystal comes apart short of what holds it.
-    /// `cargo test --release snow_on_the_tree -- --nocapture` prints what it measured.
+    /// `cargo test --release snow_on_the_tree -- --nocapture` prints what it measured. A debug
+    /// build, as `verify` runs the tests, is about a hundred times slower, so it follows only the
+    /// nearly green year from one seed, its year's snow and its taps, in about five seconds.
     #[test]
     fn snow_on_the_tree_moves_on_smoothly_and_lands_where_it_touches() {
         let mut report = Vec::new();
         let mut total = Motion::default();
-        for (name, text) in YEARS {
+        let (years, seeds): (&[(&str, &str)], &[u64]) = if cfg!(debug_assertions) {
+            (&YEARS[..1], &[1])
+        } else {
+            (&YEARS, &[1, 2, 3])
+        };
+        for &(name, text) in years {
             let scene = Scene::parse(text).unwrap();
-            for seed in [1, 2, 3] {
+            for &seed in seeds {
                 let world = World::new(&scene, seed);
                 let view = world.camera(0.0);
                 let taps = [
