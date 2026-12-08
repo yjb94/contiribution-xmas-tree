@@ -29,8 +29,9 @@ bun exact.mjs agent web "<op>" ...   # 화면을 직접 구동(tree, tap, type, 
 bun test                             # tree.test.ts: 트리 알고리즘(tree.ts)의 성질, 1초 안에 끝난다
 bun .claude/skills/verify-xmas-tree/scripts/tree-preview.ts   # 가짜 1년치 트리들을 브라우저 없이 PNG로(--help 대신 파일 머리 주석)
 cargo fmt --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu   # gpu/ 포맷, verify가 unformatted라고 하면
-cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu  # gpu/ 단위 테스트(장면 읽기, 조각, 등장 연출, 셰이더 검증)
-.claude/skills/verify-xmas-tree/scripts/scene-live.sh   # 진짜 Chrome에서 등장 연출, 3D 장면, 평면 전환, 3D 눈을 판정
+cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release  # gpu/ 단위 테스트(장면 읽기, 조각, 등장 연출, 눈, 셰이더 검증), 약 30초
+cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu --release snow_on_the_tree -- --nocapture   # 눈이 닿고 쌓이는 움직임의 측정값을 출력한다
+.claude/skills/verify-xmas-tree/scripts/scene-live.sh   # 진짜 Chrome에서 등장 연출, 3D 장면, 탭한 자리의 눈, 3D 눈을 판정
 ```
 
 동작을 바꾼 뒤에는 `verify-xmas-tree` 스킬로 검증한다.
@@ -56,11 +57,13 @@ cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu 
 - `gpu/`: 트리 화면의 장면을 그리는 GPU 모듈(Rust, wgpu). Exact가 `.exact/gpu/`에 workspace를 만들어 빌드한다.
   - `src/lib.rs`: surface `tree_scene`을 등록한다.
   - `src/scene.rs`: `app.ts`가 쓴 장면 문자열을 한 번 읽어 칸(종류와 색), 칸마다 3D 블록 색(`stack`), 날(잔디 표 자리와 그 날이 된 칸), 눈송이로 바꾼다. 형식은 파일 머리 주석에 있다.
-  - `src/world.rs`: 칸을 그 칸의 `stack`대로 3D 조각(블록, 오너먼트 공, 별)으로 쌓고, 조각마다 등장하는 방식과 눈송이의 낙하를 정한다.
+  - `src/world.rs`: 칸을 그 칸의 `stack`대로 3D 조각(블록, 오너먼트 공, 별)으로 쌓고, 조각마다 등장하는 방식, 하늘이 된 잔디 표, 눈송이가 하늘에서 풀리는 때와 자리, 탭한 자리에서 내리는 눈송이를 정한다.
+  - `src/snow.rs`: 눈 시뮬레이션. 공간을 칸의 1/3 크기 단위로 나눈 격자에 트리와 땅을 채우고, 그 위로 눈송이 결정과 알갱이를 1/30초 틱으로 움직인다.
   - `src/intro.rs`: 등장 연출의 단계와 시간표, 잔디 표의 배치.
-  - `src/view.rs`: 3D 시점과 평면 시점의 카메라, 그 사이의 보간.
-  - `src/tree_scene.rs`: surface 본체. 시계, 시점 전환, 레코드 발행, 렌더 패스.
+  - `src/view.rs`: 잔디 표를 정면으로 보는 평면 시점과 3D 시점의 카메라, 등장 연출에서 그 사이의 보간.
+  - `src/tree_scene.rs`: surface 본체. 시계, 탭을 눈송이로 바꾸기, 레코드 발행, 렌더 패스.
   - `src/tree_scene.wgsl`: 블록, 공, 별, 밤하늘 셰이더. 웹 빌드는 이 crate를 `dist/gpu_bg.wasm`으로 낸다. 루트의 `rust-toolchain.toml`과 `.cargo/config.toml`은 Exact가 생성하고 gitignore돼 있다. 이 crate는 Exact의 lock에 더하는 의존성이 없어서 `Cargo.gpu.lock`이 없다.
+  - `fixtures/`: 눈 측정 테스트가 쓰는 장면 문자열 세 개(거의 다 초록, 절반쯤, 드문 해). `bun gpu/fixtures/make.ts`가 `app.ts`에 가짜 GitHub 응답을 넣어 다시 만든다.
 
 데이터 흐름:
 
@@ -74,15 +77,24 @@ cargo test --manifest-path .exact/gpu/Cargo.toml -p contiribution-xmas-tree-gpu 
 
 Exact의 데이터 모듈은 시계와 난수를 직접 읽을 수 없다. 그래서 `exactTime()`의 `seed`와 `epochAtZero`를 resource의 `with` 절로 넘기고, `tree.ts`의 `generator(seed)`가 단 가장자리의 흔들림, 오너먼트 자리와 색, 명암의 흩뿌림, 눈송이를 만든다. seed는 실행마다 새로 나온다.
 
-트리 화면의 `grid` 안에는 트리 데이터가 오면 상자 격자(`boxes`)와 그 위를 덮는 `canvas surface=tree_scene(tree.scene, flat)`이 함께 생긴다. 캔버스는 등장 연출로 시작한다. 1년치 잔디 표가 1.3초 보이고(`calendar`), 초록 날들이 순서대로 자기 칸의 맨 앞 블록으로 날아가는 동안 카메라가 평면에서 3D로 돌고 줄기, 칸의 깊이, 오너먼트 공, 별이 자라난다(`gathering`, 2.9초). 빈 날은 하얗게 변해 눈송이로 떨어진다. 그다음이 `tree` 단계다. 모든 자세는 연출이 시작된 뒤의 초로 계산하므로 시계가 건너뛰어도 맞는 프레임이 나온다. 장면이 바뀌면(다른 사용자) 연출이 다시 시작된다. Reduce Motion이면 연출을 건너뛰고 눈까지 쌓인 트리로 시작한다.
+트리 화면의 `grid` 안에는 트리 데이터가 오면 상자 격자(`boxes`)와 그 위를 덮는 `canvas surface=tree_scene(tree.scene)`이 함께 생긴다. 캔버스는 등장 연출로 시작한다. 1년치 잔디 표가 1.3초 보이고(`calendar`), contribution이 가장 많은 날들이 그 자리에서 스프링으로 튀어 오르며 오너먼트 공이 된다(`highlight`, 1.2초, green day가 없으면 건너뛴다). 그다음 `gathering`에서 카메라가 평면에서 3D로 1.6초 동안 돌고, 그동안 잔디 표가 한 장으로 들려 올라가 화면 위쪽에 하늘로 눕는다. 하늘이 멈추면 초록 날들이 맨 아래 행부터 자기 칸으로 떨어지고(행마다 최대 0.25초씩 어긋나며 0.7초 동안), 줄기가 아래에서부터 서고, 칸의 뒤쪽 블록과 별이 자라난다. 오너먼트는 평면의 공에서 3D 공이 된다. 빈 날은 하늘에 남아 하나씩 하얗게 변한 뒤 눈송이로 풀리고, 하늘은 남지 않는다. 그다음이 `tree` 단계다(calendar부터 실측 약 7초). 모든 자세는 연출이 시작된 뒤의 초로 계산하므로 시계가 건너뛰어도 맞는 프레임이 나온다. 장면이 바뀌면(다른 사용자) 연출이 다시 시작된다. Reduce Motion이면 연출을 건너뛰고 눈까지 쌓인 트리로 시작한다.
 
-surface는 레코드 `exactSurface("tree_scene")`로 단계(`stage`), 블록 수(`blocks`), 오너먼트 수(`ornaments`), 날 수(`days`), 눈송이 수(`flakes`), 눈 상태(`snow`: `waiting`, `falling`, `settled`)를 알리고, 호스트가 `presented`를 더한다. Contract는 `tree` 단계 전의 탭을 무시하고(`flip`), 그동안 캔버스를 `aria-busy`로 두고, 단계마다 `aria-description`을 쓴다.
+surface는 레코드 `exactSurface("tree_scene")`로 단계(`stage`), 블록 수(`blocks`), 오너먼트 수(`ornaments`), 날 수(`days`), 1년치 눈송이 수(`flakes`), 탭으로 더한 눈송이 수(`dropped`), 쌓인 알갱이 수(`grains`)와 그중 트리 위의 수(`perched`), 눈 상태(`snow`: `waiting`, `falling`, `settled`)를 알리고, 호스트가 `presented`를 더한다. Contract는 그동안 캔버스를 `aria-busy`로 두고, 단계마다 `aria-description`을 쓴다.
 
-`tree` 단계에서 캔버스를 탭하면 `flip`이 `flat`을 뒤집고, surface는 `bind`로 새 값을 받아 진행도를 목표로 부드럽게 쫓는다. 평면 시점은 깊이를 거의 0으로 접고(앞뒤 순서만 남긴다) 정면에서 보므로 칸마다 맨 앞 조각이 그 칸의 색으로 보인다. 3D 시점의 부피와 블록 색은 `stack` 레코드가 정한다. 행마다 잎과 줄기의 덩어리를 줄기 열을 축으로 돌린 깊이다. 오너먼트는 3D에서 칸 앞에 달린 공이고 평면에서는 자기 칸의 상자로 접힌다. 블록 면의 밝기와 별의 빛도 왼쪽 위에서 온다. 평면 시점과 상자 격자의 빈 칸은 밤하늘 한 색이라 칸 사이 격자 무늬가 없다. 별은 3D에서 입체 별이고 평면에서는 별 칸들로 바뀐다. 줄기는 3D에서만 맨 아래 잎보다 더 내려와 땅에 선다. 움직이는 것이 없으면 `render`가 `false`를 돌려 프레임을 더 그리지 않는다. 새 트리는 `afterFind`가 `flat`을 `false`로 돌려 3D로 시작한다.
+`tree` 단계에서 캔버스를 탭하면 포인터가 가리킨 자리에서 눈송이 6개가 0.08초 간격으로, 1.2칸 너비 안에 조금씩 떨어져 풀린다. 그 자리의 깊이는 트리 축을 지나는 평면이고, 그 자리가 트리나 쌓인 눈 속이면 눈 쪽으로 빈 곳까지 당긴다. 키보드(Enter)로 누르면 트리 꼭대기 위에서 풀린다. 그 전 단계의 탭은 무시한다. 장면은 눈송이 750개의 알갱이(9750개)까지만 받고, 그 뒤의 탭은 아무것도 더하지 않는다. Reduce Motion이면 탭한 눈은 바로 쌓인 채로 나타난다. 3D 시점은 연출이 끝난 뒤 그대로이고, 평면으로 바꾸는 탭은 없다. 블록 색은 `stack` 레코드가 정한다. 블록 면의 밝기와 별의 빛은 왼쪽 위에서 온다. 줄기는 맨 아래 잎보다 더 내려와 땅에 선다. 움직이는 것이 없으면 `render`가 `false`를 돌려 프레임을 더 그리지 않는다. 쉬던 장면에 탭이 오면 눈의 시계를 먼저 지금까지 따라잡은 뒤 눈송이를 내보내므로, 쉬던 시간만큼 한꺼번에 떨어지지 않는다.
 
 WebGPU가 없거나 surface가 첫 프레임 전에 실패하면 캔버스가 보이지 않고 상자 격자와 DOM 눈이 보인다. 그때 캔버스가 탭을 가로채지 않도록 `presented`가 참이 될 때까지 캔버스를 `inert`로 둔다. 상자 격자는 0.6초 기다렸다가 나타난다. 캔버스는 그보다 먼저(실측 약 0.1초) 잔디 표를 내므로, 완성된 2D 트리가 잔디 표보다 먼저 비치지 않는다.
 
-눈은 두 가지다. WebGPU가 있으면 눈송이는 장면 안의 작은 큐브다. 빈 날의 잔디 칸에서 출발해(빈 날이 모자라면 캔버스 위에서) 저마다의 깊이로 흔들리며 떨어지고, 줄기가 선 땅에 쌓인다. 시점을 바꾸면 같은 카메라로 함께 움직이고, 평면 시점에서는 맨 아래 행의 칸 중심보다 아래에 눕는다. 눈송이 수는 `365 - green days`다. 응답이 366일이면 가장 오래된 빈 날 하나는 눈이 되지 않고 사라진다. WebGPU가 없을 때와 홈 화면의 눈은 상자다. `Snow` 컴포넌트가 눈송이마다 격자 높이만큼 긴 투명 기둥을 두고, 그 바닥에 붙은 흰 상자를 `fall` keyframes로 위에서 내린다. 홈에서는 `infinite`로 반복하고, 트리에서는 한 번 내려 바닥에 쌓인다.
+눈은 두 가지다. WebGPU가 있으면 눈은 `src/snow.rs`의 시뮬레이션이다.
+
+- 눈송이는 작은 큐브 13개로 된 점 결정이고, 무늬는 세 가지이며 폭은 한 칸 조금 넘는다. 하늘에서 풀린 것은 제 칸 크기에서, 탭으로 풀린 것은 작은 점에서 0.5초 동안 자라며, 판이 보는 사람 쪽을 향한 채 제 평면에서 돌고 나부낀다. 중력, 공기 저항, 결정론적인 바람으로 떨어지고 위로 오르지 않는다. 수는 `365 - green days`다. 응답이 366일이면 가장 오래된 빈 날 하나는 눈이 되지 않고 사라진다.
+- 결정은 틱마다 다음 자리와 그 사이 반 틱 자리에서 큐브 하나하나의 상자가 트리, 땅, 멈춘 알갱이에 닿는지 본다. 닿으면 바람을 빼고 곧장 아래로, 그래도 닿으면 낙하 거리의 절반, 1/4, 1/8까지 다가간 뒤 멈춘다. 멈춘 자리에서 큐브마다 그 큐브가 있던 단위 칸의 알갱이가 된다(그 칸이 차 있으면 가장 가까운 빈 칸). 떨어지고 있는 알갱이나 그 위에 얹힌 알갱이는 결정을 받치지 않는다.
+- 알갱이는 9틱 동안 제 큐브의 모양과 기울기에서 네모난 알갱이로 바뀌고, 그동안 제 칸으로 옮겨 가면서 함께 떨어진다. 그 사이 큐브가 옆 칸의 트리 모서리에 걸리면 네모가 될 때까지 그 모서리에 얹혀 있다.
+- 알갱이는 끈적한 falling sand다. 아래가 비면 정지 상태에서 중력으로 빨라지며(초당 최대 4.5칸) 떨어지고, 한 틱에 한 단위 칸을 넘지 않으며, 가는 도중도 그려진다. 아래 칸에서 떨어져 나가는 알갱이 바로 뒤를 따라간다. 멀리 떨어진 알갱이는 가끔 몇 번 옆으로 미끄러진다. 모서리 밖으로 먼저 나간 뒤 떨어지고, 대각선으로는 양옆이 비어 있을 때만 간다. 트리나 땅에 붙어 내려앉은 알갱이는 잘 미끄러지지 않는다.
+- 모든 결정이 내려앉고 알갱이가 다 멈추면 장면도 멈춘다. 그려지는 프레임은 시뮬레이션보다 한 틱 늦어서, 화면에 나오는 자세는 모두 지난 틱이 검사한 것이다.
+- `snow_on_the_tree_moves_on_smoothly_and_lands_where_it_touches` 테스트가 이것을 잰다. 세 fixture를 seed 세 개로 돌리고, 쌓인 뒤 탭 세 번까지 넣어 60fps 프레임마다 모든 조각을 따라간다. 프레임당 이동이 1/6칸 이하인지, 트리 블록 속으로 0.01칸 넘게 들어간 조각이 없는지, 결정이 받쳐 주는 것에서 0.1칸 안에서만 풀리는지, 그려지기 전에 풀린 결정이 없는지 본다.
+
+WebGPU가 없을 때와 홈 화면의 눈은 상자다. `Snow` 컴포넌트가 눈송이마다 격자 높이만큼 긴 투명 기둥을 두고, 그 바닥에 붙은 흰 상자를 `fall` keyframes로 위에서 내린다. 홈에서는 `infinite`로 반복하고, 트리에서는 한 번 내려 바닥에 쌓인다.
 
 픽셀 아트 색은 다크 모드에서도 바뀌지 않아야 하므로 해당 줄 위에 `// exact-accept lower-colour-one-scheme` 주석으로 컴파일러 경고를 받아들였다. 그 밖의 배경과 글자색은 플랫폼에 맡긴다.
 
