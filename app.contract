@@ -129,10 +129,14 @@ keyframes lit
   33% background-color="#3a4675"
 keyframes fade
   to opacity=0
+// A small no: three swings that die away, at most half a pitch aside, as iOS shakes a wrong passcode but gentler.
 keyframes shake
-  0% translate="-13px 0px"
-  33% translate="13px 0px"
-  66% translate="-13px 0px"
+  0% translate="0px 0px"
+  16% translate="-6px 0px"
+  40% translate="4px 0px"
+  64% translate="-2px 0px"
+  84% translate="1px 0px"
+  100% translate="0px 0px"
 
 routes nav
   home "/"
@@ -399,7 +403,7 @@ component App
                 transition=(still ? "none" : "opacity 300ms ease-out") role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
               column position="relative" width="100%" gap=13
-                animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
+                animation=(refused and not still ? "shake 300ms ease-in-out both" : "none")
                 view position="relative"
                   GlassField(value=draft, edit=edit, submit=find, label="GitHub username", hush=(landing != ""), id="username", glass=glass)
                   // The name laid over the input's own text, as it lifts out to fly into the tree's title or flies back.
