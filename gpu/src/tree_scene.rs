@@ -1,7 +1,8 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
 //! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
-//! to the 3D view, where it stays while the snow (`snow.rs`) falls and settles; then it draws no
-//! more frames. Once the tree stands, a tap, or Enter or Space, drops more snow.
+//! to the 3D view as the calendar rises into the sky, where it stays while the snow (`snow.rs`)
+//! falls from the sky and settles; then it draws no more frames. Once the tree stands, a tap, or
+//! Enter or Space, drops more snow from the sky.
 
 use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
 
@@ -16,7 +17,7 @@ const GAP: f32 = 0.5;
 const RADIUS: f32 = 2.0;
 const SAMPLES: u32 = 4;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const STRIDE: u64 = 40;
+const STRIDE: u64 = 44;
 const UNIFORMS: u64 = 112;
 
 pub struct TreeScene {
@@ -106,6 +107,36 @@ impl TreeScene {
         }
     }
 
+    /// Brings the snow to `snowing` seconds on its clock and lets the taps since the last frame drop
+    /// theirs there; whether it has stopped. No frame comes while the snow rests, so its clock is
+    /// caught up first: a tap's flakes start when it came, not when the snow last moved.
+    fn snow_to(&mut self, snowing: f32) -> bool {
+        let Some(snow) = self.snow.as_mut() else {
+            return true;
+        };
+        if !self.reduce && snowing >= 0.0 && snow.stopped() {
+            snow.advance((snowing / TICK) as u32);
+        }
+        if let Some(world) = self.world.as_ref() {
+            for tap in self.taps.drain(..) {
+                for flake in world.dropped(snow, tap, self.tapped, snow.seconds()) {
+                    snow.add(flake);
+                }
+                self.tapped += 1;
+            }
+        }
+        if self.reduce {
+            snow.settle();
+        } else if snowing >= 0.0 {
+            snow.advance((snowing / TICK) as u32);
+        }
+        let settled = snow.stopped();
+        if settled && self.rested.0 != snow.grain_count() {
+            self.rested = (snow.grain_count(), snow.perched());
+        }
+        settled
+    }
+
     /// The record the app reads as `exactSurface("tree_scene")`, kept for when it changes. The
     /// grains are counted when the snow stops, so the record does not change every frame.
     fn publish(&mut self, world: &World, stage: Stage, snow: &str) {
@@ -157,7 +188,7 @@ fn bytes(instances: &[Instance], out: &mut Vec<u8>) {
             out.extend(v.to_le_bytes());
         }
         out.extend([i.rgb[0], i.rgb[1], i.rgb[2], 255]);
-        for v in i.tilt {
+        for v in [i.tilt[0], i.tilt[1], i.thick] {
             out.extend(v.to_le_bytes());
         }
     }
@@ -238,29 +269,10 @@ impl Surface for TreeScene {
         let timeline = self.world.as_ref().map(|w| w.timeline);
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
         let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
-        let standing = timeline.map_or(0.0, |tl| tl.standing(s));
+        let snowing = timeline.map_or(0.0, |tl| tl.snowing(s));
         self.stage = stage;
         self.canvas = [frame.width, frame.height];
-        let mut settled = true;
-        if let (Some(world), Some(snow)) = (self.world.as_ref(), self.snow.as_mut()) {
-            for tap in self.taps.drain(..) {
-                for flake in world.dropped(tap, self.tapped, snow.seconds()) {
-                    snow.add(flake);
-                }
-                self.tapped += 1;
-            }
-        }
-        if let Some(snow) = self.snow.as_mut() {
-            if self.reduce {
-                snow.settle();
-            } else if standing >= 0.0 {
-                snow.advance((standing / TICK) as u32);
-            }
-            settled = snow.stopped();
-            if settled && self.rested.0 != snow.grain_count() {
-                self.rested = (snow.grain_count(), snow.perched());
-            }
-        }
+        let settled = self.snow_to(snowing);
         if let Some(world) = self.world.take() {
             let snow = match stage {
                 Stage::Calendar | Stage::Highlight => "waiting",
@@ -275,8 +287,12 @@ impl Surface for TreeScene {
         let mut data = Vec::new();
         let uniforms = self.world.as_ref().map(|world| {
             let mut posed: Posed = world.pose(t, s);
-            if let Some(snow) = self.snow.as_ref().filter(|_| standing >= 0.0) {
-                let between = if self.reduce { 1.0 } else { (standing / TICK).fract() };
+            if let Some(snow) = self.snow.as_ref().filter(|_| snowing >= 0.0) {
+                let between = if self.reduce {
+                    1.0
+                } else {
+                    (snowing / TICK).fract()
+                };
                 world.pose_snow(snow, between, &mut posed);
             }
             for (n, list) in [&posed.blocks, &posed.balls, &posed.stars]
@@ -413,7 +429,7 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Gpu {
     });
     let attributes = wgpu::vertex_attr_array![
         0 => Float32x3, 1 => Float32, 2 => Float32, 3 => Float32, 4 => Float32, 5 => Unorm8x4,
-        6 => Float32x2
+        6 => Float32x2, 7 => Float32
     ];
     let instances = [Some(wgpu::VertexBufferLayout {
         array_stride: STRIDE,
@@ -489,6 +505,9 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Gpu {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::snow;
+
     #[test]
     fn the_shader_is_valid_wgsl() {
         use exact_gpu::wgpu::naga;
@@ -500,5 +519,32 @@ mod tests {
         )
         .validate(&module)
         .unwrap();
+    }
+
+    #[test]
+    fn a_tap_after_the_snow_has_rested_a_while_drops_its_flakes_where_it_came() {
+        let mut scene = TreeScene::new();
+        let text = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
+                    row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
+        scene.set_scene(text.to_string()).unwrap();
+        assert!(scene.snow_to(30.0), "the year's snow is down");
+        let rested = scene.snow.as_ref().unwrap().seconds();
+        // Nothing draws while it rests; then a tap comes in the open sky ten seconds on.
+        scene.taps.push(Some([-0.8, 0.6]));
+        assert!(!scene.snow_to(40.0), "it falls again");
+        let snow = scene.snow.as_ref().unwrap();
+        assert!(snow.seconds() >= 40.0 - TICK && rested < 31.0);
+        let tapped = scene
+            .world
+            .as_ref()
+            .unwrap()
+            .dropped(snow, Some([-0.8, 0.6]), 0, 40.0);
+        let first: Vec<_> = snow.falling(0.0).collect();
+        assert!(!first.is_empty(), "the first of them is in the air");
+        let top = |at: [f32; 3], f: &snow::Flake| (at[1] - f.at[1]).abs() < 1.5;
+        assert!(
+            first.iter().all(|p| tapped.iter().any(|f| top(p.at, f))),
+            "where the tap was, not fallen ten seconds"
+        );
     }
 }

@@ -57,6 +57,8 @@ struct Instance {
   @location(5) rgb: vec4f,
   // a block tipped, after its spin, by y radians about the level axis x radians round from across: a grain of snow tumbling
   @location(6) tilt: vec2f,
+  // a block's depth as a share of its side, before it turns: a calendar square is a thin tile
+  @location(7) thick: f32,
 }
 
 // Turned about the vertical by `spin`, then tipped about a level axis (Rodrigues).
@@ -92,7 +94,7 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   let corner = CORNERS[i % 6u];
   let progress = view.look.x;
   let side = b.size * (1.0 - 2.0 * view.look.y * b.boxed);
-  var offset = (NORMALS[face] * 0.5 + US[face] * corner.x + VS[face] * corner.y) * vec3f(side, side, b.size);
+  var offset = (NORMALS[face] * 0.5 + US[face] * corner.x + VS[face] * corner.y) * vec3f(side, side, b.size * b.thick);
   // The trunk reaches down to the 3D view's ground, and back up as the view turns flat.
   if (offset.y < 0.0) {
     offset.y -= b.below * (1.0 - progress);

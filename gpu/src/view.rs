@@ -122,6 +122,22 @@ impl Camera {
     }
 }
 
+/// `v` turned about the vertical by `spin`, then tipped by `tilt[1]` about the level axis `tilt[0]`
+/// radians round from across, as the shader turns a block.
+pub fn turning(spin: f32, [axis, tip]: [f32; 2], v: Vec3) -> Vec3 {
+    let (s, c) = spin.sin_cos();
+    let v = [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]];
+    let a = [axis.cos(), 0.0, axis.sin()];
+    let (s, c) = tip.sin_cos();
+    let cross = [
+        a[1] * v[2] - a[2] * v[1],
+        a[2] * v[0] - a[0] * v[2],
+        a[0] * v[1] - a[1] * v[0],
+    ];
+    let along = a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+    [0, 1, 2].map(|i| v[i] * c + cross[i] * s + a[i] * along * (1.0 - c))
+}
+
 pub fn ease_in_out_cubic(t: f32) -> f32 {
     if t < 0.5 {
         4.0 * t * t * t

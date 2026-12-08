@@ -33,23 +33,65 @@ const PATTERNS: [[[i8; 2]; GRAINS_PER_FLAKE]; 3] = [
     // X X X X X
     // . X . X .
     // X . . . X
-    [[-2, 2], [2, 2], [-1, 1], [1, 1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, -1], [1, -1], [-2, -2], [2, -2]],
+    [
+        [-2, 2],
+        [2, 2],
+        [-1, 1],
+        [1, 1],
+        [-2, 0],
+        [-1, 0],
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [-1, -1],
+        [1, -1],
+        [-2, -2],
+        [2, -2],
+    ],
     // X . X . X
     // . . X . .
     // X X X X X
     // . . X . .
     // X . X . X
-    [[-2, 2], [0, 2], [2, 2], [0, 1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [0, -1], [-2, -2], [0, -2], [2, -2]],
+    [
+        [-2, 2],
+        [0, 2],
+        [2, 2],
+        [0, 1],
+        [-2, 0],
+        [-1, 0],
+        [0, 0],
+        [1, 0],
+        [2, 0],
+        [0, -1],
+        [-2, -2],
+        [0, -2],
+        [2, -2],
+    ],
     // X . X . X
     // . X . X .
     // X . X . X
     // . X . X .
     // X . X . X
-    [[-2, 2], [0, 2], [2, 2], [-1, 1], [1, 1], [-2, 0], [0, 0], [2, 0], [-1, -1], [1, -1], [-2, -2], [0, -2], [2, -2]],
+    [
+        [-2, 2],
+        [0, 2],
+        [2, 2],
+        [-1, 1],
+        [1, 1],
+        [-2, 0],
+        [0, 0],
+        [2, 0],
+        [-1, -1],
+        [1, -1],
+        [-2, -2],
+        [0, -2],
+        [2, -2],
+    ],
 ];
 /// A falling flake keeps its middle this far, in cells, from anything across, up and in depth;
 /// the tips of its arms may brush past.
-const REACH: f32 = 0.6;
+pub const REACH: f32 = 0.6;
 /// A crystal that lets go from nothing grows from this share of its size.
 const SPECK: f32 = 0.3;
 pub const TICK: f32 = 1.0 / 30.0;
@@ -273,9 +315,27 @@ impl Snowfall {
         true
     }
 
-    /// Whether a flake could be at `at` without touching anything.
-    pub fn free(&self, at: Vec3) -> bool {
-        !self.blocked(at)
+    /// Whether a flake's middle at `at` would touch none of the tree, the ground or the snow; the
+    /// box's sides do not count, nor anything beyond them.
+    pub fn clear(&self, at: Vec3) -> bool {
+        let span = |a: usize| {
+            let lo = ((at[a] - REACH - self.origin[a]) / STEP + 1e-3).floor() as i64;
+            let hi = ((at[a] + REACH - self.origin[a]) / STEP - 1e-3).floor() as i64;
+            lo..=hi
+        };
+        !span(0)
+            .any(|i| span(1).any(|j| span(2).any(|k| !matches!(self.get([i, j, k]), EMPTY | WALL))))
+    }
+
+    /// The nearest point to `at` that a flake can fall from, within the box's sides.
+    pub fn inside(&self, at: Vec3) -> Vec3 {
+        std::array::from_fn(|a| match a {
+            1 => at[1],
+            _ => at[a].clamp(
+                self.origin[a] + REACH,
+                self.origin[a] + self.size[a] as f32 * STEP - REACH,
+            ),
+        })
     }
 
     /// The wind, across and in depth, that a flake with this sway feels `t` seconds in.
@@ -295,11 +355,6 @@ impl Snowfall {
     /// How many more flakes it takes.
     pub fn room(&self) -> usize {
         (self.most / GRAINS_PER_FLAKE).saturating_sub(self.flakes.len())
-    }
-
-    /// The box's size in cells.
-    pub fn cells(&self) -> [usize; 3] {
-        self.size.map(|s| s / SPLIT)
     }
 
     pub fn flake_count(&self) -> usize {
@@ -365,7 +420,10 @@ impl Snowfall {
     /// steps, or on their way there from the crystal they fell in.
     pub fn grains(&self, between: f32) -> impl Iterator<Item = Piece> + '_ {
         self.grains.iter().map(move |g| {
-            let [a, b] = [self.centre(g.was.map(i64::from)), self.centre(g.at.map(i64::from))];
+            let [a, b] = [
+                self.centre(g.was.map(i64::from)),
+                self.centre(g.at.map(i64::from)),
+            ];
             let at = mix3(a, b, between);
             let square = Piece {
                 at,
@@ -417,13 +475,19 @@ impl Snowfall {
         let scale = first + (1.0 - first) * grown;
         let t = f.tumble;
         let spin = rotation([0.0, 0.0, 1.0], t.turned + t.spin * age);
-        let flutter = rotation([t.axis.cos(), t.axis.sin(), 0.0], t.tip * grown * (t.rate * age).sin());
+        let flutter = rotation(
+            [t.axis.cos(), t.axis.sin(), 0.0],
+            t.tip * grown * (t.rate * age).sin(),
+        );
         let plate = product(transpose(self.facing), product(flutter, spin));
         let (spin, tilt) = square_turn(plate);
         PATTERNS[t.pattern]
             .iter()
             .map(|&[i, j]| {
-                let off = apply(plate, [i as f32 * pitch * scale, j as f32 * pitch * scale, 0.0]);
+                let off = apply(
+                    plate,
+                    [i as f32 * pitch * scale, j as f32 * pitch * scale, 0.0],
+                );
                 Piece {
                     at: [0, 1, 2].map(|a| centre[a] + off[a]),
                     size: FLYING * scale,
@@ -541,7 +605,8 @@ impl Snowfall {
         pieces.sort_by(|a, b| a.at[1].total_cmp(&b.at[1]));
         for piece in pieces {
             let step = [0, 1, 2].map(|a| {
-                (((piece.at[a] - self.origin[a]) / STEP).floor() as i64).clamp(0, self.size[a] as i64 - 1)
+                (((piece.at[a] - self.origin[a]) / STEP).floor() as i64)
+                    .clamp(0, self.size[a] as i64 - 1)
             });
             self.add_grain(step, Some(piece));
         }
@@ -557,12 +622,25 @@ impl Snowfall {
             .filter(|d| *d != [0, 0, 0])
             .map(|d| [at[0] + d[0], at[1] + d[1], at[2] + d[2]])
             .filter(|&p| inside(p) && self.get(p) == EMPTY)
-            .min_by_key(|p| ((p[0] - at[0]).pow(2) + (p[1] - at[1]).pow(2) + (p[2] - at[2]).pow(2), p[1]));
-        let mut at = if self.get(at) == EMPTY { at } else { near.unwrap_or(at) };
+            .min_by_key(|p| {
+                (
+                    (p[0] - at[0]).pow(2) + (p[1] - at[1]).pow(2) + (p[2] - at[2]).pow(2),
+                    p[1],
+                )
+            });
+        let mut at = if self.get(at) == EMPTY {
+            at
+        } else {
+            near.unwrap_or(at)
+        };
         while self.get(at) != EMPTY {
             at[1] += 1;
         }
-        let at = [at[0] as u16, at[1].min(self.size[1] as i64 - 1) as u16, at[2] as u16];
+        let at = [
+            at[0] as u16,
+            at[1].min(self.size[1] as i64 - 1) as u16,
+            at[2] as u16,
+        ];
         let id = self.grains.len();
         self.grains.push(Grain {
             at,
@@ -716,14 +794,23 @@ fn apply(m: Turn, v: Vec3) -> Vec3 {
 /// the vertical and then a tip about a level axis.
 fn square_turn(m: Turn) -> (f32, [f32; 2]) {
     let mut best = (f32::MIN, m);
-    for p in [[0, 1, 2], [1, 2, 0], [2, 0, 1], [0, 2, 1], [2, 1, 0], [1, 0, 2]] {
+    for p in [
+        [0, 1, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [0, 2, 1],
+        [2, 1, 0],
+        [1, 0, 2],
+    ] {
         let odd = p[0] == 0 && p[1] == 2 || p[0] == 2 && p[1] == 1 || p[0] == 1 && p[1] == 0;
         for signs in 0..8 {
             let sign = |r: usize| if signs >> r & 1 == 1 { -1.0 } else { 1.0 };
             if (sign(0) * sign(1) * sign(2) < 0.0) != odd {
                 continue;
             }
-            let s: Turn = std::array::from_fn(|r| std::array::from_fn(|q| if p[r] == q { sign(r) } else { 0.0 }));
+            let s: Turn = std::array::from_fn(|r| {
+                std::array::from_fn(|q| if p[r] == q { sign(r) } else { 0.0 })
+            });
             let turned = product(m, s);
             let trace = turned[0][0] + turned[1][1] + turned[2][2];
             if trace > best.0 {
@@ -736,22 +823,16 @@ fn square_turn(m: Turn) -> (f32, [f32; 2]) {
     let up = [m[0][1], m[1][1], m[2][1]];
     let lean = (up[0] * up[0] + up[2] * up[2]).sqrt();
     let tip = lean.atan2(up[1]);
-    let axis = if lean > 1e-6 { (-up[0]).atan2(up[2]) } else { 0.0 };
-    let across = apply(rotation([axis.cos(), 0.0, axis.sin()], -tip), [m[0][0], m[1][0], m[2][0]]);
+    let axis = if lean > 1e-6 {
+        (-up[0]).atan2(up[2])
+    } else {
+        0.0
+    };
+    let across = apply(
+        rotation([axis.cos(), 0.0, axis.sin()], -tip),
+        [m[0][0], m[1][0], m[2][0]],
+    );
     ((-across[2]).atan2(across[0]), [axis, tip])
-}
-
-/// `v` turned about the vertical by `spin`, then tipped about a level axis, as the shader turns a
-/// block.
-#[cfg(test)]
-fn turning(spin: f32, [axis, tip]: [f32; 2], v: Vec3) -> Vec3 {
-    let (s, c) = spin.sin_cos();
-    let v = [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]];
-    let a = [axis.cos(), 0.0, axis.sin()];
-    let (s, c) = tip.sin_cos();
-    let cross = [a[1] * v[2] - a[2] * v[1], a[2] * v[0] - a[0] * v[2], a[0] * v[1] - a[1] * v[0]];
-    let along = a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
-    [0, 1, 2].map(|i| v[i] * c + cross[i] * s + a[i] * along * (1.0 - c))
 }
 
 fn mix3(a: Vec3, b: Vec3, e: f32) -> Vec3 {
@@ -766,6 +847,7 @@ fn smooth(x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view::turning;
 
     const SAND: Viscosity = Viscosity {
         slide: 1.0,
@@ -791,9 +873,23 @@ mod tests {
     }
 
     /// Snow in a box `cells` across, high and deep, centred across and in depth on the origin.
-    fn open(cells: [usize; 3], flakes: Vec<Flake>, seed: u64, viscosity: Viscosity, air: Air) -> Snowfall {
+    fn open(
+        cells: [usize; 3],
+        flakes: Vec<Flake>,
+        seed: u64,
+        viscosity: Viscosity,
+        air: Air,
+    ) -> Snowfall {
         let half = [cells[0] as f32 / 2.0, 0.0, cells[2] as f32 / 2.0];
-        let mut snow = Snowfall::new(half.map(|v| -v), cells, seed, viscosity, air, usize::MAX, LEVEL);
+        let mut snow = Snowfall::new(
+            half.map(|v| -v),
+            cells,
+            seed,
+            viscosity,
+            air,
+            usize::MAX,
+            LEVEL,
+        );
         for f in flakes {
             assert!(snow.add(f));
         }
@@ -811,7 +907,11 @@ mod tests {
         let mut rng = Snowfall::new([0.0; 3], [1, 1, 1], seed, SNOW, AIR, 0, LEVEL);
         (0..count)
             .map(|n| {
-                let at = [(rng.random() * 2.0 - 1.0) * spread, 28.0, (rng.random() * 2.0 - 1.0) * spread];
+                let at = [
+                    (rng.random() * 2.0 - 1.0) * spread,
+                    28.0,
+                    (rng.random() * 2.0 - 1.0) * spread,
+                ];
                 flake(at, n as f32 * 0.05, 4.0 + rng.random() * 3.0)
             })
             .collect()
@@ -836,7 +936,10 @@ mod tests {
             assert!(seen.insert(at), "two grains at {at:?}");
             let at = at.map(i64::from);
             assert_eq!(snow.get(at), FIRST_GRAIN + g as u16);
-            assert!(snow.get([at[0], at[1] - 1, at[2]]) != EMPTY, "{at:?} rests on something");
+            assert!(
+                snow.get([at[0], at[1] - 1, at[2]]) != EMPTY,
+                "{at:?} rests on something"
+            );
         }
     }
 
@@ -875,7 +978,9 @@ mod tests {
 
     /// Flakes dropped one after another on the same spot of open ground, in still air.
     fn heap(viscosity: Viscosity, seed: u64) -> (u16, f32) {
-        let flakes = (0..40).map(|n| flake([0.0, 28.0, 0.0], n as f32 * 0.3, 6.0)).collect();
+        let flakes = (0..40)
+            .map(|n| flake([0.0, 28.0, 0.0], n as f32 * 0.3, 6.0))
+            .collect();
         let mut snow = open([20, 30, 20], flakes, seed, viscosity, CALM);
         snow.settle();
         let at = cells(&snow);
@@ -901,18 +1006,29 @@ mod tests {
 
     #[test]
     fn snow_by_the_side_of_the_box_heaps_rather_than_climbs_it() {
-        let flakes = (0..40).map(|n| flake([-9.5, 28.0, 0.0], n as f32 * 0.3, 6.0)).collect();
+        let flakes = (0..40)
+            .map(|n| flake([-9.5, 28.0, 0.0], n as f32 * 0.3, 6.0))
+            .collect();
         let mut snow = open([20, 30, 20], flakes, 1, SNOW, CALM);
         snow.settle();
         let high = cells(&snow).iter().map(|a| a[1]).max().unwrap();
         // Half a heap against the wall stands a little higher than a whole one in the open.
         let (open_high, _) = heap(SNOW, 1);
-        assert!(high <= open_high + open_high / 2 + 1, "{high} steps high against {open_high} in the open");
+        assert!(
+            high <= open_high + open_high / 2 + 1,
+            "{high} steps high against {open_high} in the open"
+        );
     }
 
     #[test]
     fn a_landing_crystal_s_grains_go_on_from_where_its_cubes_were() {
-        let mut snow = open([10, 12, 10], vec![flake([0.0, 8.0, 0.0], 0.0, 4.0)], 3, SNOW, AIR);
+        let mut snow = open(
+            [10, 12, 10],
+            vec![flake([0.0, 8.0, 0.0], 0.0, 4.0)],
+            3,
+            SNOW,
+            AIR,
+        );
         let mut tick = 0;
         let order = |mut v: Vec<Piece>| {
             v.sort_by(|a, b| a.at.partial_cmp(&b.at).unwrap());
@@ -924,8 +1040,15 @@ mod tests {
             snow.advance(tick);
             if snow.grain_count() > 0 {
                 let after: Vec<Piece> = snow.grains(0.0).collect();
-                assert_eq!(order(before.clone()), order(after), "the frame before it lands and the one after draw the same");
-                assert!(before.iter().any(|p| p.spin != 0.0 || p.tilt[1] != 0.0), "it was turning");
+                assert_eq!(
+                    order(before.clone()),
+                    order(after),
+                    "the frame before it lands and the one after draw the same"
+                );
+                assert!(
+                    before.iter().any(|p| p.spin != 0.0 || p.tilt[1] != 0.0),
+                    "it was turning"
+                );
             }
         }
         // They come apart to their steps and lie square, each moving a little a frame.
@@ -933,7 +1056,10 @@ mod tests {
         for k in 1..=4 * SCATTER {
             let now: Vec<Piece> = snow.grains((k % 4) as f32 / 4.0).collect();
             for (a, b) in was.iter().zip(&now) {
-                let moved = (0..3).map(|i| (a.at[i] - b.at[i]).powi(2)).sum::<f32>().sqrt();
+                let moved = (0..3)
+                    .map(|i| (a.at[i] - b.at[i]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
                 assert!(moved < 0.5 * STEP, "{moved} in a quarter tick");
             }
             was = now;
@@ -943,18 +1069,27 @@ mod tests {
             }
         }
         snow.settle();
-        assert!(snow.grains(0.0).all(|p| p.size == GRAIN && p.spin == 0.0 && p.tilt[1] == 0.0));
+        assert!(snow
+            .grains(0.0)
+            .all(|p| p.size == GRAIN && p.spin == 0.0 && p.tilt[1] == 0.0));
     }
 
     #[test]
     fn a_falling_crystal_keeps_its_pattern_as_it_grows_turns_and_flutters() {
-        let flakes = (0..12).map(|n| flake([n as f32 * 2.0 - 11.0, 28.0, 0.0], 0.0, 4.0)).collect();
+        let flakes = (0..12)
+            .map(|n| flake([n as f32 * 2.0 - 11.0, 28.0, 0.0], 0.0, 4.0))
+            .collect();
         let mut snow = open([30, 30, 10], flakes, 5, SNOW, AIR);
         let mut later = snow.clone();
         later.flakes[0].flake.from = 0.5;
         later.advance(14);
-        assert_eq!(later.falling(0.9).count(), 11 * GRAINS_PER_FLAKE, "nothing shows before it lets go");
-        let patterns: std::collections::HashSet<usize> = snow.flakes.iter().map(|f| f.tumble.pattern).collect();
+        assert_eq!(
+            later.falling(0.9).count(),
+            11 * GRAINS_PER_FLAKE,
+            "nothing shows before it lets go"
+        );
+        let patterns: std::collections::HashSet<usize> =
+            snow.flakes.iter().map(|f| f.tumble.pattern).collect();
         assert!(patterns.len() >= 2, "the patterns mix: {patterns:?}");
         let mut faced = Vec::new();
         for tick in 1..60 {
@@ -964,21 +1099,41 @@ mod tests {
             assert_eq!(pieces.len(), GRAINS_PER_FLAKE);
             let scale = pieces[0].size / FLYING;
             let grown = tick as f32 * TICK >= GROW;
-            assert!((SPECK - 1e-4..=1.0 + 1e-4).contains(&scale) && (scale > 0.999) == grown, "{scale} at {tick}");
+            assert!(
+                (SPECK - 1e-4..=1.0 + 1e-4).contains(&scale) && (scale > 0.999) == grown,
+                "{scale} at {tick}"
+            );
             // Rigid: each cube stays its pattern's distance from the middle one, scaled.
-            let mid = pieces[PATTERNS[f.tumble.pattern].iter().position(|&p| p == [0, 0]).unwrap()].at;
+            let mid = pieces[PATTERNS[f.tumble.pattern]
+                .iter()
+                .position(|&p| p == [0, 0])
+                .unwrap()]
+            .at;
             for (p, &[i, j]) in pieces.iter().zip(&PATTERNS[f.tumble.pattern]) {
-                let d = (0..3).map(|a| (p.at[a] - mid[a]).powi(2)).sum::<f32>().sqrt();
+                let d = (0..3)
+                    .map(|a| (p.at[a] - mid[a]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
                 let want = STEP * scale * ((i * i + j * j) as f32).sqrt();
                 assert!((d - want).abs() < 1e-3, "{d} against {want}");
             }
             // Its plate faces the viewer, give or take its flutter: the cubes' depths spread less than
             // their reach across and up.
-            let (lo, hi) = pieces.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p.at[2]), hi.max(p.at[2])));
+            let (lo, hi) = pieces.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| {
+                (lo.min(p.at[2]), hi.max(p.at[2]))
+            });
             faced.push((hi - lo) / (4.0 * STEP * scale));
         }
-        assert!(faced.iter().all(|&d| d < 2f32.sqrt() * (TIPS.1 + 0.05).sin()), "{faced:?}");
-        assert!(faced.iter().cloned().fold(0.0, f32::max) > 0.1, "it flutters out of its plane");
+        assert!(
+            faced
+                .iter()
+                .all(|&d| d < 2f32.sqrt() * (TIPS.1 + 0.05).sin()),
+            "{faced:?}"
+        );
+        assert!(
+            faced.iter().cloned().fold(0.0, f32::max) > 0.1,
+            "it flutters out of its plane"
+        );
         let angle = |n: usize| {
             let f = snow.flakes[0];
             let p = snow.crystal(&f, f.at, n as f32 * TICK);
@@ -995,23 +1150,39 @@ mod tests {
             let n = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
             let m = rotation(axis.map(|v| v / n), rng.random() * std::f32::consts::TAU);
             let (spin, tilt) = square_turn(m);
-            let drawn: Turn = transpose([0, 1, 2].map(|q| turning(spin, tilt, std::array::from_fn(|k| f32::from(k == q)))));
+            let drawn: Turn = transpose(
+                [0, 1, 2].map(|q| turning(spin, tilt, std::array::from_fn(|k| f32::from(k == q)))),
+            );
             // What the shader draws differs from `m` only by a turn that takes the cube's faces to faces.
             let between = product(transpose(m), drawn);
             for row in between {
                 for v in row {
-                    assert!(v.abs() < 1e-3 || (v.abs() - 1.0).abs() < 1e-3, "{between:?}");
+                    assert!(
+                        v.abs() < 1e-3 || (v.abs() - 1.0).abs() < 1e-3,
+                        "{between:?}"
+                    );
                 }
             }
             let trace = drawn[0][0] + drawn[1][1] + drawn[2][2];
-            assert!(((trace - 1.0) / 2.0).acos() < 63f32.to_radians(), "turned {trace}");
+            assert!(
+                ((trace - 1.0) / 2.0).acos() < 63f32.to_radians(),
+                "turned {trace}"
+            );
         }
     }
 
     #[test]
     fn it_takes_flakes_until_it_is_full() {
         let at = [0.0, 8.0, 0.0];
-        let mut snow = Snowfall::new([-5.0, 0.0, -5.0], [10, 10, 10], 1, SNOW, CALM, 3 * GRAINS_PER_FLAKE + 5, LEVEL);
+        let mut snow = Snowfall::new(
+            [-5.0, 0.0, -5.0],
+            [10, 10, 10],
+            1,
+            SNOW,
+            CALM,
+            3 * GRAINS_PER_FLAKE + 5,
+            LEVEL,
+        );
         assert!(snow.add(flake(at, 0.0, 5.0)) && snow.add(flake(at, 0.5, 5.0)));
         snow.settle();
         assert_eq!(snow.grain_count(), 2 * GRAINS_PER_FLAKE);
@@ -1035,16 +1206,25 @@ mod tests {
             snow.advance((0.5 / TICK) as u32 + t);
             speeds.push(-snow.flakes[0].velocity[1]);
         }
-        assert!(speeds.windows(2).all(|w| w[1] > w[0]), "it speeds up all the way");
+        assert!(
+            speeds.windows(2).all(|w| w[1] > w[0]),
+            "it speeds up all the way"
+        );
         assert!(speeds[0] < 0.5, "from rest: {}", speeds[0]);
-        assert!((speeds[89] - 4.0).abs() < 0.04, "and nears 4 cells a second: {}", speeds[89]);
+        assert!(
+            (speeds[89] - 4.0).abs() < 0.04,
+            "and nears 4 cells a second: {}",
+            speeds[89]
+        );
         let at = snow.flakes[0].at;
         assert_eq!([at[0], at[2]], [start[0], start[2]], "no wind, no drift");
     }
 
     #[test]
     fn the_wind_pushes_flakes_both_ways_and_never_lifts_them() {
-        let flakes = (0..30).map(|n| flake([n as f32 * 0.6 - 9.0, 60.0, 0.0], 0.0, 4.0)).collect();
+        let flakes = (0..30)
+            .map(|n| flake([n as f32 * 0.6 - 9.0, 60.0, 0.0], 0.0, 4.0))
+            .collect();
         let mut snow = open([30, 70, 30], flakes, 3, SNOW, AIR);
         let start: Vec<Vec3> = snow.flakes.iter().map(|f| f.at).collect();
         let (mut across, mut deep) = (0.0f32, 0.0f32);
@@ -1059,16 +1239,30 @@ mod tests {
                 deep = deep.max((f.at[2] - s[2]).abs());
             }
         }
-        assert!(across > 1.0 && deep > 1.0, "drift across {across}, in depth {deep}");
+        assert!(
+            across > 1.0 && deep > 1.0,
+            "drift across {across}, in depth {deep}"
+        );
         // Each flake sways its own way.
-        let xs: Vec<f32> = snow.flakes.iter().zip(&start).map(|(f, s)| f.at[0] - s[0]).collect();
+        let xs: Vec<f32> = snow
+            .flakes
+            .iter()
+            .zip(&start)
+            .map(|(f, s)| f.at[0] - s[0])
+            .collect();
         assert!(xs.iter().any(|&d| (d - xs[0]).abs() > 0.2));
     }
 
     #[test]
     fn the_same_seed_blows_the_same_way() {
         let path = |seed| {
-            let mut snow = open([30, 70, 30], vec![flake([0.0, 60.0, 0.0], 0.0, 4.0)], seed, SNOW, AIR);
+            let mut snow = open(
+                [30, 70, 30],
+                vec![flake([0.0, 60.0, 0.0], 0.0, 4.0)],
+                seed,
+                SNOW,
+                AIR,
+            );
             (1..=120)
                 .map(|t| {
                     snow.advance(t);
@@ -1082,7 +1276,13 @@ mod tests {
 
     #[test]
     fn a_flake_that_reaches_the_ground_lies_on_it_as_grains() {
-        let mut snow = open([10, 10, 10], vec![flake([0.0, 8.0, 0.0], 0.0, 5.0)], 1, SNOW, AIR);
+        let mut snow = open(
+            [10, 10, 10],
+            vec![flake([0.0, 8.0, 0.0], 0.0, 5.0)],
+            1,
+            SNOW,
+            AIR,
+        );
         snow.settle();
         assert_eq!(snow.falling(1.0).count(), 0);
         assert_eq!(snow.grain_count(), GRAINS_PER_FLAKE);
