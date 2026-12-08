@@ -125,11 +125,18 @@ test "a caption on the calendar says it is loading, then counts the year, and it
   expect text "caption-status" == "11 contributions in the last year"
   expect text "caption-count" == "11 contributions"
   expect tree missing "total"
+  // The subtitle's line is held from the start, so the title sits above Back's middle before the total comes.
+  expect layout "title" centerY <= layout "back" centerY - 4
   clock +2000
   expect state drawn.stage == "gathering"
   expect text "total" == "11 contributions"
   expect tree missing "caption-count"
   expect text "caption-status" == ""
+  // The total landed under the title, which did not move, and hugs its text, so its flight is not stretched across
+  // the bar.
+  expect layout "title" centerY <= layout "back" centerY - 4
+  expect layout "total" left == layout "title" left within 1
+  expect layout "total" width <= 160
 
 test "going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home"
   clock data
