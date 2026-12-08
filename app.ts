@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources } from './app.contract.d.ts';
 import { LETTERING } from './constants.ts';
-import { colourOf, generator, GREENS, plant, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
+import { colourOf, generator, GREENS, plant, TRUNK, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
 
 const GITHUB = 'https://api.github.com';
 const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
@@ -16,6 +16,10 @@ const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 
 const NIGHT = '#25305d';
 const SNOW = '#ebedf0';
+// The home's 3D field: the mock's #2b3768 as its light drew it, a little lighter than the night it fades into.
+const GROUND = '#2d3b7f';
+// The home's three lines of title stand this many cells apart in depth.
+const LINE_APART = 10;
 
 type Tree = Result<'loadTree'>;
 type Row = Tree['rows'][number];
@@ -115,6 +119,36 @@ function days(userName: string, now: number): Promise<Day[]> {
 // The darkest green hardly shows on the night sky, so the title is written in the lighter three.
 const TITLE_GREENS = GREENS.slice(0, 3);
 
+// Runs of consecutive numbers: the title's lines by row, and a line's letters by column.
+const runs = (values: number[]): number[][] =>
+  [...new Set(values)].sort((a, b) => a - b).reduce<number[][]>((out, v) => {
+    const last = out[out.length - 1];
+    if (last && v === last[last.length - 1] + 1) last.push(v);
+    else out.push([v]);
+    return out;
+  }, []);
+
+// The home's GPU surface reads this text (gpu/src/home.rs): each letter of the title a tree, its leaves the letter's
+// cells, the lines at three depths. A leaf lies flat in the colour the 2D title gives its cell; standing, a letter's
+// top row is the lightest green and the rest the darker three.
+function homeScene(flat: (x: number, y: number) => string, next: () => number): string {
+  const lines = runs(LETTERING.map(([, y]) => y));
+  const letters = lines.flatMap((ys, i) => {
+    const line = LETTERING.filter(([, y]) => ys.includes(y));
+    const depth = (i - (lines.length - 1) / 2) * LINE_APART;
+    return runs(line.map(([x]) => x)).map((xs) => {
+      const cells = line.filter(([x]) => xs.includes(x));
+      const top = Math.min(...cells.map(([, y]) => y));
+      const leaves = cells.map(([x, y]) => {
+        const up = y === top ? GREENS[0] : GREENS[1 + Math.floor(next() * 3)];
+        return `leaf ${x} ${y} ${up.slice(1)} ${flat(x, y).slice(1)}`;
+      });
+      return [`letter ${depth} ${Math.max(...ys)}`, ...leaves].join('\n');
+    });
+  });
+  return [`sky ${NIGHT.slice(1)}`, `ground ${GROUND.slice(1)}`, `snow ${SNOW.slice(1)}`, `trunk ${TRUNK.slice(1)}`, ...letters].join('\n');
+}
+
 // The title is contributions on the night sky: the lettering's cells and clear ones between them.
 function home(seed: number): Result<'loadHome'> {
   const next = generator(seed);
@@ -123,7 +157,8 @@ function home(seed: number): Result<'loadHome'> {
   const [left, top] = [Math.min(...xs), Math.min(...ys)];
   const grid = Array.from({ length: Math.max(...ys) - top + 1 }, () => Array<string>(Math.max(...xs) - left + 1).fill('transparent'));
   for (const [x, y] of LETTERING) grid[y - top][x - left] = TITLE_GREENS[Math.floor(next() * TITLE_GREENS.length)];
-  return { rows: rows(grid), flakes: snow(FLAKES, next), snow: SNOW };
+  const flakes = snow(FLAKES, next);
+  return { rows: rows(grid), flakes, snow: SNOW, scene: homeScene((x, y) => grid[y - top][x - left], next) };
 }
 
 async function site(native?: NativeModule | null): Promise<string> {

@@ -5,13 +5,23 @@ test "home writes the title in green days on the night sky, under snow, above th
   expect name "username" == "GitHub username"
   expect tree has "submit"
   expect tree missing "tree"
-  expect tree missing "mode-toggle"
   expect name "lettering" == "Github Christmas Tree"
   expect state home.rows.0.cells.0 in "#9be9a8" "#40c463" "#30a14e"
   expect state home.rows.1.cells.1 == "transparent"
   expect state home.rows.17.cells.31 == "transparent"
   expect tree has "home-flake-f0"
   expect tree has "home-flake-f364"
+
+test "with WebGPU the home's title stands as a tree for each letter, under snow that a tap adds to"
+  clock +1000
+  expect state homeDrawn.presented == true
+  expect state homeDrawn.letters == 19
+  expect state homeDrawn.view == "3d"
+  expect state homeDrawn.snow == "falling"
+  expect name "mode-toggle" == "Show 2D"
+  tap "home-scene"
+  clock +100
+  expect state homeDrawn.dropped == 6
 
 test "the button opens the tree under the user's name and their year's total"
   type "username" "octo"

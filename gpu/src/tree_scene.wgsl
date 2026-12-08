@@ -5,6 +5,8 @@ struct View {
   sky: vec4f,
   // clip units per cell across, up and toward the eye
   cell: vec4f,
+  // x and y: the distance from the eye where blocks start to fade into the sky and where they are gone
+  fog: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 
@@ -86,6 +88,7 @@ struct Block {
   @location(1) face: vec2f,
   // x: 1 on the front face, y: half its side, z: its corner radius
   @location(2) @interpolate(flat) front: vec3f,
+  @location(3) fog: f32,
 }
 
 @vertex
@@ -105,6 +108,7 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   out.color = b.rgb.rgb * mix(shade(turn * NORMALS[face]), 1.0, progress);
   out.face = corner * side;
   out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
+  out.fog = clamp((out.at.w - view.fog.x) / (view.fog.y - view.fog.x), 0.0, 1.0);
   return out;
 }
 
@@ -113,7 +117,7 @@ fn block_fs(in: Block) -> @location(0) vec4f {
   if (in.front.x > 0.5 && rounded(in.face, in.front.y, in.front.z) > 0.0) {
     discard;
   }
-  return vec4f(encoded(in.color), 1.0);
+  return vec4f(encoded(mix(in.color, view.sky.rgb, in.fog)), 1.0);
 }
 
 struct Ball {

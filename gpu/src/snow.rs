@@ -402,25 +402,125 @@ impl Snowfall {
         self.ticks as f32 * TICK
     }
 
-    /// Makes solid every step whose centre lies within `lo` to `hi` and `inside`.
+    /// Makes solid every step whose centre lies within `lo` to `hi` and `inside`. A grain on one
+    /// of those steps is pushed up its column to the first free step above, or melts if the box
+    /// has none.
     pub fn fill(&mut self, lo: Vec3, hi: Vec3, inside: impl Fn(Vec3) -> bool) {
-        let first = |a: usize| (((lo[a] - self.origin[a]) / STEP - 0.5).ceil().max(0.0)) as usize;
-        let last = |a: usize| {
-            ((((hi[a] - self.origin[a]) / STEP - 0.5).floor()) as i64).min(self.size[a] as i64 - 1)
-        };
-        for i in first(0) as i64..=last(0) {
-            for j in first(1) as i64..=last(1) {
-                for k in first(2) as i64..=last(2) {
-                    let at = [i, j, k];
-                    if inside(self.centre(at)) {
-                        let n = self.index(at);
-                        self.cells[n] = SOLID;
-                        let column = k as usize * self.size[0] + i as usize;
-                        self.lowest[column] = self.lowest[column].min(j as u16);
-                    }
+        let mut pushed = Vec::new();
+        for at in self.steps(lo, hi) {
+            if inside(self.centre(at)) {
+                let n = self.index(at);
+                if self.cells[n] >= FIRST_GRAIN {
+                    pushed.push((self.cells[n] - FIRST_GRAIN) as usize);
                 }
+                self.cells[n] = SOLID;
+                let column = at[2] as usize * self.size[0] + at[0] as usize;
+                self.lowest[column] = self.lowest[column].min(at[1] as u16);
             }
         }
+        let mut gone = vec![false; self.grains.len()];
+        for g in pushed {
+            let [i, mut j, k] = self.grains[g].at.map(i64::from);
+            while self.get([i, j, k]) != EMPTY {
+                j += 1;
+            }
+            if j >= self.size[1] as i64 {
+                gone[g] = true;
+                continue;
+            }
+            let n = self.index([i, j, k]);
+            self.cells[n] = FIRST_GRAIN + g as u16;
+            let was = self.centre([i, j, k]);
+            let grain = &mut self.grains[g];
+            grain.at = [i, j, k].map(|v| v as u16);
+            grain.going = None;
+            grain.part = 0.0;
+            grain.speed = 0.0;
+            grain.clumped = None;
+            grain.was = was;
+            self.wake(g);
+        }
+        self.forget(&gone);
+    }
+
+    /// Makes air again every solid step whose centre lies within `lo` to `hi`, as a part of the
+    /// world that stood there lies down; the grains on and around it wake to fall or slide into what
+    /// opened. The steps stay counted as the lowest solid ones of their columns.
+    pub fn open(&mut self, lo: Vec3, hi: Vec3) {
+        let reach = [STEP, STEP, STEP];
+        let around: Vec<[i64; 3]> = self
+            .steps(
+                std::array::from_fn(|a| lo[a] - reach[a]),
+                std::array::from_fn(|a| hi[a] + reach[a]),
+            )
+            .collect();
+        for at in self.steps(lo, hi).collect::<Vec<_>>() {
+            let n = self.index(at);
+            if self.cells[n] == SOLID {
+                self.cells[n] = EMPTY;
+            }
+        }
+        for at in around {
+            let near = self.get(at);
+            if near >= FIRST_GRAIN {
+                self.wake((near - FIRST_GRAIN) as usize);
+            }
+        }
+    }
+
+    /// The steps in the box whose centres lie within `lo` to `hi`.
+    fn steps(&self, lo: Vec3, hi: Vec3) -> impl Iterator<Item = [i64; 3]> {
+        let first: [i64; 3] =
+            std::array::from_fn(|a| ((lo[a] - self.origin[a]) / STEP - 0.5).ceil().max(0.0) as i64);
+        let last: [i64; 3] = std::array::from_fn(|a| {
+            (((hi[a] - self.origin[a]) / STEP - 0.5).floor() as i64).min(self.size[a] as i64 - 1)
+        });
+        (first[0]..=last[0]).flat_map(move |i| {
+            (first[1]..=last[1]).flat_map(move |j| (first[2]..=last[2]).map(move |k| [i, j, k]))
+        })
+    }
+
+    /// Lets the oldest grains that lie still with nothing on them melt away until at most `keep`
+    /// are left, and forgets the flakes that have landed, so snow can fall without end in a box
+    /// that holds only so much.
+    pub fn melt(&mut self, keep: usize) {
+        self.flakes.retain(|f| !f.landed);
+        let Some(mut over) = self.grains.len().checked_sub(keep).filter(|&n| n > 0) else {
+            return;
+        };
+        let mut gone = vec![false; self.grains.len()];
+        for (g, grain) in self.grains.iter().enumerate() {
+            if over == 0 {
+                break;
+            }
+            let [i, j, k] = grain.at.map(i64::from);
+            if !grain.awake && grain.going.is_none() && self.get([i, j + 1, k]) == EMPTY {
+                gone[g] = true;
+                over -= 1;
+            }
+        }
+        self.forget(&gone);
+    }
+
+    /// Takes the grains marked `gone` away, freeing the steps they held.
+    fn forget(&mut self, gone: &[bool]) {
+        if !gone.contains(&true) {
+            return;
+        }
+        let mut renamed = vec![None; self.grains.len()];
+        let mut kept = Vec::with_capacity(self.grains.len());
+        for (g, grain) in std::mem::take(&mut self.grains).into_iter().enumerate() {
+            let n = self.index(grain.at.map(i64::from));
+            if !gone[g] {
+                renamed[g] = Some(kept.len());
+                self.cells[n] = FIRST_GRAIN + kept.len() as u16;
+                kept.push(grain);
+            } else if self.cells[n] == FIRST_GRAIN + g as u16 {
+                self.cells[n] = EMPTY;
+            }
+        }
+        self.grains = kept;
+        self.awake = self.awake.iter().filter_map(|&g| renamed[g]).collect();
     }
 
     /// Every flake has landed, its grains have come apart, and every grain is still.
@@ -461,7 +561,13 @@ impl Snowfall {
             let age = g
                 .clumped
                 .map_or(0.0, |(_, since)| (self.ticks - since) as f32);
-            self.clear_of_solid(self.shaped(g, at, age + between))
+            let p = self.shaped(g, at, age + between);
+            // A square grain is on its own step or on its way to a free one: it meets nothing solid.
+            if p.size == GRAIN && p.spin == 0.0 && p.tilt == [0.0; 2] {
+                p
+            } else {
+                self.clear_of_solid(p)
+            }
         })
     }
 

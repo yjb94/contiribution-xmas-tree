@@ -1,3 +1,6 @@
+mod draw;
+mod home;
+mod home_scene;
 mod intro;
 mod scene;
 mod snow;
@@ -8,7 +11,10 @@ mod world;
 use exact_gpu::Registry;
 
 pub static REGISTRY: Registry = Registry {
-    surfaces: &[("tree_scene", 2, || Box::new(tree_scene::TreeScene::new()))],
+    surfaces: &[
+        ("tree_scene", 2, || Box::new(tree_scene::TreeScene::new())),
+        ("home_scene", 3, || Box::new(home_scene::HomeScene::new())),
+    ],
     shaders: &[],
 };
 exact_gpu::module!(REGISTRY);

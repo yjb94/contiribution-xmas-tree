@@ -15,6 +15,7 @@ shape Home
   rows: Row[]
   flakes: Flake[]
   snow: string
+  scene: string
 
 shape Tree
   userName: string
@@ -46,6 +47,13 @@ shape Drawn
   split: number
   snow: string
   view: string
+
+shape HomeDrawn
+  presented: bool
+  view: string
+  letters: number
+  dropped: number
+  snow: string
 
 shape Device
   canShare: bool
@@ -88,6 +96,7 @@ component App
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
+  resource homeDrawn = exactSurface("home_scene") as shape HomeDrawn
   derive shown = tree.userName == userName
   derive onTree = top(nav).name == "tree"
   derive still = media.prefersReducedMotion
@@ -141,13 +150,19 @@ component App
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="none" position="absolute" inset=0 align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
+            // The 3D field: the title's letters as trees under snow that never stops. Once it draws, the 2D title and
+            // its snow give way to it; a tap there drops snow, so what lies over it lets taps through but the form.
+            if home.scene != ""
+              canvas surface=home_scene(home.scene, flat, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
+                inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
             column position="relative" width="100%" max-width="33.75rem" height="100%" box-sizing="border-box" padding=13 overflow="hidden"
-              align-items="center" justify-content="center"
-              Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
-              view position="relative" width="100%" max-width="26rem" margin-bottom=26
+              align-items="center" justify-content="center" pointer-events="none"
+              view position="absolute" inset=0 opacity=(homeDrawn.presented ? 0 : 1)
+                Snow(flakes=home.flakes, color=home.snow, settles=false, still=still, name="home-flake")
+              view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(homeDrawn.presented ? 0 : 1)
                 role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
-              column position="relative" width="100%" max-width="26rem" gap=13
+              column position="relative" width="100%" max-width="26rem" gap=13 pointer-events="auto"
                 animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
                 GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
                 GlassAction(label="Let it snow", press=find, disabled=pending(found), prominent=true, id="submit", glass=glass)
@@ -185,7 +200,7 @@ component App
       // to the tree, Share grows out of the toggle's glass and pushes it left; Back draws it back in. Natively the glass
       // group morphs them; the web's stand-in springs the toggle aside while Share grows from inside it.
       row position="absolute" top=13 right=13 z-index=1 gap=8 glassGroup=8 testId="corner"
-        if drawn.presented
+        if onTree ? drawn.presented : homeDrawn.presented
           view animation=(still ? "none" : "pop 350ms ease-out both") -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
             GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
               text (flat ? "3D" : "2D")

@@ -30,8 +30,8 @@ const TRUNK_SHOWN: f32 = 2.5;
 /// The snow reaches this far above the grid, and has room to spread in depth beyond the tree, so
 /// its heaps slope away before the box's walls would cut them.
 pub const FLAKE: f32 = 1.0;
-const FLAKE_SIZES: (f32, f32) = (0.95, 1.2);
-const TERMINAL: (f32, f32) = (3.5, 5.5);
+pub(crate) const FLAKE_SIZES: (f32, f32) = (0.95, 1.2);
+pub(crate) const TERMINAL: (f32, f32) = (3.5, 5.5);
 const SNOW_BEYOND: f32 = 3.0;
 const SNOW_ABOVE: f32 = 3.0;
 const SNOW_SPREAD: f32 = 5.0;
@@ -793,14 +793,14 @@ fn stand(pieces: &[Piece], snow: &mut Snowfall) {
 }
 
 /// A number from 0 to 1 drawn from `seed` for the `n`th use.
-fn noise(seed: u64, n: u64) -> f32 {
+pub(crate) fn noise(seed: u64, n: u64) -> f32 {
     let mut z = seed ^ n.wrapping_add(1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
 }
 
-fn between((lo, hi): (f32, f32), at: f32) -> f32 {
+pub(crate) fn between((lo, hi): (f32, f32), at: f32) -> f32 {
     lo + (hi - lo) * at
 }
 
@@ -825,7 +825,7 @@ fn in_star(x: f32, y: f32) -> bool {
     inside
 }
 
-fn mix_rgb(a: Rgb, b: Rgb, t: f32) -> Rgb {
+pub(crate) fn mix_rgb(a: Rgb, b: Rgb, t: f32) -> Rgb {
     [0, 1, 2].map(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t).round() as u8)
 }
 

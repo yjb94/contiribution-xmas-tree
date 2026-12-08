@@ -60,21 +60,24 @@ Netlify가 push마다 사이트를 빌드한다. `netlify.toml`의 `command`가 
   - 홈: 밤하늘 위에 제목이 초록 칸으로만 쓰여 있다. 그 아래에 라벨 없는 유리 입력창(placeholder `GitHub username`)과 green-2로 물든 유리 버튼 `Let it snow`가 있다. 없는 사용자면 문장 없이 폼이 한 칸씩 좌우로 흔들리고 `haptic("error")`가 울린다.
   - 트리: 라우트가 `navigationBar="transparent"`라 장면이 바 밑까지 이어진다. 바(`header`)에는 유리 Back, 제목 `@<name>`, 부제 `<총합> contributions`가 있다. 공유는 `exactPage().canShare`면 `share(url=…)`로 공유 시트를 열고, 아니면 링크를 복사하고 버튼을 1초 동안 체크 표시로 바꾼다. 2D/3D 전환과 공유는 두 라우트 위에 하나만 있는 오른쪽 위 구석(`corner`, `glassGroup`)에 있다. 홈에는 전환만, 트리에는 전환과 그 오른쪽의 공유가 있다. 트리로 가면 공유가 전환의 유리에서 자라 나오며 전환을 왼쪽으로 밀고, 돌아오면 그 안으로 줄어든다(웹은 `share-in`/`share-out`과 layout transition의 대역, Reduce Motion이면 바로). 장면이 그려지면 전환이 나온다. 로드가 실패하면 장면 자리에 `EmptyState`와 유리 `Go back`이 있다.
   - 유리 컨트롤은 `GlassAction`, `GlassRound`, `GlassField` 세 컴포넌트다. App의 `derive glass`가 웹이 아니면 Exact의 Liquid Glass(`buttonStyle`, `backgroundMaterial`)를, 웹이면 손으로 그린 대역(Reduce Transparency면 불투명한 `frosted`)을 고른다. 레시피는 `xmas-tree-design` 스킬에 있다.
-- `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 눈송이 생성, 상자 격자 색과 GPU 장면 문자열 작성이 여기 있다. 밤하늘과 눈의 색은 여기에 있다.
+- `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 눈송이 생성, 상자 격자 색과 GPU 장면 문자열(트리의 `scene()`, 홈의 `homeScene()`) 작성이 여기 있다. 밤하늘, 눈, 홈 들판의 색은 여기에 있다. 홈 장면은 `LETTERING`을 빈 행으로 줄을, 빈 열로 글자를 나누고, 줄마다 10칸씩 다른 깊이에 둔다. 서 있는 잎은 글자의 맨 윗행이 green-1, 나머지가 green-2~4이고, 누운 잎은 2D 제목의 그 칸 색이다.
 - `tree.ts`: 트리 알고리즘. 순수 함수이고 무작위는 넘겨받은 `next`(`generator(seed)`)에서만 나온다. `plant(days, next)`가 잎, 오너먼트, 별, 줄기를 놓은 격자와 격자 크기, 날마다 그 날이 된 칸(`homes`)과 그 칸의 그늘 값(`shade`), 3D 칸마다 뒤에서 앞으로의 블록 색(`stacks`)을 돌려준다. 트리의 칸 색과 격자 비율은 여기에만 있다.
 - `tree.test.ts`: `bun test`로 도는 `tree.ts`의 성질 테스트(잎 수, 3단 이상, 아래 단이 더 넓음, 떠 있는 칸과 구멍 없음, 줄기와 별의 자리, 오너먼트, 명암 정렬, 같은 seed면 같은 그림, green day 0일).
 - `constants.ts`: 홈 화면 글자의 좌표.
 - `modules/web/index.js`: 웹 페이지 모듈. 데이터 모듈은 페이지를 볼 수 없어서, `loadTree`가 `native.later`로 여기에 페이지의 origin을 묻는다.
 - `app.test.contract`: 테스트. 파일 첫 줄의 `answer fetch`가 GitHub 응답을 가짜로 넣는다.
-- `gpu/`: 트리 화면의 장면을 그리는 GPU 모듈(Rust, wgpu). Exact가 `.exact/gpu/`에 workspace를 만들어 빌드한다.
-  - `src/lib.rs`: surface `tree_scene`을 등록한다.
+- `gpu/`: 홈과 트리 화면의 장면을 그리는 GPU 모듈(Rust, wgpu). Exact가 `.exact/gpu/`에 workspace를 만들어 빌드한다.
+  - `src/lib.rs`: surface `tree_scene`과 `home_scene`을 등록한다.
+  - `src/draw.rs`: 두 장면이 함께 쓰는 그리기. 셰이더의 파이프라인을 기기와 타깃 형식마다 한 번만 만들어 나눠 쓰고, 캔버스마다 uniform, 인스턴스, 타깃을 둔다.
+  - `src/home.rs`: 홈의 세계. `app.ts`의 `homeScene()`이 쓴 문자열(형식은 파일 머리 주석)을 읽어 제목의 글자마다 나무 하나(그 글자의 칸이 잎, 가운데 열 밑에 줄기), 세 줄을 세 깊이에 세운다. 글자가 뒤로 누워 평평한 제목의 칸이 되는 자세, 원근 카메라(3D는 36도로 내려다보고 평면은 똑바로 내려다본다), 안개, 들판, 끝없이 내리는 눈송이, 탭한 자리 아래 처음 닿는 것 위에서 풀리는 눈송이를 정한다.
+  - `src/home_scene.rs`: 홈 surface 본체. 입력은 장면, 평면으로 눕힐지, 홈이 위에 있는지 셋이다. 1.1초 동안 일정한 빠르기로 눕고 일어서며 글자는 왼쪽부터 차례로 기운다. 글자가 반쯤 기울면 눈에게 단단해지거나 비워져, 그 위의 눈이 떨어진다. 눈은 초당 10송이가 끝없이 내리고 알갱이가 12000개를 넘으면 가장 오래된 드러난 알갱이부터 녹는다. 홈이 가려져 있으면 그리지 않고 눈의 시계도 멈춘다. 레코드는 `view`, `letters`, `dropped`, `snow`다.
   - `src/scene.rs`: `app.ts`가 쓴 장면 문자열을 한 번 읽어 칸(종류와 색), 칸마다 3D 블록 색(`stack`), 날(잔디 표 자리와 그 날이 된 칸), 눈송이로 바꾼다. 형식은 파일 머리 주석에 있다.
   - `src/world.rs`: 칸을 그 칸의 `stack`대로 3D 조각(블록, 오너먼트 공, 별)으로 쌓고, 조각마다 등장하는 방식, 하늘이 된 잔디 표, 눈송이가 하늘에서 풀리는 때와 자리, 탭한 자리에서 내리는 눈송이를 정한다.
-  - `src/snow.rs`: 눈 시뮬레이션. 공간을 칸의 1/5 크기 단위로 나눈 격자에 트리와 땅을 채우고, 그 위로 눈송이 결정과 알갱이를 1/30초 틱으로 움직인다.
+  - `src/snow.rs`: 눈 시뮬레이션. 공간을 칸의 1/5 크기 단위로 나눈 격자에 트리와 땅을 채우고, 그 위로 눈송이 결정과 알갱이를 1/30초 틱으로 움직인다. 홈을 위해 채운 곳을 다시 비우고(`open`, 그 위 알갱이가 깨어 떨어진다), 채울 때 그 자리의 알갱이를 위로 밀어내고, 오래된 알갱이를 녹인다(`melt`).
   - `src/intro.rs`: 등장 연출의 단계와 시간표, 잔디 표의 배치.
   - `src/view.rs`: 잔디 표를 정면으로 보는 평면 시점과 3D 시점의 카메라, 등장 연출에서 그 사이의 보간.
   - `src/tree_scene.rs`: surface 본체. 시계, 탭을 눈송이로 바꾸기, 2D/3D 전환의 카메라 회전, 레코드 발행, 렌더 패스.
-  - `src/tree_scene.wgsl`: 블록, 공, 별, 밤하늘 셰이더. 웹 빌드는 이 crate를 `dist/gpu_bg.wasm`으로 낸다. 루트의 `rust-toolchain.toml`과 `.cargo/config.toml`은 Exact가 생성하고 gitignore돼 있다. 이 crate는 Exact의 lock에 더하는 의존성이 없어서 `Cargo.gpu.lock`이 없다.
+  - `src/tree_scene.wgsl`: 두 장면이 함께 쓰는 블록, 공, 별, 밤하늘 셰이더. 블록은 눈에서 먼 만큼 밤하늘색으로 흐려진다(홈의 안개, 트리는 끈다). 웹 빌드는 이 crate를 `dist/gpu_bg.wasm`으로 낸다. 루트의 `rust-toolchain.toml`과 `.cargo/config.toml`은 Exact가 생성하고 gitignore돼 있다. 이 crate는 Exact의 lock에 더하는 의존성이 없어서 `Cargo.gpu.lock`이 없다.
   - `fixtures/`: 눈 측정 테스트가 쓰는 장면 문자열 세 개(거의 다 초록, 절반쯤, 드문 해). `bun gpu/fixtures/make.ts`가 `app.ts`에 가짜 GitHub 응답을 넣어 다시 만든다.
 
 데이터 흐름:

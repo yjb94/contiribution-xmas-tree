@@ -330,12 +330,12 @@ fn one(word: &str) -> Result<char, String> {
     }
 }
 
-fn number<T: std::str::FromStr>(word: &str) -> Result<T, String> {
+pub(crate) fn number<T: std::str::FromStr>(word: &str) -> Result<T, String> {
     word.parse()
         .map_err(|_| format!("{word:?} is not a number"))
 }
 
-fn rgb(hex: &str) -> Result<Rgb, String> {
+pub(crate) fn rgb(hex: &str) -> Result<Rgb, String> {
     let v = u32::from_str_radix(hex, 16)
         .ok()
         .filter(|_| hex.len() == 6)
