@@ -102,6 +102,24 @@ impl Camera {
             per_cell: [across, up, depth],
         }
     }
+
+    /// Where a point lands on the canvas, in clip units across and up.
+    pub fn project(&self, p: Vec3) -> [f32; 2] {
+        let m = &self.matrix;
+        [0, 1].map(|r| m[0][r] * p[0] + m[1][r] * p[1] + m[2][r] * p[2] + m[3][r])
+    }
+
+    /// The point at depth `z` that lands on the canvas at `clip`.
+    pub fn unproject(&self, clip: [f32; 2], z: f32) -> Vec3 {
+        let m = &self.matrix;
+        let b = [0, 1].map(|r| clip[r] - m[2][r] * z - m[3][r]);
+        let det = m[0][0] * m[1][1] - m[1][0] * m[0][1];
+        [
+            (b[0] * m[1][1] - m[1][0] * b[1]) / det,
+            (m[0][0] * b[1] - m[0][1] * b[0]) / det,
+            z,
+        ]
+    }
 }
 
 pub fn ease_in_out_cubic(t: f32) -> f32 {

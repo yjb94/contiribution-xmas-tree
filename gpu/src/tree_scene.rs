@@ -1,26 +1,31 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
 //! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
-//! to the 3D view, where it stays.
+//! to the 3D view, where it stays while the snow (`snow.rs`) falls and settles; then it draws no
+//! more frames.
 
 use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 
 use crate::intro::Stage;
 use crate::scene::Scene;
+use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::Camera;
-use crate::world::{Instance, Look, World};
+use crate::world::{Instance, Look, Posed, World};
 
 /// The calendar's half gap and corner radius, in CSS pixels.
 const GAP: f32 = 0.5;
 const RADIUS: f32 = 2.0;
 const SAMPLES: u32 = 4;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const STRIDE: u64 = 32;
+const STRIDE: u64 = 40;
 const UNIFORMS: u64 = 112;
 
 pub struct TreeScene {
     text: String,
     sky: [f32; 3],
     world: Option<World>,
+    snow: Option<Snowfall>,
+    /// What lay at rest when the snow last stopped: grains, and those on the tree.
+    rested: (usize, usize),
     reduce: bool,
     /// When the intro began, on the frame clock.
     intro_from: Option<f64>,
@@ -53,6 +58,8 @@ impl TreeScene {
             text: String::new(),
             sky: [0.0; 3],
             world: None,
+            snow: None,
+            rested: (0, 0),
             reduce: false,
             intro_from: None,
             record: String::new(),
@@ -64,7 +71,10 @@ impl TreeScene {
     fn set_scene(&mut self, text: String) -> Result<(), SurfaceError> {
         let scene = Scene::parse(&text).map_err(SurfaceError)?;
         self.sky = scene.sky.map(|v| v as f32 / 255.0);
-        self.world = Some(World::new(&scene));
+        let world = World::new(&scene, seed(&text));
+        self.snow = Some(world.snowfall());
+        self.world = Some(world);
+        self.rested = (0, 0);
         self.intro_from = None;
         self.text = text;
         Ok(())
@@ -80,16 +90,21 @@ impl TreeScene {
         }
     }
 
-    /// The record the app reads as `exactSurface("tree_scene")`, kept for when it changes.
+    /// The record the app reads as `exactSurface("tree_scene")`, kept for when it changes. The
+    /// grains are counted when the snow stops, so the record does not change every frame.
     fn publish(&mut self, world: &World, stage: Stage, snow: &str) {
         let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
         let record = format!(
-            "{{\"stage\":\"{}\",\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"snow\":\"{snow}\"}}",
+            "{{\"stage\":\"{}\",\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\"}}",
             stage.name(),
             count(Look::Block),
             count(Look::Ball),
             world.days,
             world.snow.len(),
+            self.snow.as_ref().map_or(0, |s| s.flake_count() - world.snow.len()),
+            self.rested.0,
+            self.rested.1,
+            GRAINS_PER_FLAKE,
         );
         if record != self.record {
             self.published = Some(record.clone());
@@ -113,12 +128,22 @@ impl TreeScene {
     }
 }
 
+/// The snow's seed, from the scene, which the app made from its own.
+fn seed(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 fn bytes(instances: &[Instance], out: &mut Vec<u8>) {
     for i in instances {
         for v in [i.at[0], i.at[1], i.at[2], i.size, i.below, i.spin, i.boxed] {
             out.extend(v.to_le_bytes());
         }
         out.extend([i.rgb[0], i.rgb[1], i.rgb[2], 255]);
+        for v in i.tilt {
+            out.extend(v.to_le_bytes());
+        }
     }
 }
 
@@ -162,9 +187,20 @@ impl Surface for TreeScene {
         let timeline = self.world.as_ref().map(|w| w.timeline);
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
         let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
+        let standing = timeline.map_or(0.0, |tl| tl.standing(s));
         let mut settled = true;
+        if let Some(snow) = self.snow.as_mut() {
+            if self.reduce {
+                snow.settle();
+            } else if standing >= 0.0 {
+                snow.advance((standing / TICK) as u32);
+            }
+            settled = snow.stopped();
+            if settled && self.rested.0 != snow.grain_count() {
+                self.rested = (snow.grain_count(), snow.perched());
+            }
+        }
         if let Some(world) = self.world.take() {
-            settled = s >= world.snow_ends();
             let snow = match stage {
                 Stage::Calendar | Stage::Highlight => "waiting",
                 _ if settled => "settled",
@@ -177,7 +213,11 @@ impl Surface for TreeScene {
         let mut drawn = [0u32; 3];
         let mut data = Vec::new();
         let uniforms = self.world.as_ref().map(|world| {
-            let posed = world.pose(t, s);
+            let mut posed: Posed = world.pose(t, s);
+            if let Some(snow) = self.snow.as_ref().filter(|_| standing >= 0.0) {
+                let between = if self.reduce { 1.0 } else { (standing / TICK).fract() };
+                world.pose_snow(snow, between, &mut posed);
+            }
             for (n, list) in [&posed.blocks, &posed.balls, &posed.stars]
                 .into_iter()
                 .enumerate()
@@ -311,7 +351,8 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Gpu {
         immediate_size: 0,
     });
     let attributes = wgpu::vertex_attr_array![
-        0 => Float32x3, 1 => Float32, 2 => Float32, 3 => Float32, 4 => Float32, 5 => Unorm8x4
+        0 => Float32x3, 1 => Float32, 2 => Float32, 3 => Float32, 4 => Float32, 5 => Unorm8x4,
+        6 => Float32x2
     ];
     let instances = [Some(wgpu::VertexBufferLayout {
         array_stride: STRIDE,

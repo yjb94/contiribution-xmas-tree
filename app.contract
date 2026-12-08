@@ -40,6 +40,10 @@ shape Drawn
   ornaments: number
   days: number
   flakes: number
+  dropped: number
+  grains: number
+  perched: number
+  split: number
   snow: string
 
 keyframes fall
@@ -61,10 +65,11 @@ component App
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
+  derive lying = drawn.snow == "settled" ? `settled as ${count(drawn.grains, "grain", "grains")} of snow, ${drawn.perched} on the tree` : "falling"
   derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
     : drawn.stage == "highlight" ? `The ${count(drawn.ornaments, "busiest day lights", "busiest days light")} up as ornaments`
     : drawn.stage == "gathering" ? "The green days gather into a tree"
-    : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes, "snowflake", "snowflakes")} ${drawn.snow == "settled" ? "on the ground" : "falling"}`
+    : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes + drawn.dropped, "snowflake", "snowflakes")} ${lying}`
     : "")
   mutation found as shape Found then afterFind
 

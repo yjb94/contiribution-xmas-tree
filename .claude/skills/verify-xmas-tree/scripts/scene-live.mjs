@@ -121,6 +121,13 @@ function ornamentDays(days) {
   return green.sort((a, b) => b.count - a.count || b.i - a.i).slice(0, green.length ? Math.max(1, Math.floor(green.length * 0.05)) : 0);
 }
 
+// The days that must become snow, from the requirement: the year's last 365 - green empty days.
+function snowDays(days) {
+  const green = days.filter((d) => d.count > 0).length;
+  const empty = days.filter((d) => d.count === 0);
+  return empty.slice(Math.max(0, empty.length - Math.max(0, 365 - green)));
+}
+
 // The squares in a screenshot of the calendar: every patch of pixels apart from the sky, by its
 // centre and the colour there.
 function squaresIn(image) {
@@ -177,15 +184,25 @@ function judgeCalendar(image, days, gridColours) {
   };
 }
 
-// Pixels that differ, leaving out snow: falling flakes are wherever they are.
+// Pixels that differ, leaving out snow: falling flakes are wherever they are. A flake's soft edge
+// and a grain's antialiased one blend into what is behind them, so 3 px around the snow count as it.
 const snowish = (rgb, i) => Math.min(rgb[i], rgb[i + 1], rgb[i + 2]) >= 100 && Math.max(rgb[i], rgb[i + 1], rgb[i + 2]) - Math.min(rgb[i], rgb[i + 1], rgb[i + 2]) <= 16;
 const differingBesidesSnow = (a, b) => {
+  const { width, height } = a, reach = 3;
+  const near = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 3;
+      if (!snowish(a.rgb, i) && !snowish(b.rgb, i)) continue;
+      for (let v = Math.max(0, y - reach); v <= Math.min(height - 1, y + reach); v++) near.fill(1, v * width + Math.max(0, x - reach), v * width + Math.min(width, x + reach + 1));
+    }
+  }
   let n = 0;
-  for (let i = 0; i < a.rgb.length; i += 3) {
-    if (snowish(a.rgb, i) || snowish(b.rgb, i)) continue;
+  for (let p = 0, i = 0; p < near.length; p++, i += 3) {
+    if (near[p]) continue;
     if (Math.max(Math.abs(a.rgb[i] - b.rgb[i]), Math.abs(a.rgb[i + 1] - b.rgb[i + 1]), Math.abs(a.rgb[i + 2] - b.rgb[i + 2])) > TOLERANCE) n++;
   }
-  return n / (a.width * a.height);
+  return n / (width * height);
 };
 
 // Every box of the grid in this page: its colour and centre, read from the DOM the app drew.
@@ -326,6 +343,119 @@ function judgeHighlight(frames, days, layout) {
   };
 }
 
+// A snowflake is a cell of the grid it is seen on. While the calendar is flat in the gathering,
+// each empty day's square whitens where it lies into its flake, the same size: across the middle
+// row of each, its white run must be as wide as the day's square was in the calendar, give or take
+// the 1 px antialiasing can move an edge. Days beside an ornament are left out: its ball covers them;
+// so is any frame where something passes over the square. In 3D a falling flake is a clump of its grains about the
+// tree's cell across (cargo test a_flake_is_about_a_cell_across_and_its_grains_smaller).
+function judgeFlakeSize(frames, calendar, days, layout, cell) {
+  const flakes = snowDays(days);
+  if (!flakes.length) return { ok: true, text: "no empty day becomes a flake, so none to measure" };
+  const gathering = frames.filter((f) => f.stage === "gathering");
+  // The camera starts to turn 1.4 s into the gathering; before then the calendar is flat.
+  const flat = gathering.filter((f) => f.ms - gathering[0].ms < 1200);
+  const like = (image, i, rgb) => [0, 1, 2].every((c) => Math.abs(image.rgb[i + c] - rgb[c]) <= TOLERANCE);
+  // The run of `rgb` across (cx, cy); 0 unless the sky shows within 2 px past both its ends, so a
+  // leaf flying over the square does not cut it short.
+  const sky = [calendar.rgb[0], calendar.rgb[1], calendar.rgb[2]];
+  const run = (image, cx, cy, rgb) => {
+    const at = (x) => (cy * image.width + x) * 3;
+    if (!like(image, at(cx), rgb)) return 0;
+    let left = cx, right = cx;
+    while (left > 0 && like(image, at(left - 1), rgb)) left--;
+    while (right < image.width - 1 && like(image, at(right + 1), rgb)) right++;
+    const near = (x) => [0, 1, 2].some((k) => [0, 1, 2].every((c) => Math.abs(image.rgb[at(x + k * Math.sign(x - cx)) + c] - sky[c]) <= 12));
+    return near(left - 1) && near(right + 1) ? right - left + 1 : 0;
+  };
+  const misses = [];
+  let measured = 0;
+  const widths = [];
+  // A popped ornament stands over its neighbours' squares, so those are left out.
+  const balls = ornamentDays(days);
+  const byBall = (d) => balls.some((b) => Math.abs(b.week - d.week) <= 1 && Math.abs(b.weekday - d.weekday) <= 1);
+  for (const d of flakes.filter((d) => !byBall(d))) {
+    const cx = Math.round(layout.x0 + d.week * layout.pitch), cy = Math.round(layout.y0 + d.weekday * layout.pitch);
+    const i = (cy * calendar.width + cx) * 3;
+    const square = run(calendar, cx, cy, [calendar.rgb[i], calendar.rgb[i + 1], calendar.rgb[i + 2]]);
+    const white = Math.max(0, ...flat.map((f) => run(f.image, cx, cy, SNOW)));
+    if (!white) continue;
+    measured++;
+    widths.push(white - square);
+    if (Math.abs(white - square) > 1) misses.push(`week ${d.week} day ${d.weekday}: ${white} px white against a ${square} px square`);
+  }
+  widths.sort((a, b) => a - b);
+  return {
+    ok: measured > 0 && misses.length === 0,
+    text: `${measured} of ${flakes.length} flakes measured in ${flat.length} flat frames, each as wide as its day's square in the calendar within ${widths[0]} to ${widths.at(-1)} px${misses.length ? `; off: ${misses.slice(0, 3).join(", ")}` : ""} (the tree's cell is ${cell.toFixed(1)} px)`,
+  };
+}
+
+// The flakes the empty days become must not rise on the canvas while the calendar turns into the
+// tree. Each snow day's own box of the calendar, a day's distance across, is watched through the
+// gathering: in every two frames in a row where its flake shows whole (at least 85 % of the most
+// white it ever shows, so a leaf flying over it does not count), the centre of its white may not go
+// up more than the limit. The limit is the larger of 1.5 px and 15 % of a day's distance: a whole
+// disc's centre moves by well under a pixel as its edge is antialiased and its shading comes in as
+// the camera turns, while a rise has to be a quarter of a day and more to show.
+function judgeNoRise(frames, days, layout) {
+  const flakes = snowDays(days);
+  if (!flakes.length) return { ok: true, text: "no empty day becomes a flake, so none to follow" };
+  const gathering = frames.filter((f) => f.stage === "gathering");
+  const half = layout.pitch / 2, limit = Math.max(1.5, 0.15 * layout.pitch);
+  let steps = 0, worst = 0, at = null;
+  for (const d of flakes) {
+    const cx = layout.x0 + d.week * layout.pitch, cy = layout.y0 + d.weekday * layout.pitch;
+    const seen = gathering.map((f) => {
+      let n = 0, sy = 0;
+      for (let y = Math.ceil(cy - half); y < cy + half; y++) {
+        for (let x = Math.ceil(cx - half); x < cx + half; x++) {
+          if (snowish(f.image.rgb, (y * f.image.width + x) * 3)) { n++; sy += y; }
+        }
+      }
+      return { n, y: n ? sy / n : 0, ms: f.ms };
+    });
+    const most = Math.max(...seen.map((v) => v.n));
+    if (most < 0.5 * layout.pitch ** 2) continue;
+    let before = null;
+    for (const v of seen) {
+      if (v.n < 0.85 * most) { before = null; continue; }
+      if (before) {
+        steps++;
+        if (before.y - v.y > worst) { worst = before.y - v.y; at = `${v.ms} ms, week ${d.week} day ${d.weekday}`; }
+      }
+      before = v;
+    }
+  }
+  return {
+    ok: steps >= 10 && worst <= limit,
+    text: `${steps} frame-to-frame steps of ${flakes.length} flakes over ${gathering.length} gathering frames; the largest rise ${worst.toFixed(2)} px${at ? ` (${at})` : ""}, limit ${limit.toFixed(1)} px`,
+  };
+}
+
+// The page's own frame intervals over `ms`, taken while nothing else drives the page.
+const FRAME_TIMES = (ms) => `new Promise((done) => { const t = []; const began = performance.now();
+  const step = (now) => { t.push(now); if (now - began < ${ms}) requestAnimationFrame(step); else done(t.slice(1).map((v, i) => v - t[i])); };
+  requestAnimationFrame(step); })`;
+const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(q * values.length))];
+
+// Snow that lies up on the tree rather than on the ground: snow pixels more than half a cell above
+// the lowest leaf pixel.
+function snowOnBranches(image, cell) {
+  let lowestLeaf = -1;
+  for (let i = 0; i < image.rgb.length; i += 3) {
+    const [r, g, b] = [image.rgb[i], image.rgb[i + 1], image.rgb[i + 2]];
+    if (g > r + 30 && g > b + 10) lowestLeaf = Math.max(lowestLeaf, Math.floor(i / 3 / image.width));
+  }
+  let n = 0;
+  for (let i = 0; i < image.rgb.length; i += 3) {
+    if (Math.floor(i / 3 / image.width) < lowestLeaf - cell / 2 && [0, 1, 2].every((c) => Math.abs(image.rgb[i + c] - SNOW[c]) <= TOLERANCE)) n++;
+  }
+  return { n, lowestLeaf };
+}
+
+const RESTING = /(\d+) snowflakes? settled as (\d+) grains? of snow, (\d+) on the tree/;
+
 // Polls the scene's description until it matches; the scene announces its state, so nothing
 // here waits a fixed time.
 async function until(page, pattern, seconds) {
@@ -337,11 +467,11 @@ async function until(page, pattern, seconds) {
   return null;
 }
 
-// Where the snow's lit faces are in a screenshot: how many pixels and their mean position.
+// Where the snow is in a screenshot, lit or in shade: how many pixels and their mean position.
 function snowIn(image) {
   let n = 0, x = 0, y = 0, top = Infinity;
   for (let i = 0; i < image.rgb.length; i += 3) {
-    if ([0, 1, 2].every((c) => Math.abs(image.rgb[i + c] - SNOW[c]) <= TOLERANCE)) {
+    if (snowish(image.rgb, i)) {
       const p = i / 3;
       n++; x += p % image.width; y += Math.floor(p / image.width); top = Math.min(top, Math.floor(p / image.width));
     }
@@ -424,6 +554,12 @@ async function withWebGpu() {
     for (const f of intro) savePng(path.join(OUT, "10-frames", `${String(f.ms).padStart(5, "0")}ms-${f.stage || "none"}.png`), f.image);
     const busyWhileGathering = gathering.every((f) => f.busy === "true") && end?.busy === "false";
     console.log("intro (ms: stage):", announced.map((f) => `${f.ms}: ${f.stage}`).join(", "));
+    const treeAt = Date.now();
+    const cell = box.width / grid[0].length;
+    const size = calendar ? judgeFlakeSize(intro, calendar.image, days, year.layout, cell) : { ok: false, text: "no calendar frame" };
+    judge(size.ok, `18. a snowflake is a cell across: ${size.text}`);
+    const rise = calendar ? judgeNoRise(intro, days, year.layout) : { ok: false, text: "no calendar frame" };
+    judge(rise.ok, `20. the empty days' flakes do not rise while the calendar turns into the tree: ${rise.text}`);
 
     const stats = await page.ev(STATS);
     const falling = await until(page, /snowflakes? falling/, 10);
@@ -435,20 +571,40 @@ async function withWebGpu() {
       if (snowIn(image).n > 0) before = image; else await sleep(100);
     }
     if (before) savePng(path.join(OUT, "6-snow-falling.png"), before);
-    await sleep(250);
-    const later = await shot(page, box);
+    // A run of frames as the snow comes down, to look at by eye: 6-frames/.
+    fs.mkdirSync(path.join(OUT, "6-frames"));
+    const fallFrom = Date.now();
+    let later = before;
+    for (let i = 0; i < 24 && before; i++) {
+      later = await shot(page, box);
+      savePng(path.join(OUT, "6-frames", `${String(Date.now() - fallFrom).padStart(5, "0")}ms.png`), later);
+    }
+    const fallMs = Date.now() - fallFrom;
     const moved = before ? differing(before, later) : 0;
     const green = stat(stats, "Green days"), snowy = stat(stats, "Snowy days");
     judge(flakes === 365 - green && flakes === snowy && moved > 0,
-      `6. snow falls in the scene: ${flakes} snowflakes for 365 - ${green} green days (Snowy days: ${snowy}); ${percent(moved)} of pixels changed in 250 ms while falling (6-snow-falling.png)`);
+      `6. snow falls in the scene: ${flakes} snowflakes for 365 - ${green} green days (Snowy days: ${snowy}); ${percent(moved)} of pixels changed in ${fallMs} ms while falling (6-snow-falling.png, 6-frames/)`);
+    const intervals = await page.ev(FRAME_TIMES(5000));
+    console.log(`frame intervals while the snow falls, ${intervals.length} frames over 5 s: median ${quantile(intervals, 0.5).toFixed(1)} ms, 95th percentile ${quantile(intervals, 0.95).toFixed(1)} ms, longest ${Math.max(...intervals).toFixed(1)} ms`);
     const announcedBalls = Number((await page.ev(DESCRIPTION)).match(/(\d+) ornaments?/)?.[1]);
     const expectedBalls = ornamentDays(days);
     judge(announcedBalls === expectedBalls.length,
       `15. the ornaments are the biggest days: the scene hangs ${announcedBalls} for ${days.filter((d) => d.count > 0).length} green days, 5 % rounded down and at least one is ${expectedBalls.length} (counts ${expectedBalls.map((d) => d.count).join(", ")})`);
-    const landed = await until(page, /snowflakes? on the ground/, 40);
+    const landed = await until(page, RESTING, 90);
+    const stoppedAfter = Date.now() - treeAt;
     const start = await settled(page, box, "1-3d.png");
     judge(landed !== null && start !== null,
-      `7. the snow settles and the scene stops: announced "${landed}", then two screenshots 150 ms apart were identical`);
+      `7. the snow settles and the scene stops: announced "${landed}" ${stoppedAfter} ms after the tree stood, then two screenshots 150 ms apart were identical`);
+    const [, restingFlakes, grains, perched] = (landed?.match(RESTING) ?? []).map(Number);
+    const branches = start ? snowOnBranches(start, cell) : { n: 0 };
+    const counted = grains === restingFlakes * 8 && restingFlakes === flakes;
+    // A year with few flakes may by chance put none on the tree; the tap check drops some on it.
+    const expectation = green === 0 ? "no leaves, only the trunk, so snow on it is not required"
+      : flakes < 20 ? `${flakes} flakes are too few to require snow on the tree here`
+      : "snow must lie on the tree";
+    const onTree = green === 0 || flakes < 20 || (perched > 0 && branches.n > 0);
+    judge(counted && onTree,
+      `17. the snow lands on the tree and the ground in grains: ${grains} grains for ${restingFlakes} flakes x 8, ${perched} of them on the tree; ${branches.n} snow pixels above the lowest leaves in 1-3d.png; ${expectation}`);
     const colours = new Set();
     for (let i = 0; i < start.rgb.length; i += 3) colours.add((start.rgb[i] << 16) | (start.rgb[i + 1] << 8) | start.rgb[i + 2]);
     judge(colours.size > 1, `1. the 3D canvas is drawn: ${colours.size} distinct colours (1-3d.png)`);
@@ -472,7 +628,7 @@ async function withWebGpu() {
     }
     await page.ev(`document.head.append(Object.assign(document.createElement("style"), { textContent: '[data-testid="grid"] > :not([data-testid="scene"]) { visibility: hidden !important; }' }))`);
     await shot(page, await page.ev(rect("scene")), "11-reduced.png");
-    judge(seen.size === 1 && seen.has("tree") && /on the ground/.test(first),
+    judge(seen.size === 1 && seen.has("tree") && RESTING.test(first),
       `11. Reduce Motion skips the intro: stages announced ${JSON.stringify([...seen])}, the first "${first}" (11-reduced.png)`);
   } finally {
     await page.close();

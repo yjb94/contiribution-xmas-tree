@@ -69,6 +69,9 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.days == 365
   expect state drawn.flakes == 108
   expect state drawn.snow == "settled"
+  expect state drawn.split == 8
+  expect state drawn.grains == 864
+  expect state drawn.perched >= 1
   expect tree missing "tree-flake-f0"
 
 test "the tree opens on the year's calendar and gathers into a tree"
@@ -112,6 +115,8 @@ test "Reduce Motion opens on the finished tree with its snow down"
   expect state drawn.stage == "tree"
   expect state drawn.snow == "settled"
   expect state drawn.flakes == 361
+  expect state drawn.grains == 2888
+  expect state drawn.dropped == 0
 
 test "another user's tree opens on its calendar again"
   type "username" "octo"

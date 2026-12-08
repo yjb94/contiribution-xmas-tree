@@ -55,6 +55,27 @@ struct Instance {
   // how far it takes on the calendar's flat look: a block inset and rounded as a day's square, a ball flattened into a disc
   @location(4) boxed: f32,
   @location(5) rgb: vec4f,
+  // a block tipped, after its spin, by y radians about the level axis x radians round from across: a grain of snow tumbling
+  @location(6) tilt: vec2f,
+}
+
+// Turned about the vertical by `spin`, then tipped about a level axis (Rodrigues).
+fn turning(spin: f32, tilt: vec2f) -> mat3x3f {
+  let s = sin(spin);
+  let c = cos(spin);
+  let yaw = mat3x3f(vec3f(c, 0.0, -s), vec3f(0.0, 1.0, 0.0), vec3f(s, 0.0, c));
+  let a = vec3f(cos(tilt.x), 0.0, sin(tilt.x));
+  let k = mat3x3f(vec3f(0.0, a.z, 0.0), vec3f(-a.z, 0.0, a.x), vec3f(0.0, -a.x, 0.0));
+  let tip = mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)) + k * sin(tilt.y) + (k * k) * (1.0 - cos(tilt.y));
+  return tip * yaw;
+}
+
+// The light on a face turned toward `normal`: each face's shade where it faces along an axis, between them by how far it does.
+fn shade(normal: vec3f) -> f32 {
+  let n2 = normal * normal;
+  return n2.x * select(SHADES[1], SHADES[0], normal.x > 0.0)
+    + n2.y * select(SHADES[3], SHADES[2], normal.y > 0.0)
+    + n2.z * select(SHADES[5], SHADES[4], normal.z > 0.0);
 }
 
 struct Block {
@@ -76,9 +97,10 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   if (offset.y < 0.0) {
     offset.y -= b.below * (1.0 - progress);
   }
+  let turn = turning(b.spin, b.tilt);
   var out: Block;
-  out.at = view.matrix * vec4f(b.centre + offset, 1.0);
-  out.color = b.rgb.rgb * mix(SHADES[face], 1.0, progress);
+  out.at = view.matrix * vec4f(b.centre + turn * offset, 1.0);
+  out.color = b.rgb.rgb * mix(shade(turn * NORMALS[face]), 1.0, progress);
   out.face = corner * side;
   out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
   return out;
