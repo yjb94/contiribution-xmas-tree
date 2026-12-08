@@ -1,6 +1,6 @@
 # Contribution tree
 
-사용자명을 제출하면 앱은 곧바로 `/tree?userName=<name>`으로 이동하고(이름이 입력창에서 바의 제목으로 난다), 거기서 GitHub의 1년치 contribution을 가져온다. WebGPU 캔버스는 먼저 1년치 잔디 표를 보여 준다. 그다음 가장 바쁜 날들이 제자리에서 튀어 올라 오너먼트 공이 되고, 잔디 표가 바 바로 밑으로 올라가 하늘이 되는 동안 초록 날들이 자기 칸으로 떨어져 3D 블록 트리가 된다. 트리는 green day 하나가 잎 하나인 3~5단 전나무이고, 각 날은 그 날의 단계 색 그대로 진할수록 그늘진 자리에 놓인다. 하늘에 남은 빈 날은 작은 큐브 13개로 된 눈 결정으로 풀려 바람을 타고 내리고, 트리와 땅에 닿으면 알갱이로 흩어져 쌓인다. 트리가 선 뒤 캔버스를 탭하면 그 자리에서 눈송이 6개가 내린다. 바에는 `@<name>`과 contribution 총합 하나만 있다. green day와 빈 날은 장면이 보여 준다.
+사용자명을 제출하면 앱은 곧바로 `/tree?userName=<name>`으로 이동하고(이름이 입력창에서 바의 제목으로 난다), 거기서 GitHub의 1년치 contribution을 가져온다. WebGPU 캔버스는 답을 기다리지 않고 1년치 빈 잔디 표를 물결로 깐다. 답이 오면 초록 날이 같은 물결로 튀어나오고, 가장 바쁜 날들이 제자리에서 튀어 올라 오너먼트 공이 되고, 잔디 표가 바 바로 밑으로 올라가 하늘이 되는 동안 초록 날들이 자기 칸으로 떨어져 3D 블록 트리가 된다. 트리는 green day 하나가 잎 하나인 3~5단 전나무이고, 각 날은 그 날의 단계 색 그대로 진할수록 그늘진 자리에 놓인다. 하늘에 남은 빈 날은 작은 큐브 13개로 된 눈 결정으로 풀려 바람을 타고 내리고, 트리와 땅에 닿으면 알갱이로 흩어져 쌓인다. 트리가 선 뒤 캔버스를 탭하면 그 자리에서 눈송이 6개가 내린다. 바에는 `@<name>`과 contribution 총합 하나만 있다. green day와 빈 날은 장면이 보여 준다.
 
 ## Sub-features
 
@@ -10,7 +10,7 @@
 - `tree-bar`는 바의 제목에 `@<name>`을, 부제에 `<총합> contributions`(천 단위 쉼표)를 보여 준다. 제목은 데이터 전에 나오고 부제는 데이터가 온 뒤에 나온다.
 - `tree-shape`은 green day 수에 맞춘 3~5단 전나무를 짓는다. 아래 단일수록 넓고, 줄기는 가운데 아래, 별은 꼭대기, 오너먼트는 단의 아랫자락에 있다. green day가 0이면 줄기와 별만 선다.
 - `tree-shading`은 진한 날을 그늘진 칸에, 옅은 날을 빛 쪽 칸에 놓는다. 3D의 뒤쪽 블록도 같은 규칙이다.
-- `tree-intro`는 잔디 표(`calendar`), 오너먼트 튀어 오르기(`highlight`, green day가 없으면 건너뛴다), 모으기(`gathering`)를 거쳐 `tree`가 된다. 그동안의 탭은 무시된다. Reduce Motion이면 눈까지 쌓인 트리로 바로 시작한다.
+- `tree-intro`는 잔디 표 깔기(`calendar`, 답을 기다리는 동안 계속), 초록 날과 오너먼트 튀어 오르기(`highlight`, green day가 없으면 건너뛴다), 모으기(`gathering`, 2D에서는 잔디 표가 정면 그대로 바 밑으로 올라간다)를 거쳐 `tree`가 된다. 그동안의 탭은 무시된다. Reduce Motion이면 눈까지 쌓인 트리로 바로 시작한다.
 - `tree-scene`은 트리를 3D 블록으로 그리고, 오너먼트를 공으로, 별을 입체 별로, 줄기를 땅까지 그린다.
 - `tree-snow`는 `365 - green days`개의 눈송이를 하늘에서 내려 쌓는다.
 - `tree-tap-snow`는 `tree` 단계에서 탭하거나 Enter를 누르면 눈송이 6개를 더한다. 누르고 있으면 0.08초마다 하나씩 더하고, 끌면 포인터를 따라간다. 총량 한도는 없다. 덮인 눈은 굳고, 너무 높은 더미는 밑에서부터 녹는다.
@@ -37,8 +37,9 @@ Preconditions:
 - **딥링크.** `a tree link opens on its own` 테스트가 `at "/tree?userName=octo"`로 열고 `title`과 `total`을 확인한다.
 - **1년치 트리와 눈.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. `total`이 `1,573 contributions`이고, `drawn.days`가 365, `drawn.flakes`가 108(빈 날)이다. 40초 뒤 `drawn.snow`가 `settled`, `drawn.grains`가 108 x 13 = 1404, `drawn.perched`가 1 이상이고 `drawn.view`가 `3d`다. 끝 화면 `web-t9-*.png`를 열어 3D 트리, 입체 별, 공, 줄기, 트리와 땅에 쌓인 눈을 본다.
 - **등장 연출.** 다음 세 테스트가 단계를 단언한다.
-  - `the tree opens on the year's calendar and gathers into a tree`: `calendar`(7칸, 눈 `waiting`)에서 시작해 2.7초 뒤 `gathering`, 다시 5초 뒤 `tree`(눈 `falling`)가 된다.
-  - `the busiest day lights up as an ornament between the calendar and the gathering`: 1.5초 뒤 `highlight`이고 오너먼트가 1개다.
+  - `while GitHub answers, the scene lays the year's calendar down and waits, and the answer pops its days from there`: GitHub 요청을 `hold fetch`로 잡아 두면 장면이 366칸의 빈 잔디 표(`blocks` 0)로 3초 넘게 `calendar`에 머물고, 놓아 주면 7칸이 되어 곧 `highlight`, 1.5초 뒤 `gathering`이 된다.
+  - `the tree opens on the year's calendar and gathers into a tree`: 딥링크는 0.12초 뒤 장면이 열린다. `calendar`(7칸, 눈 `waiting`)에서 시작해 2.7초 뒤 `gathering`, 다시 5초 뒤 `tree`(눈 `falling`)가 된다.
+  - `the busiest day lights up as an ornament between the calendar and the gathering`: 1.5초 뒤 `highlight`이고 오너먼트가 1개다. 물결과 튀기의 모양은 `cargo test`의 `the_calendar_lays_itself_down_in_a_wave_then_its_green_days_pop_in_the_same_wave`, `in_the_flat_view_the_calendar_slides_up_face_on_to_lie_under_the_bar`가 잰다. 눈으로는 `"hold fetch https://api.github.com/graphql" "type username torvalds" "tap submit" "screenshot .exact/evidence/lay.png over 1400 every 100" "release fetch https://api.github.com/graphql" "clock data" "screenshot .exact/evidence/pops.png over 2400 every 150"`의 프레임으로 본다.
   - `a year without a green day goes from its calendar straight to gathering`: green day가 없으면 `highlight` 없이 `gathering`으로 간다.
 - **Reduce Motion.** `Reduce Motion opens on the finished tree with its snow down` 테스트. 열리자마자 `tree`이고 눈송이 361개가 `settled`다. 탭한 눈도 바로 쌓인다(`grains` 4693에서 4771).
 - **탭한 눈.** `tapping the standing tree lets more snow fall on it, and the total stays` 테스트(잔디 표에서의 탭은 무시되고, 트리에서의 탭은 `dropped` 6, 총합은 그대로), `a press held on the standing tree keeps snow falling, and dragging sweeps it along` 테스트(1.6초 누른 채 끌면 `dropped` 15 이상), `Enter on the tree lets snow fall too` 테스트.

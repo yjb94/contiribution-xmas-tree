@@ -1,5 +1,6 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
-//! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
+//! (`view.rs`). It opens on the intro (`intro.rs`): the calendar lays itself down while the app
+//! waits for GitHub, its days pop once the answer comes, and the camera turns from the flat calendar
 //! to the 3D view as the calendar rises into the sky, where it stays while the snow (`snow.rs`)
 //! falls from the sky and settles; then it draws no more frames. Once the tree stands, a tap, or
 //! Enter or Space, drops more snow from the sky. Asked for the flat view, the camera turns to it
@@ -12,7 +13,7 @@ use crate::intro::Stage;
 use crate::scene::Scene;
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::{ease_in_out_cubic, Camera};
-use crate::world::{Look, Posed, World, DROPS, DROP_EVERY, SKY_TOP};
+use crate::world::{Look, Posed, World, DROPS, DROP_EVERY};
 
 /// The calendar's half gap and corner radius, in CSS pixels.
 const GAP: f32 = 0.5;
@@ -24,6 +25,8 @@ const NO_FOG: [f32; 4] = [1e9, 2e9, 0.0, 0.0];
 /// starts from the face that lies on them.
 const TURN: f32 = 0.8;
 const SHOWN: f32 = 0.3;
+/// How far the bar ends above the grid's centre, in grid widths, until the app says.
+const UNDER_BAR: f32 = 0.67;
 
 pub struct TreeScene {
     text: String,
@@ -33,8 +36,10 @@ pub struct TreeScene {
     /// What lay at rest when the snow last stopped: grains, and those on the tree.
     rested: (usize, usize),
     reduce: bool,
-    /// When the intro began, on the frame clock.
+    /// When the intro began, on the frame clock, and when GitHub answered, if the world waits to
+    /// hear it: then, or at the next frame.
     intro_from: Option<f64>,
+    answered: Option<Option<f64>>,
     /// Whether the app asks for the flat view, and the turn toward it: where the last frame's view
     /// stood (0 the 3D view, 1 flat), where the turn began and when, on the frame clock.
     flat: bool,
@@ -44,8 +49,8 @@ pub struct TreeScene {
     /// Where the grid lies on the canvas, which reaches past it: its centre across and down and its
     /// width, as shares of the canvas's; the whole canvas until the app says.
     grid: [f32; 3],
-    /// How high the sky lies on the 3D view, in its clip units: right under the app's bar.
-    sky_top: f32,
+    /// How far the app's bar ends above the grid's centre, in grid widths: the sky lies right under it.
+    under_bar: f32,
     /// The stage, canvas size and placement of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
@@ -70,12 +75,13 @@ impl TreeScene {
             rested: (0, 0),
             reduce: false,
             intro_from: None,
+            answered: None,
             flat: false,
             view: 0.0,
             turn_from: 0.0,
             turn_at: None,
             grid: [0.5, 0.5, 1.0],
-            sky_top: 1.0 - SKY_TOP,
+            under_bar: UNDER_BAR,
             stage: Stage::Calendar,
             canvas: [0.0; 2],
             placed: Placement::WHOLE,
@@ -88,24 +94,39 @@ impl TreeScene {
         }
     }
 
-    fn set_scene(&mut self, text: String) -> Result<(), SurfaceError> {
+    /// The scene the app drew, which came `at_ms` on the frame clock if it says. A tree that the
+    /// calendar was waiting for goes on with the intro from there; any other scene starts it over.
+    fn set_scene(&mut self, text: String, at_ms: Option<f64>) -> Result<(), SurfaceError> {
         let scene = Scene::parse(&text).map_err(SurfaceError)?;
         self.sky = scene.sky.map(|v| v as f32 / 255.0);
-        let world = World::under(&scene, seed(&text), self.sky_top);
+        // The grid is as many cells down as across times this, on the canvas as in the world.
+        let tall = scene.rows as f32 / scene.columns.max(1) as f32;
+        let world = World::under(&scene, seed(&text), 2.0 * self.under_bar / tall);
+        let waited = self.world.as_ref().is_some_and(|w| w.waiting);
+        if !waited {
+            self.intro_from = None;
+            self.stage = Stage::Calendar;
+        }
+        self.answered = (!world.waiting).then_some(if waited { at_ms } else { None });
         self.snow = Some(world.snowfall());
         self.world = Some(world);
         self.rested = (0, 0);
-        self.intro_from = None;
-        self.stage = Stage::Calendar;
         self.presses.clear();
         self.pressed = 0;
         self.text = text;
         Ok(())
     }
 
-    /// Seconds into the intro; it is over already for someone who'd rather not watch it.
+    /// Seconds into the intro; it is over already for someone who'd rather not watch it. The world
+    /// hears GitHub's answer here, at the seconds it came.
     fn seconds(&mut self, now: f64) -> f32 {
         let from = *self.intro_from.get_or_insert(now);
+        if let Some(at) = self.answered.take() {
+            let answered = ((at.unwrap_or(now) - from) / 1000.0) as f32;
+            if let Some(world) = self.world.as_mut() {
+                world.timeline.answer(answered);
+            }
+        }
         if self.reduce {
             f32::INFINITY
         } else {
@@ -396,12 +417,12 @@ impl Surface for TreeScene {
             share(y, "grid y")?,
             share(w, "grid width")?,
         ];
-        // The sky is laid where the bar ends when the scene opens; it is gone once the tree stands.
-        self.sky_top = share(under_bar, "under the bar")?;
+        // The sky is laid where the bar ends when the tree comes; it is gone once the tree stands.
+        self.under_bar = exact_gpu::json::number(under_bar, "under the bar")? as f32;
         let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
-            self.set_scene(scene)?;
+            self.set_scene(scene, at_ms)?;
         }
         if flat != self.flat || opening {
             self.flat = flat;
@@ -451,7 +472,7 @@ impl Surface for TreeScene {
 
         let mut posed = Posed::default();
         let uniforms = self.world.as_ref().map(|world| {
-            posed = world.pose(t, s);
+            posed = world.pose(t, s, view);
             if let Some(snow) = self.snow.as_ref().filter(|_| snowing >= 0.0) {
                 let between = if self.reduce {
                     1.0
@@ -485,7 +506,7 @@ mod tests {
 
     #[test]
     fn asked_for_the_flat_view_the_camera_turns_there_and_back_and_the_world_goes_on() {
-        let text = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
+        let text = "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
         let bind = |scene: &mut TreeScene, flat: bool, at: f64| {
             scene
                 .bind(
@@ -495,7 +516,7 @@ mod tests {
                         Value::Number(0.5),
                         Value::Number(0.5),
                         Value::Number(1.0),
-                        Value::Number(0.97),
+                        Value::Number(UNDER_BAR as f64),
                     ],
                     Some(at),
                 )
@@ -578,13 +599,13 @@ mod tests {
     }
 
     const TREE: &str =
-        "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
+        "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
                         row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
 
     #[test]
     fn a_tap_after_the_snow_has_rested_a_while_drops_its_flakes_where_it_came() {
         let mut scene = TreeScene::new();
-        scene.set_scene(TREE.to_string()).unwrap();
+        scene.set_scene(TREE.to_string(), None).unwrap();
         assert!(scene.snow_to(0.0, 30.0), "the year's snow is down");
         let rested = scene.snow.as_ref().unwrap().seconds();
         // Nothing draws while it rests; then a tap comes in the open sky ten seconds on.
@@ -632,7 +653,7 @@ mod tests {
     #[test]
     fn a_press_held_keeps_snow_falling_where_the_pointer_is_until_it_lets_go() {
         let mut scene = TreeScene::new();
-        scene.set_scene(TREE.to_string()).unwrap();
+        scene.set_scene(TREE.to_string(), None).unwrap();
         scene.snow_to(0.0, 30.0);
         let dropped = |s: &TreeScene| {
             s.snow.as_ref().unwrap().flake_count() - s.world.as_ref().unwrap().snow.len()
@@ -687,7 +708,7 @@ mod tests {
     #[test]
     fn enter_held_keeps_snow_falling_over_the_top_of_the_tree() {
         let mut scene = TreeScene::new();
-        scene.set_scene(TREE.to_string()).unwrap();
+        scene.set_scene(TREE.to_string(), None).unwrap();
         scene.snow_to(0.0, 30.0);
         scene.stage = Stage::Tree;
         let key = |down, repeat| InputEvent::Key {

@@ -5,6 +5,7 @@
 //! ```text
 //! sky 25305d                  the night behind the tree
 //! snow ebedf0                 a snowflake's colour
+//! blank 3a4675                a day's square before its contributions show
 //! axis 20                     the column the rows and the trunk centre on
 //! paint a leaf 9be9a8         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
 //! row ..aab..                 a row of cells from the top, `.` for the sky
@@ -16,6 +17,9 @@
 //! flake 12.5 -0.3 1200 6400 7 centre column, depth from -1 (back) to 1 (front), delay and fall in ms,
 //!                             and the empty day (counted from 0) it falls from, if any
 //! ```
+//!
+//! A scene without rows, axis or flakes is the calendar alone, every day empty: the scene lays it
+//! down while GitHub answers.
 
 pub type Rgb = [u8; 3];
 
@@ -76,6 +80,7 @@ pub struct Flake {
 pub struct Scene {
     pub sky: Rgb,
     pub snow: Rgb,
+    pub blank: Rgb,
     pub axis: usize,
     pub columns: usize,
     pub rows: usize,
@@ -104,6 +109,11 @@ impl Scene {
         }
     }
 
+    /// Whether it is the calendar alone, before the tree is known.
+    pub fn waiting(&self) -> bool {
+        self.columns == 0
+    }
+
     /// The calendar's columns.
     pub fn weeks(&self) -> usize {
         self.days.iter().map(|d| d.week + 1).max().unwrap_or(0)
@@ -117,7 +127,8 @@ impl Scene {
                 .map_err(|e| format!("scene line {}: {e}: {line:?}", n + 1))?;
         }
         let columns = read.grid.first().map_or(0, Vec::len);
-        if columns == 0 || read.grid.iter().any(|r| r.len() != columns) {
+        let waiting = read.grid.is_empty() && read.axis.is_none() && read.flakes.is_empty();
+        if (columns == 0 && !waiting) || read.grid.iter().any(|r| r.len() != columns) {
             return Err("scene: rows of different lengths, or none".into());
         }
         let rows = read.grid.len();
@@ -159,10 +170,13 @@ impl Scene {
         let scene = Scene {
             sky: read.sky.ok_or("scene: no sky")?,
             snow: read.snow.ok_or("scene: no snow")?,
-            axis: read
-                .axis
-                .filter(|&a| a < columns)
-                .ok_or("scene: no axis in the grid")?,
+            blank: read.blank.ok_or("scene: no blank")?,
+            axis: match read.axis {
+                None if waiting => 0,
+                axis => axis
+                    .filter(|&a| a < columns)
+                    .ok_or("scene: no axis in the grid")?,
+            },
             columns,
             rows,
             cells,
@@ -206,6 +220,7 @@ impl Scene {
 struct Reader {
     sky: Option<Rgb>,
     snow: Option<Rgb>,
+    blank: Option<Rgb>,
     axis: Option<usize>,
     /// A paint without a kind colours days only.
     paints: Vec<(char, Option<Kind>, Rgb)>,
@@ -229,6 +244,7 @@ impl Reader {
             [] => {}
             ["sky", hex] => self.sky = Some(rgb(hex)?),
             ["snow", hex] => self.snow = Some(rgb(hex)?),
+            ["blank", hex] => self.blank = Some(rgb(hex)?),
             ["axis", column] => self.axis = Some(number(column)?),
             ["paint", key, kind, hex] => {
                 let key = one(key)?;
@@ -347,7 +363,7 @@ pub(crate) fn rgb(hex: &str) -> Result<Rgb, String> {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\npaint o ornament e53935\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
+    const TEXT: &str = "sky 25305d\nsnow ebedf0\nblank 3a4675\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\npaint o ornament e53935\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
 
     #[test]
     fn reads_every_record() {

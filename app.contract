@@ -28,6 +28,9 @@ shape Tree
   snow: string
   flakes: Flake[]
 
+shape Year
+  scene: string
+
 shape Time
   seed: number
   epochAtZero: number
@@ -137,6 +140,8 @@ component App
   resource home = loadHome() with time.seed as shape Home else empty()
   derive userName = searchParam(top(nav), "userName")
   resource tree = loadTree(userName) with time.seed, time.epochAtZero when userName != "" as shape Tree else empty()
+  // The calendar the scene lays down while GitHub answers.
+  resource year = loadCalendar() with time.epochAtZero as shape Year else empty()
   resource drawn = exactSurface("tree_scene") as shape Drawn
   resource homeDrawn = exactSurface("home_scene") as shape HomeDrawn
   derive shown = tree.userName == userName
@@ -145,9 +150,9 @@ component App
   state gridX = 0
   state gridY = 0
   state gridW = 0
-  // Where the bar's bottom lies on the grid's own scale, 1 at the grid's top and -1 at its bottom: the scene lays its
-  // sky right under the bar there, so the snow starts falling from under it.
-  state underBar = 0.97
+  // How far the bar's bottom lies above the grid's centre, in grid widths: the scene lays its sky right under the bar,
+  // so the snow starts falling from under it. In widths, so it is known before the tree, which sets the grid's height.
+  state underBar = 0.67
   derive onTree = top(nav).name == "tree"
   // The name the form sent failed to load: the tree goes back to the home once the name has landed in its title.
   derive doomed = sent != "" and sent == userName and failed(tree)
@@ -242,8 +247,8 @@ component App
       gridY = (grid.y + grid.height / 2 - screen.y) / screen.height
       gridW = grid.width / screen.width
     let bar = frame("bar")
-    if grid.height > 0
-      underBar = 1 + 2 * (grid.y - bar.y - bar.height) / grid.height
+    if grid.width > 0
+      underBar = (grid.y + grid.height / 2 - bar.y - bar.height) / grid.width
   task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened}`
     change(place)
   action goBack
@@ -359,8 +364,8 @@ component App
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
               // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
               // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
-              if shown and opened and gridW > 0
-                canvas surface=tree_scene(tree.scene, flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
+              if opened and gridW > 0 and not failed(tree) and (shown or year.scene != "")
+                canvas surface=tree_scene((shown ? tree.scene : year.scene), flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
                   inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                   aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told
       view position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")

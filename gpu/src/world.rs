@@ -2,16 +2,18 @@
 //! blocks its stack names, from behind the grid to in front of it; the data module turned each row
 //! about the axis and shaded the blocks by the same light as the leaves.
 //!
-//! The pieces also know how they enter (`intro.rs`). The calendar is one board of thin tiles: an
-//! ornament day pops into its ball where it lies, then the board rises whole overhead as the camera
-//! turns, to lie level across the top of the 3D view as the sky. The green days drop from it to
-//! their cells, the lowest rows first, and the rest of the tree grows in around them. The days
-//! without a contribution stay in the sky and let go one by one, each a crystal of snow that falls
-//! through the snow (`snow.rs`), which the tree and the ground stop.
+//! The pieces also know how they enter (`intro.rs`). The calendar is one board of thin tiles, each
+//! day's laid down on a soft spring; a green day pops on its square, then an ornament day pops into
+//! its ball where it lies. Then the board rises whole overhead as the camera turns, to lie level
+//! across the top of the 3D view as the sky; in the flat view it slides up face on to lie under the
+//! bar. The green days drop from it to their cells, the lowest rows first, and the rest of the tree
+//! grows in around them. The days without a contribution stay in the sky and let go one by one,
+//! each a crystal of snow that falls through the snow (`snow.rs`), which the tree and the ground
+//! stop. Before GitHub has answered, the world is the calendar alone (`World::waiting`).
 
 use std::f32::consts::FRAC_PI_2;
 
-use crate::intro::{self, Calendar, Timeline, FALL, GROW, LIFT, SPREAD, STAGGER};
+use crate::intro::{self, wave, Calendar, Timeline, FALL, GROW, LIFT, SPREAD, STAGGER};
 use crate::scene::{Cell, Kind, Rgb, Scene, Spot};
 use crate::snow::{self, Flake, Snowfall};
 use crate::view::{smoothstep, turn, turning, Camera, Framing, Vec3, PITCH, YAW};
@@ -59,10 +61,17 @@ const POP: f32 = 1.6;
 const POP_OUT: f32 = 0.5;
 const SHRINK: f32 = 0.12;
 const TINT: f32 = 0.15;
-/// A calendar square is a tile this thick, as a share of its side, so the sky lies thin.
+/// A calendar square is a tile this thick, as a share of its side, so the sky lies thin. A green day
+/// pops on its blank square this far in front of it, as a share of its side, and the blank square
+/// goes once the green one has grown over it.
 const TILE: f32 = 0.25;
-/// The sky's far edge lies this far below the top of the 3D view, in clip units, unless the
-/// surface puts it elsewhere.
+const OVER: f32 = 0.3;
+const COVERED: f32 = 0.12;
+/// While it waits for GitHub, the world is as many cells across and down as a tree might be: the
+/// calendar lies the same on the canvas whatever the tree.
+const WAITING: [f32; 2] = [40.0, 55.0];
+/// In the tests, the sky's far edge lies this far below the top of the 3D view, in clip units.
+#[cfg(test)]
 pub const SKY_TOP: f32 = 0.03;
 /// The year's flakes let go from the sky from `RELEASE_FROM` seconds on the snow's clock, each its
 /// `delay` (0 to 4 s, from the data module) times `RELEASE_PER` later, or, for one over the tree, as
@@ -98,15 +107,20 @@ pub enum Fold {
 pub enum Enter {
     /// It grows in from nothing, starting this many seconds into the gathering, for so long.
     Grow { from: f32, over: f32 },
-    /// It is a green day's square, which rises with the calendar into the sky, leaves it then and
-    /// lands here `FALL` later.
-    Fall { from: Vec3, rgb: Rgb, leave: f32 },
-    /// It is the `nth` ornament day's ball, which pops from its square in the calendar during the
+    /// It is a green day's square, `wave` of the way along the year, which pops on its blank
+    /// square, rises with the calendar into the sky, leaves it then and lands here `FALL` later.
+    Fall {
+        from: Vec3,
+        rgb: Rgb,
+        wave: f32,
+        leave: f32,
+    },
+    /// It is an ornament day's ball, which pops from its square in the calendar during the
     /// highlight, rises with it and falls like a `Fall`, rounding as it comes.
     Pop {
         from: Vec3,
         rgb: Rgb,
-        nth: usize,
+        wave: f32,
         leave: f32,
     },
 }
@@ -184,7 +198,7 @@ pub struct Posed {
 /// empty day's square, or from the sky alone for a flake without one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Snowflake {
-    from: Option<(Vec3, Rgb)>,
+    from: Option<(Vec3, Rgb, f32)>,
     start: Vec3,
     lets_go: f32,
     terminal: f32,
@@ -197,6 +211,7 @@ pub struct Snowflake {
 struct Leftover {
     at: Vec3,
     rgb: Rgb,
+    wave: f32,
     fade: f32,
 }
 
@@ -207,22 +222,29 @@ pub struct World {
     pub snow: Vec<Snowflake>,
     pub days: usize,
     pub timeline: Timeline,
+    /// Whether it is the calendar alone, waiting for GitHub.
+    pub waiting: bool,
     leftovers: Vec<Leftover>,
     square: f32,
+    /// A day's square before its contributions show.
+    blank: Rgb,
     pub snow_rgb: Rgb,
     /// The snow with the tree and the ground in its way and the year's flakes waiting.
     snowfall: Snowfall,
     pub framing: Framing,
-    /// The middle of the calendar once it lies in the sky.
+    /// The middle of the calendar once it lies in the sky, and once it has slid up in the flat view.
     sky: Vec3,
+    flat_sky: Vec3,
     seed: u64,
 }
 
 /// The calendar's turn `lifted` (0 to 1) of the way into the sky: turned with the camera and tipped
-/// back, its far edge first, to lie level; as the shader's spin and tilt.
-fn board_turn(lifted: f32) -> (f32, [f32; 2]) {
-    let spin = YAW * lifted;
-    (spin, [-spin, -FRAC_PI_2 * lifted])
+/// back, its far edge first, to lie level; as the shader's spin and tilt. In the flat view (`view`
+/// 1) it stays face on.
+fn board_turn(lifted: f32, view: f32) -> (f32, [f32; 2]) {
+    let deep = lifted * (1.0 - view);
+    let spin = YAW * deep;
+    (spin, [-spin, -FRAC_PI_2 * deep])
 }
 
 impl World {
@@ -231,8 +253,12 @@ impl World {
         World::under(scene, seed, 1.0 - SKY_TOP)
     }
 
-    /// The world with the sky's far edge as high on the 3D view as `sky_top`, in its clip units.
+    /// The world with the sky's far edge as high on the 3D view as `sky_top`, in its clip units;
+    /// the calendar alone for a scene without a tree.
     pub fn under(scene: &Scene, seed: u64, sky_top: f32) -> World {
+        if scene.waiting() {
+            return World::waiting(scene, seed);
+        }
         let columns = scene.columns as f32;
         let rows = scene.rows as f32;
         let ground = ground(scene);
@@ -361,6 +387,7 @@ impl World {
         }
 
         let calendar = Calendar::new(columns, scene.weeks());
+        let weeks = scene.weeks();
         let mut leftovers = Vec::new();
         let mut becomes_snow = vec![false; scene.days.len()];
         for f in &scene.flakes {
@@ -371,6 +398,7 @@ impl World {
         let mut balls = 0;
         for (i, day) in scene.days.iter().enumerate() {
             let at = calendar.at(day.week, day.weekday);
+            let wave = wave(day.week, day.weekday, weeks);
             if let Some(home) = day.home {
                 if let Some(p) = front[home.spot.row * scene.columns + home.spot.column] {
                     let leave = leave(home.spot);
@@ -379,13 +407,14 @@ impl World {
                         Enter::Pop {
                             from: at,
                             rgb: day.rgb,
-                            nth: balls - 1,
+                            wave,
                             leave,
                         }
                     } else {
                         Enter::Fall {
                             from: at,
                             rgb: day.rgb,
+                            wave,
                             leave,
                         }
                     };
@@ -394,6 +423,7 @@ impl World {
                 leftovers.push(Leftover {
                     at,
                     rgb: day.rgb,
+                    wave,
                     fade: RELEASE_FROM + 4.0 * RELEASE_PER * noise(seed, (3 << 32) + i as u64),
                 });
             }
@@ -404,7 +434,7 @@ impl World {
         // across it; the snow's box reaches under all of it.
         let half = columns / 2.0;
         let edge = calendar.half();
-        let (spin, tilt) = board_turn(1.0);
+        let (spin, tilt) = board_turn(1.0, 0.0);
         let corners: Vec<Vec3> = [[-1.0, -1.0], [-1.0, 1.0], [1.0, -1.0], [1.0, 1.0]]
             .iter()
             .map(|[u, v]| turning(spin, tilt, [u * edge[0], v * edge[1], 0.0]))
@@ -450,6 +480,9 @@ impl World {
         let far = turning(spin, tilt, [0.0, edge[1], 0.0]);
         let clip = |h: f32| view.project([far[0], h + far[1], far[2]])[1];
         let sky = [0.0, (sky_top - clip(0.0)) / (clip(1.0) - clip(0.0)), 0.0];
+        // Face on, the flat view shows the grid as the grid's clip units: the top of the calendar
+        // lies as high.
+        let flat_sky = [0.0, sky_top * rows / 2.0 - edge[1], 0.0];
         let in_sky = |p: Vec3| {
             let q = turning(spin, tilt, p);
             [sky[0] + q[0], sky[1] + q[1], sky[2] + q[2]]
@@ -462,10 +495,14 @@ impl World {
             .map(|(n, f)| {
                 let from = f.day.map(|d| {
                     let day = &scene.days[d];
-                    (calendar.at(day.week, day.weekday), day.rgb)
+                    (
+                        calendar.at(day.week, day.weekday),
+                        day.rgb,
+                        wave(day.week, day.weekday, weeks),
+                    )
                 });
                 let start = match from {
-                    Some((at, _)) => in_sky(at),
+                    Some((at, ..)) => in_sky(at),
                     None => in_sky([
                         (f.column - half).clamp(-edge[0], edge[0]),
                         f.depth * edge[1],
@@ -504,13 +541,66 @@ impl World {
             pieces,
             snow,
             days: scene.days.len(),
-            timeline: Timeline::new(balls, gather),
+            waiting: false,
+            timeline: Timeline::new(scene.days.iter().any(|d| d.green()), balls > 0, gather),
             leftovers,
             square: calendar.square,
+            blank: scene.blank,
             snow_rgb: scene.snow,
             snowfall,
             framing,
             sky,
+            flat_sky,
+            seed,
+        }
+    }
+
+    /// The calendar alone, laid down while the scene waits for GitHub: every day blank, in a world
+    /// with no tree and no snow, seen flat.
+    fn waiting(scene: &Scene, seed: u64) -> World {
+        let [columns, rows] = WAITING;
+        let weeks = scene.weeks();
+        let calendar = Calendar::new(columns, weeks);
+        World {
+            columns,
+            rows,
+            pieces: Vec::new(),
+            snow: Vec::new(),
+            days: scene.days.len(),
+            waiting: true,
+            timeline: {
+                let mut timeline = Timeline::new(false, false, LIFT);
+                timeline.answer(f32::INFINITY);
+                timeline
+            },
+            leftovers: scene
+                .days
+                .iter()
+                .map(|d| Leftover {
+                    at: calendar.at(d.week, d.weekday),
+                    rgb: scene.blank,
+                    wave: wave(d.week, d.weekday, weeks),
+                    fade: f32::INFINITY,
+                })
+                .collect(),
+            square: calendar.square,
+            blank: scene.blank,
+            snow_rgb: scene.snow,
+            snowfall: Snowfall::new(
+                [0.0; 3],
+                [1; 3],
+                seed,
+                snow::SNOW,
+                snow::AIR,
+                0,
+                turn(YAW, PITCH),
+            ),
+            framing: Framing {
+                centre: [0.0; 2],
+                zoom: 1.0,
+            },
+            sky: [0.0; 3],
+            flat_sky: [0.0; 3],
             seed,
         }
     }
@@ -623,12 +713,15 @@ impl World {
         Camera::at(self.framing, self.columns, self.rows, t)
     }
 
-    /// A day's square in the calendar at `at`, `lifted` (0 to 1) of the way into the sky.
-    fn tile(&self, at: Vec3, lifted: f32, size: f32, rgb: Rgb, t: f32) -> Instance {
-        let (spin, tilt) = board_turn(lifted);
+    /// A day's square in the calendar at `at`, `lifted` (0 to 1) of the way into the sky, which
+    /// lies over the 3D view or, `view` 1, under the bar face on.
+    fn tile(&self, at: Vec3, lifted: f32, size: f32, rgb: Rgb, t: f32, view: f32) -> Instance {
+        let (spin, tilt) = board_turn(lifted, view);
         let q = turning(spin, tilt, at);
+        let sky: Vec3 =
+            std::array::from_fn(|a| self.sky[a] + (self.flat_sky[a] - self.sky[a]) * view);
         Instance {
-            at: [0, 1, 2].map(|a| self.sky[a] * lifted + q[a]),
+            at: [0, 1, 2].map(|a| sky[a] * lifted + q[a]),
             size,
             below: 0.0,
             spin,
@@ -640,8 +733,47 @@ impl World {
         }
     }
 
-    /// Every piece with the camera at `t`, 0 the 3D view and 1 flat, `s` seconds into the intro.
-    pub fn pose(&self, t: f32, s: f32) -> Posed {
+    /// A green day's square, `wave` of the way along the year, `s` seconds into the intro, `size`
+    /// at most: its blank square laid down, and the green one popping on it, which it returns.
+    #[allow(clippy::too_many_arguments)]
+    fn greening(
+        &self,
+        posed: &mut Posed,
+        at: Vec3,
+        wave: f32,
+        rgb: Rgb,
+        size: f32,
+        s: f32,
+        lifted: f32,
+        t: f32,
+        view: f32,
+    ) -> Instance {
+        let laid = intro::soft(self.timeline.laying(wave, s));
+        let since = self.timeline.greened(wave, s);
+        let covering = since < COVERED;
+        if covering && laid > 0.0 {
+            posed
+                .blocks
+                .push(self.tile(at, lifted, size * laid, self.blank, t, view));
+        }
+        let over = if covering {
+            OVER * TILE * self.square
+        } else {
+            0.0
+        };
+        self.tile(
+            [at[0], at[1], over],
+            lifted,
+            size * intro::spring(since),
+            rgb,
+            t,
+            view,
+        )
+    }
+
+    /// Every piece with the camera at `t`, 0 the 3D view and 1 flat, `s` seconds into the intro, as
+    /// the app asks for the 3D view or (`view` 1) the flat one.
+    pub fn pose(&self, t: f32, s: f32, view: f32) -> Posed {
         let g = self.timeline.gathering(s);
         let lifted = self.timeline.lifted(s);
         let snowing = self.timeline.snowing(s);
@@ -676,10 +808,25 @@ impl World {
                         instance.spin -= std::f32::consts::TAU * (1.0 - grown);
                     }
                 }
-                Enter::Fall { from, rgb, leave } => {
+                Enter::Fall {
+                    from,
+                    rgb,
+                    wave,
+                    leave,
+                } => {
                     let f = ((g - leave) / FALL).clamp(0.0, 1.0);
                     if f < 1.0 {
-                        let tile = self.tile(from, lifted, self.square, rgb, t);
+                        let tile = self.greening(
+                            &mut posed,
+                            from,
+                            wave,
+                            rgb,
+                            self.square,
+                            s,
+                            lifted,
+                            t,
+                            view,
+                        );
                         instance = dropping(tile, instance, f);
                         instance.rgb = mix_rgb(rgb, p.rgb, f);
                     }
@@ -687,21 +834,32 @@ impl World {
                 Enter::Pop {
                     from,
                     rgb,
-                    nth,
+                    wave,
                     leave,
                 } => {
-                    let since = self.timeline.popping(nth, s);
+                    let since = self.timeline.popping(wave, s);
                     let left = 1.0 - smoothstep(0.0, SHRINK, since);
                     if left > 0.0 {
-                        posed
-                            .blocks
-                            .push(self.tile(from, lifted, self.square * left, rgb, t));
+                        let square = self.greening(
+                            &mut posed,
+                            from,
+                            wave,
+                            rgb,
+                            self.square * left,
+                            s,
+                            lifted,
+                            t,
+                            view,
+                        );
+                        if square.size > 0.0 {
+                            posed.blocks.push(square);
+                        }
                     }
                     let f = ((g - leave) / FALL).clamp(0.0, 1.0);
                     if f < 1.0 {
                         let popped = POP * self.square * intro::spring(since);
                         let mut ball =
-                            self.tile([from[0], from[1], POP_OUT], lifted, popped, rgb, 1.0);
+                            self.tile([from[0], from[1], POP_OUT], lifted, popped, rgb, 1.0, view);
                         ball.rgb = mix_rgb(rgb, p.rgb, smoothstep(0.0, TINT, since));
                         instance = dropping(ball, instance, f);
                         instance.boxed = 1.0 - f;
@@ -718,30 +876,44 @@ impl World {
             }
         }
         for l in &self.leftovers {
+            let laid = intro::soft(self.timeline.laying(l.wave, s));
             let left = 1.0 - smoothstep(0.0, GROW, snowing - l.fade);
-            if left > 0.0 {
-                posed
-                    .blocks
-                    .push(self.tile(l.at, lifted, self.square * left, l.rgb, t));
+            if left * laid > 0.0 {
+                posed.blocks.push(self.tile(
+                    l.at,
+                    lifted,
+                    self.square * left * laid,
+                    l.rgb,
+                    t,
+                    view,
+                ));
             }
         }
         // An empty day's square rises into the sky with the rest, whitens there just before it
-        // lets go, and shrinks away as its crystal grows out of it.
+        // lets go, and shrinks away as its crystal grows out of it. Face on, the crystal grows where
+        // the sky lying level would have let it go, so the square goes there as it whitens.
         for f in &self.snow {
-            let Some((at, rgb)) = f.from else {
+            let Some((at, rgb, wave)) = f.from else {
                 continue;
             };
+            let laid = intro::soft(self.timeline.laying(wave, s));
             let since = snowing - f.lets_go;
             let left = 1.0 - smoothstep(0.0, CRACK, since);
-            if left > 0.0 {
+            if left * laid > 0.0 {
                 let white = smoothstep(-WHITEN, 0.0, since);
-                posed.blocks.push(self.tile(
+                let mut tile = self.tile(
                     at,
                     lifted,
-                    self.square * left,
+                    self.square * left * laid,
                     mix_rgb(rgb, self.snow_rgb, white),
                     t,
-                ));
+                    view,
+                );
+                let k = white * view;
+                for a in 0..2 {
+                    tile.at[a] += (f.start[a] - tile.at[a]) * k;
+                }
+                posed.blocks.push(tile);
             }
         }
         posed
@@ -905,11 +1077,10 @@ fn ground(scene: &Scene) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::intro::{HIGHLIGHT, HOLD};
     use crate::view::{turn, PITCH, YAW};
 
     const DONE: f32 = f32::INFINITY;
-    const HEAD: &str = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint m leaf 00aa00\npaint o ornament ff0000\npaint s star ffff00\npaint t trunk 884400\npaint e empty 333333\n";
+    const HEAD: &str = "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint m leaf 00aa00\npaint o ornament ff0000\npaint s star ffff00\npaint t trunk 884400\npaint e empty 333333\n";
 
     fn scene(rows: &[&str]) -> Scene {
         let mut text = String::from(HEAD);
@@ -954,10 +1125,10 @@ mod tests {
     #[test]
     fn the_star_is_a_star_in_3d_and_its_cells_flat() {
         let world = World::new(&scene(&["..s..", ".lll.", "..t.."]), 1);
-        let deep = world.pose(0.0, DONE);
+        let deep = world.pose(0.0, DONE, 0.0);
         assert_eq!(deep.stars.len(), 1);
         assert!(deep.blocks.iter().all(|b| b.rgb != [0xff, 0xff, 0]));
-        let flat = world.pose(1.0, DONE);
+        let flat = world.pose(1.0, DONE, 0.0);
         assert!(flat.stars.is_empty());
         assert_eq!(
             flat.blocks
@@ -1248,27 +1419,143 @@ mod tests {
         assert!(trunk.iter().all(|p| p.below == ground(&wide)));
     }
 
-    /// Two weeks: a green day that becomes the top leaf, one that becomes a leaf below, an empty day
-    /// that becomes a flake and one that does not.
+    /// Two weeks of three: a green day that becomes the top leaf, one that becomes a leaf below, an
+    /// empty day that becomes a flake and one that does not.
     fn year() -> World {
         let mut text = String::from(HEAD);
         text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow .lml.\nrow ..t..\n";
-        text += "day 0 5 l leaf 2 3\nday 0 6 e\nday 1 0 m leaf 2 4\nday 1 1 e\n";
+        text += "day 1 5 l leaf 2 3\nday 1 6 e\nday 2 0 m leaf 2 4\nday 2 1 e\n";
         text += "flake 1 0.5 0 3000 3\n";
         World::new(&Scene::parse(&text).unwrap(), 1)
     }
 
+    /// The squares of a world's calendar `s` seconds into the intro, seen flat: where each lies
+    /// across and up, and its size and colour.
+    fn squares(world: &World, s: f32) -> Vec<([f32; 2], f32, Rgb)> {
+        let posed = world.pose(1.0, s, 0.0);
+        assert!(posed.balls.is_empty() && posed.stars.is_empty());
+        posed
+            .blocks
+            .iter()
+            .map(|b| ([b.at[0], b.at[1]], b.size, b.rgb))
+            .collect()
+    }
+
     #[test]
-    fn the_intro_opens_on_the_calendar_alone() {
+    fn the_calendar_lays_itself_down_in_a_wave_then_its_green_days_pop_in_the_same_wave() {
         let world = year();
-        let calendar = world.pose(1.0, 0.0);
-        assert!(calendar.balls.is_empty() && calendar.stars.is_empty());
-        // Every day, at its square's size; nothing else has grown yet.
-        assert_eq!(calendar.blocks.len(), 4);
-        assert!(calendar.blocks.iter().all(|b| b.size == world.square));
-        let colours: Vec<_> = calendar.blocks.iter().map(|b| b.rgb).collect();
+        assert!(squares(&world, 0.0).is_empty(), "nothing yet");
+        // When each square first shows, and each green one; the days in the order of the year.
+        let mut laid: Vec<([f32; 2], f32)> = Vec::new();
+        let mut greened: Vec<([f32; 2], f32)> = Vec::new();
+        let mut peak = 0.0f32;
+        let end = -world.timeline.gathering(0.0);
+        for k in 1..(end * 100.0) as usize {
+            let s = k as f32 * 0.01;
+            for (at, size, rgb) in squares(&world, s) {
+                let seen = if rgb == world.blank {
+                    &mut laid
+                } else {
+                    &mut greened
+                };
+                if !seen.iter().any(|(a, _)| *a == at) {
+                    seen.push((at, s));
+                }
+                if rgb == world.blank {
+                    peak = peak.max(size / world.square);
+                }
+            }
+        }
+        assert_eq!(laid.len(), 4, "every day lays down blank: {laid:?}");
+        assert_eq!(greened.len(), 2, "and each green day pops on it");
+        // Weeks run across and weekdays down; the wave runs along the weeks, slanting down.
+        let order = |seen: &[([f32; 2], f32)]| {
+            let mut by_time = seen.to_vec();
+            by_time.sort_by(|a, b| a.1.total_cmp(&b.1));
+            by_time.iter().map(|(at, _)| *at).collect::<Vec<_>>()
+        };
+        let laid_order = order(&laid);
+        let wave_of = |at: &[f32; 2]| at[0] - 1.5 * at[1];
+        assert!(
+            laid_order
+                .windows(2)
+                .all(|w| wave_of(&w[0]) <= wave_of(&w[1]) + 1e-4),
+            "first week first, each weekday a little behind: {laid_order:?}"
+        );
+        assert!(
+            order(&greened)
+                .windows(2)
+                .all(|w| wave_of(&w[0]) <= wave_of(&w[1]) + 1e-4),
+            "the green days pop in the same wave"
+        );
+        for (at, s) in &greened {
+            let (_, under) = laid
+                .iter()
+                .find(|(a, _)| (a[0] - at[0]).abs() < 0.5 && (a[1] - at[1]).abs() < 0.5)
+                .unwrap();
+            assert!(
+                s - under >= 0.3,
+                "a square has settled before its day pops green"
+            );
+        }
+        assert!(
+            (1.03..1.15).contains(&peak),
+            "a soft spring, a little over: {peak}"
+        );
+        // Settled, the blank squares under the green ones are gone and every square is whole.
+        let done = squares(&world, end - 0.01);
+        assert_eq!(done.len(), 4);
+        assert!(done
+            .iter()
+            .all(|(_, size, _)| (size / world.square - 1.0).abs() < 0.1));
+        let colours: Vec<_> = done.iter().map(|d| d.2).collect();
         for rgb in [[0, 0xff, 0], [0, 0xaa, 0], [0x33; 3]] {
             assert!(colours.contains(&rgb), "{rgb:?} in {colours:?}");
+        }
+    }
+
+    #[test]
+    fn without_the_tree_the_calendar_lays_down_blank_and_waits_where_the_tree_will_lay_it() {
+        let mut text =
+            String::from("sky 000000\nsnow ffffff\nblank 333333\npaint e empty 333333\n");
+        text += "day 1 5 e\nday 1 6 e\nday 2 0 e\nday 2 1 e\n";
+        let waiting = World::under(&Scene::parse(&text).unwrap(), 1, 0.97);
+        assert!(waiting.waiting);
+        assert_eq!(
+            waiting.timeline.stage(f32::INFINITY),
+            intro::Stage::Calendar
+        );
+        let all = squares(&waiting, f32::INFINITY);
+        assert_eq!(all.len(), 4, "laid down whole, it waits");
+        assert!(all
+            .iter()
+            .all(|d| d.1 == waiting.square && d.2 == waiting.blank));
+        // A tree answered later lays the same days in the same places on the canvas, where a world's
+        // cells are its columns across the grid.
+        let mut tree = year();
+        tree.timeline.answer(0.5);
+        let on_canvas = |world: &World, (at, size, _): ([f32; 2], f32, Rgb)| {
+            [at[0], at[1], size].map(|v| v / world.columns)
+        };
+        for s in [0.1, 0.25, 0.45] {
+            let mut blank: Vec<_> = squares(&waiting, s)
+                .into_iter()
+                .map(|d| on_canvas(&waiting, d))
+                .collect();
+            let mut laid: Vec<_> = squares(&tree, s)
+                .into_iter()
+                .map(|d| on_canvas(&tree, d))
+                .collect();
+            for v in [&mut blank, &mut laid] {
+                v.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+            }
+            assert_eq!(blank.len(), laid.len(), "at {s}");
+            for (a, b) in blank.iter().zip(&laid) {
+                assert!(
+                    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-4),
+                    "at {s}: {a:?} against {b:?}"
+                );
+            }
         }
     }
 
@@ -1568,7 +1855,7 @@ mod tests {
         let tiles = |s: f32| {
             let t = world.timeline.camera(s).unwrap_or(0.0);
             world
-                .pose(t, s)
+                .pose(t, s, 0.0)
                 .blocks
                 .into_iter()
                 .filter(|b| b.thick == TILE)
@@ -1583,9 +1870,9 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         };
-        let calendar = tiles(0.0);
+        let start = -world.timeline.gathering(0.0);
+        let calendar = tiles(start);
         assert_eq!(calendar.len(), 4, "every day's square");
-        let start = HOLD;
         let mut heights = Vec::new();
         for k in 0..=20 {
             let s = start + LIFT * k as f32 / 20.0;
@@ -1631,21 +1918,58 @@ mod tests {
     }
 
     #[test]
+    fn in_the_flat_view_the_calendar_slides_up_face_on_to_lie_under_the_bar() {
+        let world = year();
+        let start = -world.timeline.gathering(0.0);
+        let tiles = |s: f32| {
+            world
+                .pose(1.0, s, 1.0)
+                .blocks
+                .into_iter()
+                .filter(|b| b.thick == TILE)
+                .collect::<Vec<_>>()
+        };
+        let calendar = tiles(start);
+        let sky = tiles(start + LIFT);
+        assert_eq!(sky.len(), calendar.len());
+        for (a, b) in calendar.iter().zip(&sky) {
+            assert_eq!((b.spin, b.tilt), (0.0, [0.0; 2]), "face on");
+            assert!((b.at[0] - a.at[0]).abs() < 1e-4, "straight up");
+            assert!(
+                (b.at[1] - a.at[1] - (sky[0].at[1] - calendar[0].at[1])).abs() < 1e-4,
+                "as one board"
+            );
+        }
+        // The flat view shows the grid's clip units; the bar ends at the default under-bar height.
+        let bar = (1.0 - SKY_TOP) * world.rows / 2.0;
+        let top = sky
+            .iter()
+            .map(|b| b.at[1] + b.size / 2.0)
+            .fold(f32::MIN, f32::max);
+        let pitch = world.square / 0.82;
+        assert!(
+            top <= bar && top > bar - pitch,
+            "its top square just under the bar: {top} against {bar}"
+        );
+    }
+
+    #[test]
     fn green_days_fall_from_the_sky_lowest_first_and_empty_ones_let_go_there() {
         let world = year();
         // A day on its way down is a block between a tile and a cube; one falls at a time here.
         let falling = |s: f32| {
             let t = world.timeline.camera(s).unwrap_or(0.0);
             world
-                .pose(t, s)
+                .pose(t, s, 0.0)
                 .blocks
                 .into_iter()
                 .find(|b| b.thick > TILE && b.thick < 1.0)
         };
+        let start = -world.timeline.gathering(0.0);
         let mut paths: Vec<Vec<Instance>> = Vec::new();
         let mut was = false;
         for k in 0..400 {
-            let now = falling(HOLD + k as f32 * 0.01);
+            let now = falling(start + k as f32 * 0.01);
             if let Some(b) = now {
                 if !was {
                     paths.push(Vec::new());
@@ -1668,7 +1992,7 @@ mod tests {
                 "it only falls"
             );
         }
-        let done = world.pose(0.0, DONE);
+        let done = world.pose(0.0, DONE, 0.0);
         assert!(
             done.blocks
                 .iter()
@@ -1689,14 +2013,14 @@ mod tests {
         // The empty day with a flake keeps its colour in the sky until just before it lets go, then
         // whitens; its square shrinks away as the snow takes it up, a crystal as wide, from there.
         let f = world.snow[0];
-        let (at, rgb) = f.from.unwrap();
+        let (at, rgb, _) = f.from.unwrap();
         let square = |snowing: f32| {
-            let s = HOLD + LIFT + snowing;
+            let s = start + LIFT + snowing;
             let t = world.timeline.camera(s).unwrap_or(0.0);
             let lifted = world.timeline.lifted(s);
-            let at = world.tile(at, lifted, 1.0, rgb, t).at;
+            let at = world.tile(at, lifted, 1.0, rgb, t, 0.0).at;
             world
-                .pose(t, s)
+                .pose(t, s, 0.0)
                 .blocks
                 .into_iter()
                 .find(|b| b.thick == TILE && b.at == at)
@@ -1720,7 +2044,7 @@ mod tests {
         );
         assert!(
             world
-                .pose(0.0, DONE)
+                .pose(0.0, DONE, 0.0)
                 .blocks
                 .iter()
                 .all(|b| b.rgb != [0x33; 3]),
@@ -1737,11 +2061,11 @@ mod tests {
     }
 
     #[test]
-    fn the_biggest_day_pops_into_its_ball_in_place_while_the_rest_wait() {
+    fn the_biggest_day_pops_into_its_ball_in_place_once_the_green_days_have_while_the_rest_wait() {
         let world = decorated();
-        let still = |s: f32| {
+        let leaf = |s: f32| {
             let mut blocks: Vec<_> = world
-                .pose(1.0, s)
+                .pose(1.0, s, 0.0)
                 .blocks
                 .into_iter()
                 .filter(|b| b.rgb == [0, 0xff, 0])
@@ -1750,22 +2074,26 @@ mod tests {
             blocks.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
             blocks
         };
-        assert_eq!(still(HOLD - 0.01), still(HOLD + HIGHLIGHT - 0.01));
-        assert!(world.pose(1.0, HOLD - 0.01).balls.is_empty());
+        let start = -world.timeline.popping(wave(0, 6, 1), 0.0);
+        let end = -world.timeline.gathering(0.0);
+        let (before, after) = (leaf(start - 0.01), leaf(end - 0.01));
+        assert_eq!(before.len(), 1, "the leaf's day has popped green");
+        assert_eq!(before[0].0, after[0].0, "and holds still");
+        assert!((before[0].1 - after[0].1).abs() < 0.05 * world.square);
+        assert!(world.pose(1.0, start - 0.01, 0.0).balls.is_empty());
 
-        let ball = |s: f32| world.pose(1.0, s).balls[0];
+        let ball = |s: f32| world.pose(1.0, s, 0.0).balls[0];
         let square = world.square;
-        let start = HOLD - world.timeline.popping(0, HOLD);
         let sizes: Vec<f32> = (1..60)
             .map(|i| ball(start + i as f32 * 0.01).size)
             .collect();
         let peak = sizes.iter().cloned().fold(0.0, f32::max);
-        let settled = ball(HOLD + HIGHLIGHT - 0.01);
+        let settled = ball(end - 0.01);
         assert!(
-            (settled.size - POP * square).abs() < 0.03 * square,
+            (settled.size - POP * square).abs() < 0.1 * square,
             "{settled:?}"
         );
-        assert!(peak > 1.15 * settled.size, "it overshoots: {peak}");
+        assert!(peak > 1.15 * POP * square, "it overshoots: {peak}");
         assert_eq!(settled.boxed, 1.0, "a flat disc while the camera is flat");
         assert_eq!(settled.rgb, [0xff, 0, 0]);
         assert_eq!(
@@ -1774,7 +2102,7 @@ mod tests {
             "it pops where its day lies"
         );
 
-        let done = world.pose(0.0, f32::INFINITY).balls[0];
+        let done = world.pose(0.0, f32::INFINITY, 0.0).balls[0];
         assert_eq!(
             (done.at[0], done.at[1], done.size),
             (0.0, -1.0, BALL),

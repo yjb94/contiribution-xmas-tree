@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources } from './app.contract.d.ts';
 import { LETTERING } from './constants.ts';
-import { colourOf, generator, GREENS, plant, TRUNK, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
+import { colourOf, EMPTY, generator, GREENS, plant, TRUNK, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
 
 const GITHUB = 'https://api.github.com';
 const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
@@ -12,7 +12,8 @@ const WEEK = 7;
 const FLAKES = 365;
 // The contract's Snow draws a flake this many per cent of the grid across.
 const FLAKE_WIDE = 2.5;
-const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const YEAR_MS = 365 * DAY_MS;
 
 const NIGHT = '#25305d';
 const SNOW = '#ebedf0';
@@ -75,8 +76,20 @@ function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[
   const snowfall = flakes.map(
     (f, i) => `flake ${((f.left + FLAKE_WIDE / 2) / 100) * columns} ${f.depth} ${f.delay} ${f.duration}${i < unborn ? '' : ` ${born[i - unborn]}`}`,
   );
-  const header = [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `axis ${axis}`];
+  const header = [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${EMPTY.slice(1)}`, `axis ${axis}`];
   return [...header, ...paints, ...cells, ...depth, ...days, ...snowfall].join('\n');
+}
+
+// The calendar the tree screen lays down while GitHub answers (gpu/src/scene.rs): the days GitHub answers for, its UTC
+// dates from a year before `now` to `now`, a column per week from Sunday, every one blank.
+function calendar(now: number): string {
+  const first = Math.floor((now - YEAR_MS) / DAY_MS);
+  const count = Math.floor(now / DAY_MS) - first + 1;
+  // 1 January 1970 was a Thursday.
+  const from = (first + 4) % WEEK;
+  const days = Array.from({ length: count }, (_, i) => `day ${Math.floor((from + i) / WEEK)} ${(from + i) % WEEK} e`);
+  const blank = EMPTY.slice(1);
+  return [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${blank}`, `paint e empty ${blank}`, ...days].join('\n');
 }
 
 // GitHub answers a year of days once per user name, so a tree opened again draws at once; a failed answer is
@@ -204,5 +217,6 @@ async function tree(userName: string, seed: number, now: number, native?: Native
 const sources: Sources = {
   loadHome: ([seed], _store, _storage, native) => home(seed, native),
   loadTree: ([userName, seed, now], _store, _storage, native) => tree(userName, seed, now, native),
+  loadCalendar: async ([now]) => ({ scene: calendar(now) }),
 };
 export const answer: Answer = (source, args, store, storage, native) => sources[source](args, store, storage, native);

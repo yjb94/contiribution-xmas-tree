@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 23개를 돌린다.
+- `app.test.contract`의 테스트 24개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -99,7 +99,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - `presented`: 캔버스가 첫 프레임을 냈는지.
 - `stage`: `calendar`, `highlight`, `gathering`, `tree`.
 - `blocks`, `ornaments`.
-- `days`: 잔디 표의 칸 수.
+- `days`: 잔디 표의 칸 수. 답을 기다리는 동안은 366이다.
 - `flakes`: 1년치 눈송이 수.
 - `split`: 눈송이 하나가 풀리는 알갱이 수.
 - `dropped`: 탭, 누름, Enter로 더한 눈송이 수.

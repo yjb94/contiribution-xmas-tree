@@ -194,7 +194,7 @@ test "the scene fills the tree screen under its bar, draws the tree where the bo
   expect state gridW == 1
   expect state gridY >= 0.4
   expect state gridY <= 0.6
-  expect state underBar >= 1
+  expect state underBar >= 0.68
   clock +1000
   expect state drawn.presented == true
 
@@ -210,6 +210,24 @@ test "the tree opens on the year's calendar and gathers into a tree"
   clock +5000
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
+
+test "while GitHub answers, the scene lays the year's calendar down and waits, and the answer pops its days from there"
+  hold fetch "https://api.github.com/graphql"
+  at "/tree?userName=octo"
+  clock data
+  clock +120
+  expect state drawn.stage == "calendar"
+  expect state drawn.days == 366
+  expect state drawn.blocks == 0
+  clock +3000
+  expect state drawn.stage == "calendar"
+  release fetch "https://api.github.com/graphql"
+  clock data
+  clock +100
+  expect state drawn.days == 7
+  expect state drawn.stage == "highlight"
+  clock +1500
+  expect state drawn.stage == "gathering"
 
 test "the busiest day lights up as an ornament between the calendar and the gathering"
   at "/tree?userName=octo"
