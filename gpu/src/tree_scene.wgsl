@@ -59,6 +59,7 @@ struct Instance {
   @location(3) spin: f32,
   // how far it takes on the calendar's flat look: a block inset and rounded as a day's square, a ball flattened into a disc
   @location(4) boxed: f32,
+  // a: 0 for snow, 1 for anything else
   @location(5) rgb: vec4f,
   // a block tipped, after its spin, by y radians about the level axis x radians round from across: a grain of snow tumbling
   @location(6) tilt: vec2f,
@@ -78,13 +79,25 @@ fn turning(spin: f32, tilt: vec2f) -> mat3x3f {
 }
 
 // The light on a face turned toward `normal`: each face's shade where it faces along an axis, between them by how far it
-// does, bluer the further it is out of the light, wholly the night's at half the top's.
-fn shade(normal: vec3f) -> vec3f {
+// does.
+fn light(normal: vec3f) -> f32 {
   let n2 = normal * normal;
-  let s = n2.x * select(SHADES[1], SHADES[0], normal.x > 0.0)
+  return n2.x * select(SHADES[1], SHADES[0], normal.x > 0.0)
     + n2.y * select(SHADES[3], SHADES[2], normal.y > 0.0)
     + n2.z * select(SHADES[5], SHADES[4], normal.z > 0.0);
+}
+
+// A block's face, bluer the further it is out of the light, wholly the night's at half the top's.
+fn shade(normal: vec3f) -> vec3f {
+  let s = light(normal);
   return s * mix(vec3f(1.0), NIGHT_LIGHT, clamp((1.0 - s) * 2.0, 0.0, 1.0));
+}
+
+// Snow scatters the light: its faces keep the blocks' order but stay within SNOW_DARKEST of the top, untinted, so it
+// reads white from every side.
+const SNOW_DARKEST = 0.85;
+fn snow_shade(normal: vec3f) -> vec3f {
+  return vec3f(mix(SNOW_DARKEST, 1.0, (light(normal) - SHADES[3]) / (1.0 - SHADES[3])));
 }
 
 struct Block {
@@ -110,7 +123,9 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   let turn = turning(b.spin, b.tilt);
   var out: Block;
   out.at = view.matrix * vec4f(b.centre + turn * offset, 1.0);
-  out.color = b.rgb.rgb * mix(shade(turn * NORMALS[face]), vec3f(1.0), progress);
+  let normal = turn * NORMALS[face];
+  let lit = select(snow_shade(normal), shade(normal), b.rgb.a > 0.5);
+  out.color = b.rgb.rgb * mix(lit, vec3f(1.0), progress);
   out.face = corner * side;
   out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
   out.fog = clamp((out.at.w - view.fog.x) / (view.fog.y - view.fog.x), 0.0, 1.0);

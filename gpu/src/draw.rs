@@ -155,7 +155,7 @@ fn bytes(instances: &[Instance], out: &mut Vec<u8>) {
         for v in [i.at[0], i.at[1], i.at[2], i.size, i.below, i.spin, i.boxed] {
             out.extend(v.to_le_bytes());
         }
-        out.extend([i.rgb[0], i.rgb[1], i.rgb[2], 255]);
+        out.extend([i.rgb[0], i.rgb[1], i.rgb[2], if i.snow { 0 } else { 255 }]);
         for v in [i.tilt[0], i.tilt[1], i.thick] {
             out.extend(v.to_le_bytes());
         }

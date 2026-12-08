@@ -274,6 +274,7 @@ impl Home {
             rgb,
             tilt: [0.0; 2],
             thick: 1.0,
+            snow: false,
         };
         let mut out = vec![Instance {
             tilt: [0.0, -FRAC_PI_2],
@@ -326,6 +327,7 @@ impl Home {
                 .map(|p| Instance {
                     spin: p.spin,
                     tilt: p.tilt,
+                    snow: true,
                     ..block(p.at, p.size, self.snow)
                 }),
         );

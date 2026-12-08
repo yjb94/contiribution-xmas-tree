@@ -169,6 +169,8 @@ pub struct Instance {
     pub tilt: [f32; 2],
     /// A block's depth before it turns, as a share of its side.
     pub thick: f32,
+    /// Snow, which the light falls on softly.
+    pub snow: bool,
 }
 
 #[derive(Default)]
@@ -590,6 +592,7 @@ impl World {
                     rgb: self.snow_rgb,
                     tilt: p.tilt,
                     thick: 1.0,
+                    snow: true,
                 }),
         );
     }
@@ -611,6 +614,7 @@ impl World {
             rgb,
             tilt,
             thick: TILE,
+            snow: false,
         }
     }
 
@@ -640,6 +644,7 @@ impl World {
                 rgb: p.rgb,
                 tilt: [0.0; 2],
                 thick: 1.0,
+                snow: false,
             };
             match p.enter {
                 Enter::Grow { from, over } => {
