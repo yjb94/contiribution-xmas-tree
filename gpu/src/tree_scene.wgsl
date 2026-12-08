@@ -45,9 +45,12 @@ const CORNERS = array<vec2f, 6>(
   vec2f(-0.5, -0.5), vec2f(0.5, -0.5), vec2f(0.5, 0.5),
   vec2f(-0.5, -0.5), vec2f(0.5, 0.5), vec2f(-0.5, 0.5),
 );
-// The light comes from the upper left, as it does for the leaves' shades: top faces catch the most, the
-// right ones the least of those in view. The flat view shows the front face at full colour.
-const SHADES = array<f32, 6>(0.62, 0.8, 1.0, 0.5, 0.86, 0.6);
+// The light comes from the upper left and a little behind, as it does for the leaves' shades: the top and
+// left faces catch it nearly alike, the front only the night's light, the right the least of those in view
+// (+x, -x, +y, -y, +z, -z). The flat view shows the front face at full colour.
+const SHADES = array<f32, 6>(0.5, 0.95, 1.0, 0.4, 0.6, 0.5);
+// The night's light, #b8c2ff, that the faces out of the light take on, scaled to keep their brightness.
+const NIGHT_LIGHT = vec3f(0.722, 0.761, 1.0) / 0.770;
 
 struct Instance {
   @location(0) centre: vec3f,
@@ -74,12 +77,14 @@ fn turning(spin: f32, tilt: vec2f) -> mat3x3f {
   return tip * yaw;
 }
 
-// The light on a face turned toward `normal`: each face's shade where it faces along an axis, between them by how far it does.
-fn shade(normal: vec3f) -> f32 {
+// The light on a face turned toward `normal`: each face's shade where it faces along an axis, between them by how far it
+// does, bluer the further it is out of the light, wholly the night's at half the top's.
+fn shade(normal: vec3f) -> vec3f {
   let n2 = normal * normal;
-  return n2.x * select(SHADES[1], SHADES[0], normal.x > 0.0)
+  let s = n2.x * select(SHADES[1], SHADES[0], normal.x > 0.0)
     + n2.y * select(SHADES[3], SHADES[2], normal.y > 0.0)
     + n2.z * select(SHADES[5], SHADES[4], normal.z > 0.0);
+  return s * mix(vec3f(1.0), NIGHT_LIGHT, clamp((1.0 - s) * 2.0, 0.0, 1.0));
 }
 
 struct Block {
@@ -105,7 +110,7 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   let turn = turning(b.spin, b.tilt);
   var out: Block;
   out.at = view.matrix * vec4f(b.centre + turn * offset, 1.0);
-  out.color = b.rgb.rgb * mix(shade(turn * NORMALS[face]), 1.0, progress);
+  out.color = b.rgb.rgb * mix(shade(turn * NORMALS[face]), vec3f(1.0), progress);
   out.face = corner * side;
   out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
   out.fog = clamp((out.at.w - view.fog.x) / (view.fog.y - view.fog.x), 0.0, 1.0);
