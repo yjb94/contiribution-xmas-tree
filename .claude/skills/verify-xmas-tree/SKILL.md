@@ -61,7 +61,7 @@ bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.git
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
 - `screenshot <png> over <ms> every <ms>`는 그동안의 프레임을 `<png>.frames/`에 한 장씩 쓰고, `<png>`에는 프레임을 모은 한 장을 쓴다. 등장 연출과 눈이 내리는 모습은 이것으로 본다.
 - 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다.
-- Reduce Motion은 `prefer prefers-reduced-motion reduce`, 화면 크기는 `--size <w>x<h>`, 2배 스크린샷은 `--scale 2`다.
+- Reduce Motion은 `prefer prefers-reduced-motion reduce`, 화면 크기는 `--size <w>x<h>`다. 웹의 스크린샷은 1포인트에 1픽셀이고 `--scale`은 웹에서 거부된다(iOS, macOS 전용).
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
 - `--fail-fetch`가 아닌 구동은 실제 GitHub를 부르므로 `doctor.sh`의 토큰 줄이 `ok`여야 한다. agent에는 응답을 가짜로 넣는 동작이 없다. 가짜 응답이 필요하면 `app.test.contract`에 테스트를 쓰고 `verify --shots`로 끝 화면을 찍는다.
 
