@@ -165,7 +165,7 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.perched >= 1
   expect state drawn.view == "3d"
 
-test "the scene fills the tree screen under its bar and draws the tree where the box grid lies"
+test "the scene fills the tree screen under its bar, draws the tree where the box grid lies and its sky under the bar"
   at "/tree?userName=octo"
   clock data
   clock settle
@@ -177,6 +177,7 @@ test "the scene fills the tree screen under its bar and draws the tree where the
   expect state gridW == 1
   expect state gridY >= 0.4
   expect state gridY <= 0.6
+  expect state underBar >= 1
   clock +1000
   expect state drawn.presented == true
 

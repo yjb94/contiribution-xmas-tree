@@ -139,6 +139,9 @@ component App
   state gridX = 0
   state gridY = 0
   state gridW = 0
+  // Where the bar's bottom lies on the grid's own scale, 1 at the grid's top and -1 at its bottom: the scene lays its
+  // sky right under the bar there, so the snow starts falling from under it.
+  state underBar = 0.97
   derive onTree = top(nav).name == "tree"
   derive still = media.prefersReducedMotion
   // The home is the 3D field while the scene draws or may still; given up on, the 2D home stands in until it draws.
@@ -204,6 +207,9 @@ component App
       gridX = (grid.x + grid.width / 2 - screen.x) / screen.width
       gridY = (grid.y + grid.height / 2 - screen.y) / screen.height
       gridW = grid.width / screen.width
+    let bar = frame("bar")
+    if grid.height > 0
+      underBar = 1 + 2 * (grid.y - bar.y - bar.height) / grid.height
   task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown}`
     change(place)
   action goBack
@@ -278,7 +284,7 @@ component App
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
             background-color="#25305d" color-scheme="dark" color="-exact-label" id="tree-screen" testId="tree"
             // The right of the bar is kept for the corner's controls; the bar lies over the scene.
-            header position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
+            header id="bar" position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
               GlassRound(label="Back", press=goBack, disabled=false, id="back", glass=glass)
                 image "symbol:back" font-size="-exact-title3"
               column flex=1 min-width=0
@@ -303,7 +309,7 @@ component App
               // to them. Both it and the boxes' snow stay as they are while hidden, so neither starts over when it
               // shows again.
               if shown and gridW > 0
-                canvas surface=tree_scene(tree.scene, flat, gridX, gridY, gridW) position="absolute" top=0 left=0 width="100%" height="100%"
+                canvas surface=tree_scene(tree.scene, flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
                   opacity=(flat ? 0 : 1) transition=(still ? "none" : flat ? "opacity 300ms 700ms" : "opacity 300ms")
                   inert=(flat or not drawn.presented) aria-hidden=flat role="application" tabindex=0 aria-label="Let it snow" testId="scene"
                   aria-busy=(drawn.presented and drawn.stage != "tree") aria-description=told

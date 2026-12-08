@@ -12,7 +12,7 @@ use crate::intro::Stage;
 use crate::scene::Scene;
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::{ease_in_out_cubic, Camera};
-use crate::world::{Look, Posed, World, DROPS, DROP_EVERY};
+use crate::world::{Look, Posed, World, DROPS, DROP_EVERY, SKY_TOP};
 
 /// The calendar's half gap and corner radius, in CSS pixels.
 const GAP: f32 = 0.5;
@@ -44,6 +44,8 @@ pub struct TreeScene {
     /// Where the grid lies on the canvas, which reaches past it: its centre across and down and its
     /// width, as shares of the canvas's; the whole canvas until the app says.
     grid: [f32; 3],
+    /// How high the sky lies on the 3D view, in its clip units: right under the app's bar.
+    sky_top: f32,
     /// The stage, canvas size and placement of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
@@ -73,6 +75,7 @@ impl TreeScene {
             turn_from: 0.0,
             turn_at: None,
             grid: [0.5, 0.5, 1.0],
+            sky_top: 1.0 - SKY_TOP,
             stage: Stage::Calendar,
             canvas: [0.0; 2],
             placed: Placement::WHOLE,
@@ -88,7 +91,7 @@ impl TreeScene {
     fn set_scene(&mut self, text: String) -> Result<(), SurfaceError> {
         let scene = Scene::parse(&text).map_err(SurfaceError)?;
         self.sky = scene.sky.map(|v| v as f32 / 255.0);
-        let world = World::new(&scene, seed(&text));
+        let world = World::under(&scene, seed(&text), self.sky_top);
         self.snow = Some(world.snowfall());
         self.world = Some(world);
         self.rested = (0, 0);
@@ -372,9 +375,9 @@ impl Surface for TreeScene {
     }
 
     fn bind(&mut self, inputs: &[Value], at_ms: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene, flat, grid @ ..] = inputs else {
+        let [scene, flat, grid @ .., under_bar] = inputs else {
             return Err(SurfaceError(format!(
-                "expected the scene, whether to view it flat and where the grid lies, not {} inputs",
+                "expected the scene, whether to view it flat, where the grid lies and where the bar ends, not {} inputs",
                 inputs.len()
             )));
         };
@@ -392,6 +395,8 @@ impl Surface for TreeScene {
             share(y, "grid y")?,
             share(w, "grid width")?,
         ];
+        // The sky is laid where the bar ends when the scene opens; it is gone once the tree stands.
+        self.sky_top = share(under_bar, "under the bar")?;
         let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
@@ -489,6 +494,7 @@ mod tests {
                         Value::Number(0.5),
                         Value::Number(0.5),
                         Value::Number(1.0),
+                        Value::Number(0.97),
                     ],
                     Some(at),
                 )

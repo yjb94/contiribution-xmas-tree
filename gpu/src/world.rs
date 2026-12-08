@@ -63,8 +63,9 @@ const SHRINK: f32 = 0.12;
 const TINT: f32 = 0.15;
 /// A calendar square is a tile this thick, as a share of its side, so the sky lies thin.
 const TILE: f32 = 0.25;
-/// The sky's far edge lies this far below the top of the 3D view, in clip units.
-const SKY_TOP: f32 = 0.03;
+/// The sky's far edge lies this far below the top of the 3D view, in clip units, unless the
+/// surface puts it elsewhere.
+pub const SKY_TOP: f32 = 0.03;
 /// The year's flakes let go from the sky from `RELEASE_FROM` seconds on the snow's clock, each its
 /// `delay` (0 to 4 s, from the data module) times `RELEASE_PER` later, or, for one over the tree, as
 /// soon as the tree beneath it will be whole when it gets there if that is later: those whose turn
@@ -228,6 +229,11 @@ fn board_turn(lifted: f32) -> (f32, [f32; 2]) {
 
 impl World {
     pub fn new(scene: &Scene, seed: u64) -> World {
+        World::under(scene, seed, 1.0 - SKY_TOP)
+    }
+
+    /// The world with the sky's far edge as high on the 3D view as `sky_top`, in its clip units.
+    pub fn under(scene: &Scene, seed: u64, sky_top: f32) -> World {
         let columns = scene.columns as f32;
         let rows = scene.rows as f32;
         let ground = ground(scene);
@@ -439,16 +445,11 @@ impl World {
         );
         stand(&pieces, &mut snowfall);
 
-        // The sky's height puts its far edge at the top of the 3D view; the canvas shows a height
-        // in proportion to it.
+        // The sky's height puts its far edge at `sky_top` on the 3D view.
         let view = Camera::at(framing, columns, rows, 0.0);
         let far = turning(spin, tilt, [0.0, edge[1], 0.0]);
         let clip = |h: f32| view.project([far[0], h + far[1], far[2]])[1];
-        let sky = [
-            0.0,
-            (1.0 - SKY_TOP - clip(0.0)) / (clip(1.0) - clip(0.0)),
-            0.0,
-        ];
+        let sky = [0.0, (sky_top - clip(0.0)) / (clip(1.0) - clip(0.0)), 0.0];
         let in_sky = |p: Vec3| {
             let q = turning(spin, tilt, p);
             [sky[0] + q[0], sky[1] + q[1], sky[2] + q[2]]
@@ -1256,6 +1257,24 @@ mod tests {
         let colours: Vec<_> = calendar.blocks.iter().map(|b| b.rgb).collect();
         for rgb in [[0, 0xff, 0], [0, 0xaa, 0], [0x33; 3]] {
             assert!(colours.contains(&rgb), "{rgb:?} in {colours:?}");
+        }
+    }
+
+    #[test]
+    fn the_sky_lies_as_high_on_the_view_as_the_app_asks() {
+        let scene = Scene::parse(YEARS[1].1).unwrap();
+        for top in [0.97, 1.4] {
+            let world = World::under(&scene, 1, top);
+            let view = world.camera(0.0);
+            let highest = world
+                .snow
+                .iter()
+                .map(|f| view.project(f.start)[1])
+                .fold(f32::MIN, f32::max);
+            assert!(
+                highest <= top && highest > top - 0.1,
+                "under {top}, the highest flake starts at {highest}"
+            );
         }
     }
 
