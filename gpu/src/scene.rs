@@ -11,7 +11,8 @@
 //! stack 21 40 aacaa           a cell's (column, row) blocks in the 3D view, back to front: leaves, or trunk
 //!                             for a trunk cell. A leaf's or trunk's front block is the cell's own colour;
 //!                             an ornament's are leaves behind its ball. A cell without one is one block.
-//! day 3 0 a 21 40             week, weekday, paint (leaf or empty), and the cell (column, row) it became, if any
+//! day 3 0 a ornament 21 40    week, weekday, paint (leaf or empty), and for a green day what it became, a
+//!                             leaf or an ornament, at which cell (column, row)
 //! flake 12.5 -0.3 1200 6400 7 centre column, depth from -1 (back) to 1 (front), delay and fall in ms,
 //!                             and the empty day (counted from 0) it falls from, if any
 //! ```
@@ -38,14 +39,26 @@ pub struct Spot {
     pub row: usize,
 }
 
+/// The cell a green day became, a leaf or an ornament.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Home {
+    pub spot: Spot,
+    pub ornament: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Day {
     pub week: usize,
     pub weekday: usize,
     pub rgb: Rgb,
-    /// It had a contribution.
-    pub green: bool,
-    pub home: Option<Spot>,
+    /// Where it went, for a day with a contribution.
+    pub home: Option<Home>,
+}
+
+impl Day {
+    pub fn green(&self) -> bool {
+        self.home.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,20 +171,20 @@ impl Scene {
             flakes: read.flakes,
         };
         for day in &scene.days {
-            if let Some(home) = day.home {
-                if !day.green
-                    || home.column >= columns
-                    || home.row >= rows
-                    || scene.cell(home).is_none()
+            if let Some(Home { spot, ornament }) = day.home {
+                let kind = if ornament { Kind::Ornament } else { Kind::Leaf };
+                if spot.column >= columns
+                    || spot.row >= rows
+                    || scene.cell(spot).map(|c| c.kind) != Some(kind)
                 {
-                    return Err(format!("scene: {day:?} goes to no cell"));
+                    return Err(format!("scene: {day:?} goes to no cell of its kind"));
                 }
             }
         }
         let mut taken = vec![false; scene.days.len()];
         for f in &scene.flakes {
             if let Some(d) = f.day {
-                if scene.days.get(d).is_none_or(|d| d.green)
+                if scene.days.get(d).is_none_or(Day::green)
                     || std::mem::replace(&mut taken[d], true)
                 {
                     return Err(format!("scene: {f:?} falls from no empty day of its own"));
@@ -255,11 +268,18 @@ impl Reader {
             ["day", week, weekday, key, home @ ..] => {
                 let home = match home {
                     [] => None,
-                    [column, row] => Some(Spot {
-                        column: number(column)?,
-                        row: number(row)?,
+                    [role, column, row] => Some(Home {
+                        spot: Spot {
+                            column: number(column)?,
+                            row: number(row)?,
+                        },
+                        ornament: match *role {
+                            "leaf" => false,
+                            "ornament" => true,
+                            other => return Err(format!("a day becomes no {other:?}")),
+                        },
                     }),
-                    _ => return Err("a day's cell is a column and a row".into()),
+                    _ => return Err("a day's cell is a role, a column and a row".into()),
                 };
                 let weekday = number(weekday)?;
                 if weekday >= 7 {
@@ -269,11 +289,13 @@ impl Reader {
                 if !matches!(kind, None | Some(Kind::Leaf)) {
                     return Err("a day is a leaf or empty".into());
                 }
+                if kind.is_some() != home.is_some() {
+                    return Err("a green day, and only a green day, goes to a cell".into());
+                }
                 self.days.push(Day {
                     week: number(week)?,
                     weekday,
                     rgb,
-                    green: kind.is_some(),
                     home,
                 });
             }
@@ -325,7 +347,7 @@ fn rgb(hex: &str) -> Result<Rgb, String> {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\nrow .a.\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a 1 0\nflake 2.5 -0.5 100 5000 0";
+    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\npaint o ornament e53935\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
 
     #[test]
     fn reads_every_record() {
@@ -345,11 +367,23 @@ mod tests {
                 week: 0,
                 weekday: 6,
                 rgb: [0x3a, 0x46, 0x75],
-                green: false,
                 home: None
             }
         );
-        assert_eq!(s.days[1].home, Some(Spot { column: 1, row: 0 }));
+        assert_eq!(
+            s.days[1].home,
+            Some(Home {
+                spot: Spot { column: 1, row: 0 },
+                ornament: false
+            })
+        );
+        assert_eq!(
+            s.days[2].home,
+            Some(Home {
+                spot: Spot { column: 2, row: 0 },
+                ornament: true
+            })
+        );
         assert_eq!(
             s.blocks(Spot { column: 1, row: 0 }),
             vec![[0x21, 0x6e, 0x39], [0x21, 0x6e, 0x39], [0x9b, 0xe9, 0xa8]]
@@ -380,9 +414,30 @@ mod tests {
             ),
             (TEXT.replace("row .b.", "row .c."), "an empty paint"),
             (
-                TEXT.replace("day 1 0 a 1 0", "day 1 0 a 0 0"),
+                TEXT.replace("day 1 0 a leaf 1 0", "day 1 0 a leaf 0 0"),
                 "goes to no cell",
             ),
+            (
+                TEXT.replace("day 1 0 a leaf 1 0", "day 1 0 a ornament 1 0"),
+                "goes to no cell of its kind",
+            ),
+            (
+                TEXT.replace("ornament 2 0", "leaf 2 0"),
+                "goes to no cell of its kind",
+            ),
+            (
+                TEXT.replace("day 1 0 a leaf 1 0", "day 1 0 a"),
+                "only a green day",
+            ),
+            (
+                TEXT.replace("day 0 6 c", "day 0 6 c leaf 1 0"),
+                "only a green day",
+            ),
+            (
+                TEXT.replace("day 1 0 a leaf 1 0", "day 1 0 a 1 0"),
+                "a role, a column and a row",
+            ),
+            (TEXT.replace("a leaf 1 0", "a bauble 1 0"), "becomes no"),
             (TEXT.replace("day 0 6 c", "day 0 7 c"), "weekday 7"),
             (TEXT.replace("flake 2.5 -0.5", "flake 2.5 -1.5"), "flake"),
             (TEXT.replace("5000 0", "5000 1"), "no empty day"),

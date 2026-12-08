@@ -5,6 +5,8 @@ export type Level = 'NONE' | 'FIRST_QUARTILE' | 'SECOND_QUARTILE' | 'THIRD_QUART
 // A day of the year as GitHub's calendar lays it out: a column per week, a row per weekday from Sunday.
 export type Day = { count: number; level: Level; week: number; weekday: number };
 export type Kind = 'leaf' | 'ornament' | 'star' | 'trunk';
+// What a day of the year becomes: a green day is a leaf or an ornament, a day without a contribution snow.
+export type Role = 'leaf' | 'ornament' | 'snow';
 export type Cell = { kind: Kind; color: string };
 export type Spot = readonly [row: number, column: number];
 
@@ -14,9 +16,10 @@ export type Planted = {
   // The column the tree stands on.
   axis: number;
   grid: (Cell | null)[][];
-  // The leaf each green day became.
+  roles: Map<Day, Role>;
+  // The cell each green day became, a leaf or an ornament.
   homes: Map<Day, Spot>;
-  // How dark that leaf's place is, about 0 in full light to 1; the darker the day, the darker its place.
+  // How dark a leaf's place is, about 0 in full light to 1; the darker the day, the darker its place.
   shade: Map<Day, number>;
   // A cell's blocks in the 3D view, back to front, by `row * columns + column`. A leaf or trunk cell
   // missing here is one block of its own colour.
@@ -56,9 +59,12 @@ const CLEAR = 3;
 // all of it from the second. A small crown has no cells to spare for it.
 const UNEVEN = 0.7;
 const UNEVEN_FROM = [12, 36];
-// Ornaments per green day, none on a tree of fewer green days than this.
+// A year's worth of snow: one flake for each of this many days less the green ones.
+export const YEAR = 365;
+// Ornaments per green day, rounded down, and at least one on a tree with leaves. They keep off the crown's
+// top rows, under the star.
 const DECORATION = 0.05;
-const DECORATED_FROM = 10;
+const UNDER_STAR = 2;
 // Light comes from the upper left and a little in front: x right, y up, z toward the viewer.
 const LIGHT = unit([-0.55, 0.7, 0.45]);
 // How far a leaf's shade may stray, so the tones do not lie in clean bands.
@@ -242,7 +248,7 @@ function settle(ranked: Plot[], size: number, spire: number): Plot[] {
 }
 
 // Exactly `size` cells of a crown, its tiers scaled so their outline holds about that many.
-function crown(size: number, next: () => number): { plots: Plot[]; tiers: Tier[]; height: number; edge: number } {
+function crown(size: number, next: () => number): { plots: Plot[]; height: number; edge: number } {
   let height = Math.sqrt(size / 0.27);
   const count = Math.min(5, Math.max(3, Math.round(height / 9)));
   const grains = Array.from({ length: count }, () => ({ hem: wobble(12, next), left: wobble(6, next), right: wobble(6, next) }));
@@ -252,7 +258,7 @@ function crown(size: number, next: () => number): { plots: Plot[]; tiers: Tier[]
   }
   const tiers = tiersFor(height, grains);
   const ranked = rank(tiers, height);
-  return { plots: settle(ranked, size, 0.2 * height), tiers, height, edge: ranked[size - 1].depth };
+  return { plots: settle(ranked, size, 0.2 * height), height, edge: ranked[size - 1].depth };
 }
 
 // The uppermost tier a plot lies in at the crown's edge: an upper tier's hem covers the top of the one below.
@@ -261,37 +267,91 @@ function tierOf(p: Plot, edge: number): number {
   return i >= 0 ? i : p.within.indexOf(p.depth);
 }
 
-// Ornaments hang along each tier's hem, spread across it, more on the wider tiers, never two touching.
-function hang(plots: Plot[], tiers: Tier[], edge: number, count: number, next: () => number): Set<number> {
-  const at = new Map(plots.map((p) => [key(p.x, p.y), p]));
-  const tierAt = new Map(plots.map((p) => [key(p.x, p.y), tierOf(p, edge)]));
-  const chosen = new Set<number>();
-  const free = (p: Plot) => ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => chosen.has(key(p.x + dx, p.y + dy))));
-  const total = tiers.reduce((sum, t) => sum + t.reach, 0);
-  const quotas = tiers.map((t) => (count * t.reach) / total);
-  const given = quotas.map(Math.floor);
-  quotas.map((q, i) => [q - given[i], i]).sort((a, b) => b[0] - a[0]).slice(0, count - given.reduce((a, b) => a + b, 0))
-    .forEach(([, i]) => given[i]++);
-  given.forEach((quota, t) => {
-    // A plot on the hem: what lies below it is not this tier, and it has crown on both sides.
-    const hem = plots.filter((p) => tierAt.get(key(p.x, p.y)) === t && tierAt.get(key(p.x, p.y + 1)) !== t
-      && at.has(key(p.x - 1, p.y)) && at.has(key(p.x + 1, p.y)));
-    const reach = tiers[t].reach;
-    for (let j = 0; j < quota; j++) {
-      const target = reach * 0.85 * (-1 + (2 * j + 1) / quota) + (next() - 0.5) * (reach / quota);
-      const best = hem.filter(free).sort((a, b) => Math.abs(a.x - target) - Math.abs(b.x - target))[0];
-      if (best) chosen.add(key(best.x, best.y));
+// What each day becomes. The green days with the most contributions are the ornaments, the most recent
+// first among equals; the other green days are leaves. The year's last days without a contribution are the
+// snow, as many as a year's worth of flakes allows.
+export function roles(days: Day[]): Map<Day, Role> {
+  const green = days.filter((d) => d.count > 0);
+  const balls = green.length ? Math.max(1, Math.floor(green.length * DECORATION)) : 0;
+  const biggest = days.map((d, i) => ({ d, i })).filter(({ d }) => d.count > 0)
+    .sort((a, b) => b.d.count - a.d.count || b.i - a.i).slice(0, balls).map(({ d }) => d);
+  const empty = days.filter((d) => d.count === 0);
+  const snow = empty.slice(Math.max(0, empty.length - Math.max(0, YEAR - green.length)));
+  const roles = new Map<Day, Role>(green.map((d) => [d, 'leaf']));
+  for (const d of biggest) roles.set(d, 'ornament');
+  for (const d of snow) roles.set(d, 'snow');
+  return roles;
+}
+
+const apart = (a: Plot, b: Plot) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+
+// Cells that sit at the middles of as many equal parts of `cells`, starting from `points`: each part is the
+// cells nearest its centre, and each centre moves to the cell nearest its part's middle until none moves. A
+// centre stays among the cells that share its `place`.
+function relax(cells: Plot[], points: Plot[], place: (p: Plot) => number): Plot[] {
+  for (let round = 0; round < 50 && points.length; round++) {
+    const parts = points.map(() => [] as Plot[]);
+    for (const p of cells) {
+      let near = 0;
+      points.forEach((q, j) => { if (apart(p, q) < apart(p, points[near])) near = j; });
+      parts[near].push(p);
     }
+    const moved = parts.map((part, j) => {
+      if (!part.length) return points[j];
+      const middle = { x: part.reduce((s, p) => s + p.x, 0) / part.length, y: part.reduce((s, p) => s + p.y, 0) / part.length } as Plot;
+      const home = place(points[j]);
+      return cells.filter((p) => place(p) === home).reduce((a, b) => (apart(b, middle) < apart(a, middle) ? b : a));
+    });
+    if (moved.every((p, j) => p === points[j])) break;
+    points = moved;
+  }
+  return points;
+}
+
+// `count` cells spread through a region row by row.
+const sample = (region: Plot[], count: number) => {
+  const rows = [...region].sort((a, b) => a.y - b.y || a.x - b.x);
+  return Array.from({ length: count }, (_, j) => rows[Math.floor(((j + 0.5) * rows.length) / count)]);
+};
+
+// Ornaments spread evenly over the crown. Each tier takes a share as large as its share of the crown, at
+// least one while there are enough to go round, half on each side of the axis; within its tier and side each
+// settles at the middle of an equal part of the crown, so none crowds toward a hem, an edge or another.
+function hang(plots: Plot[], edge: number, count: number, next: () => number): Plot[] {
+  const pool = plots.filter((p) => p.x !== 0 && p.y >= UNDER_STAR);
+  // A crown of a few cells has no tiers or sides to share out.
+  if (pool.length < 4 * count) return apartFrom(plots, relax(plots, sample(plots, Math.min(count, plots.length)), () => 0));
+  const tierAt = new Map(pool.map((p) => [p, tierOf(p, edge)]));
+  const order = [...new Set(tierAt.values())].sort((a, b) => a - b);
+  const sizes = order.map((t) => pool.filter((p) => tierAt.get(p) === t).length);
+  const quotas = sizes.map((n) => (count * n) / pool.length);
+  const given = quotas.map((q) => Math.max(count >= order.length ? 1 : 0, Math.floor(q)));
+  const byRemainder = quotas.map((q, i) => [q - given[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([, i]) => i);
+  for (let k = 0; given.reduce((a, b) => a + b, 0) < count; k++) given[byRemainder[k % order.length]]++;
+  for (let k = order.length - 1; given.reduce((a, b) => a + b, 0) > count; k--) if (given[byRemainder[k]] > 1) given[byRemainder[k]]--;
+  // The tiers whose ornaments do not halve evenly give the extra one to each side in turn.
+  let side = next() < 0.5 ? -1 : 1;
+  const start: Plot[] = [];
+  order.forEach((t, i) => {
+    const extra = given[i] % 2;
+    for (const s of [-1, 1]) {
+      const half = pool.filter((p) => tierAt.get(p) === t && Math.sign(p.x) === s);
+      start.push(...sample(half, Math.min(half.length, Math.floor(given[i] / 2) + (extra && s === side ? 1 : 0))));
+    }
+    if (extra) side = -side;
   });
-  for (const p of [...plots].sort((a, b) => b.y - a.y || Math.abs(b.x) - Math.abs(a.x))) {
-    if (chosen.size >= count) break;
-    if (p.y > 0 && free(p)) chosen.add(key(p.x, p.y));
+  return apartFrom(pool, relax(pool, start, (p) => 2 * tierAt.get(p)! + (p.x > 0 ? 1 : 0)));
+}
+
+// Two middles can still touch: the later one moves to the nearest cell clear of all.
+function apartFrom(cells: Plot[], points: Plot[]): Plot[] {
+  const placed: Plot[] = [];
+  const clear = (p: Plot) => placed.every((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) > 1);
+  for (const p of points) {
+    const near = [...cells].sort((a, b) => apart(a, p) - apart(b, p));
+    placed.push(near.find(clear) ?? near.find((q) => !placed.includes(q))!);
   }
-  for (const p of plots) {
-    if (chosen.size >= count) break;
-    if (p.y > 0) chosen.add(key(p.x, p.y));
-  }
-  return chosen;
+  return placed;
 }
 
 // How far each cell's column of blocks reaches in front and behind in the 3D view: its row turns
@@ -347,12 +407,13 @@ function shading(deep: number[][]) {
 }
 
 export function plant(days: Day[], next: () => number): Planted {
+  const role = roles(days);
   const green = days.filter((d) => d.count > 0);
-  const decorations = green.length >= DECORATED_FROM ? Math.max(1, Math.round(green.length * DECORATION)) : 0;
-  const { plots, tiers, height, edge } = green.length
-    ? crown(green.length + decorations, next)
-    : { plots: [] as Plot[], tiers: [] as Tier[], height: 0, edge: 0 };
-  const balls = plots.length ? hang(plots, tiers, edge, decorations, next) : new Set<number>();
+  const ornaments = green.filter((d) => role.get(d) === 'ornament');
+  const { plots, height, edge } = green.length ? crown(green.length, next) : { plots: [] as Plot[], height: 0, edge: 0 };
+  // The ornament days go to their places left to right in the order of the year, so they fly in without crossing.
+  const hung = hang(plots, edge, ornaments.length, next).sort((a, b) => a.x - b.x || a.y - b.y);
+  const balls = new Set(hung.map((p) => key(p.x, p.y)));
 
   // Everything in crown coordinates first: x columns from the axis, y rows down from the crown's top.
   const parts: { x: number; y: number; kind: Kind }[] = plots.map((p) => ({
@@ -388,11 +449,18 @@ export function plant(days: Day[], next: () => number): Planted {
   const spot = (x: number, y: number): Spot => [y - ground + rows - 1, x + axis];
   const grid = Array.from({ length: rows }, () => Array<Cell | null>(columns).fill(null));
   const colour: Record<Kind, string> = { leaf: '', ornament: '', star: STAR, trunk: TRUNK };
-  let ball = Math.floor(next() * ORNAMENTS.length);
   for (const p of parts) {
     const [r, c] = spot(p.x, p.y);
-    grid[r][c] = { kind: p.kind, color: p.kind === 'ornament' ? ORNAMENTS[ball++ % ORNAMENTS.length] : colour[p.kind] };
+    grid[r][c] = { kind: p.kind, color: colour[p.kind] };
   }
+  const homes = new Map<Day, Spot>();
+  // Side by side, the balls take red and blue in turn.
+  const first = Math.floor(next() * ORNAMENTS.length);
+  hung.forEach((p, i) => {
+    const [r, c] = spot(p.x, p.y);
+    grid[r][c] = { kind: 'ornament', color: ORNAMENTS[(first + i) % ORNAMENTS.length] };
+    homes.set(ornaments[i], [r, c]);
+  });
 
   const deep = depths(grid, axis);
   const dark = shading(deep);
@@ -401,8 +469,8 @@ export function plant(days: Day[], next: () => number): Planted {
     const [r, c] = spot(p.x, p.y);
     return { r, c, dark: dark(c, r, deep[r][c]) + scatter() };
   }).sort((a, b) => b.dark - a.dark || a.r - b.r || a.c - b.c);
-  const byTone = green.map((d, i) => ({ d, i })).sort((a, b) => tone(b.d) - tone(a.d) || a.i - b.i).map(({ d }) => d);
-  const homes = new Map<Day, Spot>();
+  const byTone = green.filter((d) => role.get(d) === 'leaf').map((d, i) => ({ d, i }))
+    .sort((a, b) => tone(b.d) - tone(a.d) || a.i - b.i).map(({ d }) => d);
   const shade = new Map<Day, number>();
   // The least shade each tone was given, darkest tone first: a block behind takes the tone its shade reaches.
   const bands: [number, string][] = [];
@@ -426,7 +494,7 @@ export function plant(days: Day[], next: () => number): Planted {
     }
     stacks.set(r * columns + c, blocks);
   }));
-  return { columns, rows, axis, grid, homes, shade, stacks };
+  return { columns, rows, axis, grid, roles: role, homes, shade, stacks };
 }
 
 export const generator = (a: number) => () => {

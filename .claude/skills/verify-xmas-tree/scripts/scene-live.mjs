@@ -109,9 +109,16 @@ async function capture(page, pattern) {
 function calendarOf(reply) {
   const weeks = reply?.data?.user?.contributionsCollection?.contributionCalendar?.weeks ?? [];
   return weeks.flatMap((w, week) => w.contributionDays.map((d, i) => ({
-    week, weekday: (week === 0 ? 7 - w.contributionDays.length : 0) + i,
+    week, weekday: (week === 0 ? 7 - w.contributionDays.length : 0) + i, count: d.contributionCount,
     level: d.contributionCount > 0 ? (d.contributionLevel === "NONE" ? "FIRST_QUARTILE" : d.contributionLevel) : "NONE",
   })));
+}
+
+// The days that must become ornaments, from the requirement rather than the app's code: the green days with
+// the most contributions, the most recent first among equals, 5 % of them rounded down and at least one.
+function ornamentDays(days) {
+  const green = days.map((d, i) => ({ ...d, i })).filter((d) => d.count > 0);
+  return green.sort((a, b) => b.count - a.count || b.i - a.i).slice(0, green.length ? Math.max(1, Math.floor(green.length * 0.05)) : 0);
 }
 
 // The squares in a screenshot of the calendar: every patch of pixels apart from the sky, by its
@@ -141,7 +148,8 @@ function squaresIn(image) {
 }
 
 // Each day of the reply against the square at its place: the colours must follow the levels,
-// one colour per level and a different one for each.
+// one colour per level and a different one for each, and every level with a day that stays a leaf is a
+// colour of the tree's.
 function judgeCalendar(image, days, gridColours) {
   const squares = squaresIn(image);
   const weeks = Math.max(...days.map((d) => d.week)) + 1;
@@ -158,11 +166,13 @@ function judgeCalendar(image, days, gridColours) {
   }
   const colours = [...byLevel.values()].map((set) => [...set]);
   const onePerLevel = colours.every((c) => c.length === 1) && new Set(colours.flat()).size === colours.length;
-  const greens = [...byLevel].filter(([level]) => level !== "NONE").flatMap(([, set]) => [...set]);
-  const fromTheTree = greens.every((rgb) => gridColours.has(rgb));
+  const balls = new Set(ornamentDays(days).map((d) => `${d.week},${d.weekday}`));
+  const leafy = new Set(days.filter((d) => d.count > 0 && !balls.has(`${d.week},${d.weekday}`)).map((d) => d.level));
+  const greens = [...byLevel].filter(([level]) => leafy.has(level)).flatMap(([, set]) => [...set]);
+  const fromTheTree = greens.length === leafy.size && greens.every((rgb) => gridColours.has(rgb));
   return {
     ok: squares.length === days.length && placed === days.length && onePerLevel && fromTheTree,
-    text: `${squares.length} squares for ${days.length} days in ${weeks} weeks, ${placed} at their week and weekday; colours by level ${JSON.stringify(Object.fromEntries([...byLevel].map(([l, set]) => [l, [...set]])))}, one per level: ${onePerLevel}, green ones are the tree's: ${fromTheTree}`,
+    text: `${squares.length} squares for ${days.length} days in ${weeks} weeks, ${placed} at their week and weekday; colours by level ${JSON.stringify(Object.fromEntries([...byLevel].map(([l, set]) => [l, [...set]])))}, one per level: ${onePerLevel}, green ones with leaves are the tree's: ${fromTheTree}`,
   };
 }
 
@@ -353,6 +363,10 @@ async function withWebGpu() {
     const green = stat(stats, "Green days"), snowy = stat(stats, "Snowy days");
     judge(flakes === 365 - green && flakes === snowy && moved > 0,
       `6. snow falls in the scene: ${flakes} snowflakes for 365 - ${green} green days (Snowy days: ${snowy}); ${percent(moved)} of pixels changed in 250 ms while falling (6-snow-falling.png)`);
+    const announcedBalls = Number((await page.ev(DESCRIPTION)).match(/(\d+) ornaments?/)?.[1]);
+    const expectedBalls = ornamentDays(days);
+    judge(announcedBalls === expectedBalls.length,
+      `15. the ornaments are the biggest days: the scene hangs ${announcedBalls} for ${days.filter((d) => d.count > 0).length} green days, 5 % rounded down and at least one is ${expectedBalls.length} (counts ${expectedBalls.map((d) => d.count).join(", ")})`);
     const landed = await until(page, /snowflakes? on the ground/, 40);
     const start = await settled(page, box, "1-3d.png");
     judge(landed !== null && start !== null,

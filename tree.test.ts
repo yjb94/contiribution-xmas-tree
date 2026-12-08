@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { colourOf, generator, plant, TRUNK, type Cell, type Day, type Level, type Planted } from './tree.ts';
+import { colourOf, generator, plant, roles, TRUNK, type Cell, type Day, type Level, type Planted } from './tree.ts';
 
 const LEVELS: Level[] = ['FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
 const SEEDS = [1, 2, 3, 4, 5, 6];
@@ -16,6 +16,14 @@ function year(green: number, levels: Level[] = LEVELS): Day[] {
 }
 
 const greenOf = (days: Day[]) => days.filter((d) => d.count > 0);
+const ORNAMENTS = ['#E53935', '#2979FF'];
+// The green days with the most contributions, the most recent first among equals: 5 % of them, at least one.
+function biggest(days: Day[]): Day[] {
+  const green = greenOf(days);
+  return green.map((d) => ({ d, at: days.indexOf(d) })).sort((a, b) => b.d.count - a.d.count || b.at - a.at)
+    .slice(0, green.length ? Math.max(1, Math.floor(green.length * 0.05)) : 0).map(({ d }) => d);
+}
+const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const cells = (t: Planted) => t.grid.flatMap((row, r) => row.map((cell, c) => ({ r, c, cell })))
   .filter((x): x is { r: number; c: number; cell: Cell } => x.cell !== null);
 const ofKind = (t: Planted, ...kinds: Cell['kind'][]) => cells(t).filter((x) => kinds.includes(x.cell.kind));
@@ -46,14 +54,19 @@ describe.each(SIZES)('a year with %d green days', (green) => {
   const days = year(green);
   const trees = SEEDS.map((seed) => plant(days, generator(seed)));
 
-  test('has one leaf per green day, each in its own level colour', () => {
+  test('has a cell per green day: its biggest days ornaments, the rest leaves in their level colours', () => {
+    const balls = new Set(biggest(days));
     for (const t of trees) {
-      expect(ofKind(t, 'leaf').length).toBe(green);
+      expect(ofKind(t, 'leaf', 'ornament').length).toBe(green);
+      expect(ofKind(t, 'ornament').length).toBe(balls.size);
       expect(t.homes.size).toBe(green);
       const spots = new Set<string>();
       for (const d of greenOf(days)) {
         const [r, c] = t.homes.get(d)!;
-        expect(t.grid[r][c]).toEqual({ kind: 'leaf', color: colourOf(d) });
+        if (balls.has(d)) {
+          expect(t.grid[r][c]!.kind).toBe('ornament');
+          expect(ORNAMENTS).toContain(t.grid[r][c]!.color);
+        } else expect(t.grid[r][c]).toEqual({ kind: 'leaf', color: colourOf(d) });
         spots.add(`${r},${c}`);
       }
       expect(spots.size).toBe(green);
@@ -127,10 +140,12 @@ describe.each(SIZES)('a year with %d green days', (green) => {
     }
   });
 
-  test('hangs its ornaments on the branches, never two touching', () => {
+  test('hangs its ornaments on the branches, never two touching, red and blue side by side', () => {
     for (const t of trees) {
       const balls = ofKind(t, 'ornament');
-      expect(balls.length).toBe(Math.max(1, Math.round(green * 0.05)));
+      expect(balls.length).toBe(Math.max(1, Math.floor(green * 0.05)));
+      const colours = [...balls].sort((a, b) => a.c - b.c || a.r - b.r).map(({ cell }) => cell.color);
+      colours.forEach((colour, i) => i && expect(colour).not.toBe(colours[i - 1]));
       const leafy = (r: number, c: number) => t.grid[r]?.[c]?.kind === 'leaf';
       for (const { r, c } of balls) {
         expect(leafy(r, c - 1) || leafy(r, c + 1) || leafy(r - 1, c) || leafy(r + 1, c)).toBe(true);
@@ -142,15 +157,42 @@ describe.each(SIZES)('a year with %d green days', (green) => {
     }
   });
 
+  test('spreads its ornaments evenly: every tier, both sides, through each tier and over the whole crown', () => {
+    for (const t of trees) {
+      const balls = ofKind(t, 'ornament');
+      const crown = ofKind(t, 'leaf', 'ornament');
+      // Ornaments `spacing` apart in a lattice would cover the crown.
+      const spacing = Math.sqrt(crown.length / balls.length);
+      const starts = tiers(t).map((tier) => tier[0].row);
+      const tierOf = (r: number) => starts.filter((s) => s <= r).length - 1;
+      if (balls.length >= starts.length) {
+        for (let i = 0; i < starts.length; i++) expect(balls.filter(({ r }) => tierOf(r) === i).length).toBeGreaterThan(0);
+      }
+      expect(Math.abs(balls.filter(({ c }) => c < t.axis).length - balls.filter(({ c }) => c > t.axis).length)).toBeLessThanOrEqual(1);
+      if (balls.length < 3) continue;
+      // Within its tier an ornament is as likely high as low: they do not line its hem.
+      const within = balls.map(({ r }) => {
+        const rows = crown.filter((x) => tierOf(x.r) === tierOf(r)).map((x) => x.r);
+        return (r - mean(rows)) / (Math.max(...rows) - Math.min(...rows) + 1);
+      });
+      expect(Math.abs(mean(within))).toBeLessThan(0.15);
+      const distance = (a: { r: number; c: number }, b: { r: number; c: number }) => Math.hypot(a.r - b.r, a.c - b.c);
+      for (const b of balls) {
+        expect(Math.min(...balls.filter((o) => o !== b).map((o) => distance(o, b)))).toBeGreaterThanOrEqual(0.4 * spacing);
+      }
+      // No part of the crown is far from an ornament.
+      for (const x of crown) expect(Math.min(...balls.map((b) => distance(b, x)))).toBeLessThanOrEqual(1.4 * spacing);
+    }
+  });
+
   test('puts darker days in darker places, darkest away from the light', () => {
     for (const t of trees) {
-      const placed = greenOf(days).map((d) => ({ tone: LEVELS.indexOf(d.level), shade: t.shade.get(d)!, at: t.homes.get(d)! }));
+      const placed = greenOf(days).filter((d) => t.roles.get(d) === 'leaf').map((d) => ({ tone: LEVELS.indexOf(d.level), shade: t.shade.get(d)!, at: t.homes.get(d)! }));
       // Sorted by how dark their places are, the days never get lighter.
       placed.sort((a, b) => b.shade - a.shade);
       for (let i = 1; i < placed.length; i++) expect(placed[i].tone).toBeLessThanOrEqual(placed[i - 1].tone);
 
       // The light comes from the upper left: the right half is darker than the left.
-      const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
       const left = placed.filter((p) => p.at[1] < t.axis).map((p) => p.tone);
       const right = placed.filter((p) => p.at[1] > t.axis).map((p) => p.tone);
       expect(mean(right)).toBeGreaterThan(mean(left));
@@ -200,18 +242,41 @@ describe('a year of even levels', () => {
       front.push(darkness(blocks.at(-1)!));
       back.push(darkness(blocks[0]));
     }
-    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
     expect(mean(back)).toBeGreaterThan(mean(front));
   });
 });
 
 describe('a year with a few green days', () => {
-  test('still makes a tree with a trunk and a star', () => {
+  test('still makes a tree with a trunk, a star and its biggest day an ornament', () => {
     const days = year(8);
     const t = plant(days, generator(1));
-    expect(ofKind(t, 'leaf').length).toBe(8);
+    expect(ofKind(t, 'leaf').length).toBe(7);
+    const [r, c] = t.homes.get(biggest(days)[0])!;
+    expect(t.grid[r][c]?.kind).toBe('ornament');
     expect(ofKind(t, 'trunk').length).toBeGreaterThan(0);
     expect(ofKind(t, 'star').length).toBeGreaterThan(0);
+  });
+});
+
+describe('the days a year becomes', () => {
+  test('its ornaments are the days with the most contributions, the most recent first among equals', () => {
+    const days = year(60);
+    const green = greenOf(days);
+    // The oldest green day has the most; three later ones tie for second, and only two places are left.
+    green[0].count = 50;
+    for (const i of [10, 30, 50]) green[i].count = 20;
+    const role = roles(days);
+    expect(green.filter((d) => role.get(d) === 'ornament')).toEqual([green[0], green[30], green[50]]);
+    expect(green.filter((d) => role.get(d) === 'leaf').length).toBe(57);
+  });
+
+  test('its last days without a contribution are the snow, one for each of 365 days less the green ones', () => {
+    const days = [...year(100), { count: 0, level: 'NONE' as Level, week: 52, weekday: 1 }];
+    const role = roles(days);
+    const snow = days.filter((d) => role.get(d) === 'snow');
+    expect(snow.length).toBe(265);
+    expect(role.has(days[1])).toBe(false);
+    expect(snow.at(-1)).toBe(days.at(-1));
   });
 });
 

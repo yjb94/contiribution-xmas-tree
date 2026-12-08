@@ -133,7 +133,7 @@ pub struct Snowflake {
     phase: f32,
 }
 
-/// A day that neither becomes a leaf nor snow: it fades from the calendar then.
+/// A day without a contribution that does not become snow: it fades from the calendar then.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Leftover {
     at: Vec3,
@@ -267,7 +267,7 @@ impl World {
         }
 
         let calendar = Calendar::new(columns, scene.weeks());
-        let green = scene.days.iter().filter(|d| d.green).count();
+        let green = scene.days.iter().filter(|d| d.green()).count();
         let leave = |k: usize| SPREAD * k as f32 / green.saturating_sub(1).max(1) as f32;
         let mut leftovers = Vec::new();
         let mut becomes_snow = vec![false; scene.days.len()];
@@ -279,22 +279,13 @@ impl World {
         let mut k = 0;
         for (i, day) in scene.days.iter().enumerate() {
             let at = calendar.at(day.week, day.weekday);
-            if day.green {
-                let fly = Enter::Fly {
-                    from: at,
-                    rgb: day.rgb,
-                    leave: leave(k),
-                };
-                match day
-                    .home
-                    .and_then(|h| front[h.row * scene.columns + h.column])
-                {
-                    Some(p) => pieces[p].enter = fly,
-                    None => leftovers.push(Leftover {
-                        at,
+            if let Some(home) = day.home {
+                if let Some(p) = front[home.spot.row * scene.columns + home.spot.column] {
+                    pieces[p].enter = Enter::Fly {
+                        from: at,
                         rgb: day.rgb,
-                        fade: leave(k),
-                    }),
+                        leave: leave(k),
+                    };
                 }
                 k += 1;
             } else if !becomes_snow[i] {
@@ -641,12 +632,12 @@ mod tests {
         assert!(trunk.iter().all(|p| p.below == ground(&wide)));
     }
 
-    /// Two weeks: a green day that becomes the top leaf, one that has no cell, an empty day that
-    /// becomes a flake and one that does not.
+    /// Two weeks: a green day that becomes the top leaf, one that becomes a leaf below, an empty day
+    /// that becomes a flake and one that does not.
     fn year() -> World {
         let mut text = String::from(HEAD);
-        text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow .lll.\nrow ..t..\n";
-        text += "day 0 5 l 2 3\nday 0 6 e\nday 1 0 m\nday 1 1 e\n";
+        text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow .lml.\nrow ..t..\n";
+        text += "day 0 5 l leaf 2 3\nday 0 6 e\nday 1 0 m leaf 2 4\nday 1 1 e\n";
         text += "flake 1 0.5 0 3000 3\n";
         World::new(&Scene::parse(&text).unwrap())
     }
@@ -683,8 +674,10 @@ mod tests {
         assert_eq!(leaf(DONE), Some(home));
         let done = world.pose(0.0, DONE);
         assert!(
-            done.blocks.iter().all(|b| b.rgb != [0, 0xaa, 0]),
-            "the homeless day faded"
+            done.blocks
+                .iter()
+                .any(|b| b.rgb == [0, 0xaa, 0] && b.at == [0.0, -1.5, 0.0]),
+            "the second day landed on its leaf"
         );
         assert!(
             done.blocks.iter().all(|b| b.rgb != [0x33; 3]),

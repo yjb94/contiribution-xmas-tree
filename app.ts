@@ -1,6 +1,6 @@
 import type { Answer, NativeModule, Result, Sources } from './app.contract.d.ts';
 import { LETTERING } from './constants.ts';
-import { colourOf, generator, plant, TRUNK, type Day, type Kind, type Level, type Planted } from './tree.ts';
+import { colourOf, generator, plant, TRUNK, YEAR, type Day, type Kind, type Level, type Planted } from './tree.ts';
 
 const GITHUB = 'https://api.github.com';
 const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
@@ -45,10 +45,9 @@ const snow = (count: number, next: () => number): Flake[] =>
   }));
 
 // The tree screen's GPU surface reads this text (gpu/src/scene.rs), one record per line.
-function scene({ grid, homes, stacks, columns, axis }: Planted, all: Day[], flakes: Flake[]): string {
-  // The year's last days without a contribution become its snowflakes, one each, falling from the calendar.
-  const empty = all.flatMap((d, i) => (d.count > 0 ? [] : [i]));
-  const born = empty.slice(Math.max(0, empty.length - flakes.length));
+function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[], flakes: Flake[]): string {
+  // The days that are snow become the last snowflakes, one each; any before them fall from the sky.
+  const born = all.flatMap((d, i) => (roles.get(d) === 'snow' ? [i] : []));
   const unborn = flakes.length - born.length;
   const keys = new Map<string, string>();
   const paints: string[] = [];
@@ -70,7 +69,7 @@ function scene({ grid, homes, stacks, columns, axis }: Planted, all: Day[], flak
   });
   const days = all.map((d) => {
     const home = homes.get(d);
-    return `day ${d.week} ${d.weekday} ${paint(d.count > 0 ? 'leaf' : 'empty', colourOf(d))}${home ? ` ${home[1]} ${home[0]}` : ''}`;
+    return `day ${d.week} ${d.weekday} ${paint(d.count > 0 ? 'leaf' : 'empty', colourOf(d))}${home ? ` ${roles.get(d)} ${home[1]} ${home[0]}` : ''}`;
   });
   // The DOM draws a flake FLAKE_WIDE per cent of the grid across from `left` per cent; the scene takes its centre.
   const snowfall = flakes.map(
@@ -139,14 +138,14 @@ async function tree(userName: string, seed: number, now: number, native?: Native
   const next = generator(seed);
   const green = all.filter((d) => d.count > 0).length;
   const planted = plant(all, next);
-  const flakes = snow(FLAKES - green, next);
+  const flakes = snow(YEAR - green, next);
   return {
     userName,
     origin,
     path: `/tree?userName=${encodeURIComponent(userName)}`,
     total: all.reduce((sum, d) => sum + d.count, 0),
     green,
-    snowy: FLAKES - green,
+    snowy: YEAR - green,
     rows: rows(planted.grid.map((cells) => cells.map((c) => c?.color ?? NIGHT))),
     scene: scene(planted, all, flakes),
     snow: SNOW,
