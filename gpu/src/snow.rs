@@ -19,7 +19,7 @@ pub type Vec3 = [f32; 3];
 pub type Turn = [[f32; 3]; 3];
 
 /// The grid is this many steps to a cell.
-pub const SPLIT: usize = 3;
+pub const SPLIT: usize = 5;
 const STEP: f32 = 1.0 / SPLIT as f32;
 /// A grain's size, in cells, lying; in the air a little smaller, so the gaps between them show.
 pub const GRAIN: f32 = STEP;
@@ -90,8 +90,9 @@ const PATTERNS: [[[i8; 2]; GRAINS_PER_FLAKE]; 3] = [
     ],
 ];
 /// The farthest, in cells, a grown crystal's cubes reach from its middle across, up or in depth:
-/// its corner cubes, two steps each way at the widest spacing (1.15 steps), and half a cube.
-pub const REACH: f32 = 1.3;
+/// its corner cubes, two steps each way at the widest spacing (1.2 steps), 3.39 steps, and half a
+/// cube's diagonal, 0.69.
+pub const REACH: f32 = 4.1 * STEP;
 /// A crystal that lets go from nothing grows from this share of its size.
 const SPECK: f32 = 0.3;
 pub const TICK: f32 = 1.0 / 30.0;
@@ -348,9 +349,14 @@ impl Snowfall {
     /// Whether a flake's middle at `at` would touch none of the tree, the ground or the snow; the
     /// box's sides do not count, nor anything beyond them.
     pub fn clear(&self, at: Vec3) -> bool {
+        self.clear_by(at, REACH)
+    }
+
+    /// Whether nothing but the box's sides lies within `reach` of `at` across, up or in depth.
+    fn clear_by(&self, at: Vec3, reach: f32) -> bool {
         let span = |a: usize| {
-            let lo = ((at[a] - REACH - self.origin[a]) / STEP + 1e-3).floor() as i64;
-            let hi = ((at[a] + REACH - self.origin[a]) / STEP - 1e-3).floor() as i64;
+            let lo = ((at[a] - reach - self.origin[a]) / STEP + 1e-3).floor() as i64;
+            let hi = ((at[a] + reach - self.origin[a]) / STEP - 1e-3).floor() as i64;
             lo..=hi
         };
         !span(0)
@@ -734,6 +740,10 @@ impl Snowfall {
             }
             flake.was = flake.at;
             if now >= flake.flake.from {
+                if now - TICK < flake.flake.from {
+                    flake.at = self.in_front(flake.at);
+                    flake.was = flake.at;
+                }
                 if let Some(next) = self.fall(&mut flake, now) {
                     flake.at = next;
                 } else {
@@ -749,6 +759,18 @@ impl Snowfall {
             self.grains[g].awake = false;
             self.step(g);
         }
+    }
+
+    /// The nearest point to `at` toward the viewer, a tenth of a cell at a time, where a flake is
+    /// two steps clear of everything. A flake lets go there: the earlier flakes of a tap can land
+    /// on the spot a later one was given before it lets go, and their grains go on a step a tick at
+    /// most, so it falls a while, drawn, before it touches; the viewer sees it start where it was put.
+    fn in_front(&self, mut at: Vec3) -> Vec3 {
+        let eye = self.facing[2];
+        while !self.clear_by(at, REACH + 2.0 * STEP) {
+            at = [0, 1, 2].map(|a| at[a] + 0.1 * eye[a]);
+        }
+        at
     }
 
     /// Where a flake goes in a tick: gravity pulls it down and the air drags it toward the wind,
@@ -1400,10 +1422,18 @@ mod tests {
             snow.advance(tick);
             if snow.grain_count() > 0 {
                 let after: Vec<Piece> = snow.grains(0.0).collect();
-                assert_eq!(
-                    order(before.clone()),
-                    order(after),
-                    "the frame before it lands and the one after draw the same"
+                // The same up to float rounding: the landing tick's time is its own sum.
+                let close = |a: &Piece, b: &Piece| {
+                    let near = |x: f32, y: f32| (x - y).abs() < 1e-5;
+                    (0..3).all(|i| near(a.at[i], b.at[i]))
+                        && near(a.size, b.size)
+                        && near(a.spin, b.spin)
+                        && (0..2).all(|i| near(a.tilt[i], b.tilt[i]))
+                };
+                let (before, after) = (order(before.clone()), order(after));
+                assert!(
+                    before.len() == after.len() && before.iter().zip(&after).all(|(a, b)| close(a, b)),
+                    "the frame before it lands and the one after draw the same:\n{before:?}\n{after:?}"
                 );
                 assert!(
                     before.iter().any(|p| p.spin != 0.0 || p.tilt[1] != 0.0),

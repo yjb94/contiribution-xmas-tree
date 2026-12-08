@@ -25,12 +25,12 @@ const STAR_REACH: f32 = 0.7;
 const STAR_FACING: f32 = YAW - 0.4;
 /// How much trunk the 3D view shows below the lowest leaves, in cells.
 const TRUNK_SHOWN: f32 = 2.5;
-/// A snowflake is a crystal of cubes a little over a cell across, its cubes a little closer or
-/// farther apart each. It falls in still air at its own speed between these, in cells a second.
+/// A snowflake is a crystal of cubes about 1.3 cells across, its cubes a little closer or farther
+/// apart each. It falls in still air at its own speed between these, in cells a second.
 /// The snow reaches this far above the grid, and has room to spread in depth beyond the tree, so
 /// its heaps slope away before the box's walls would cut them.
 pub const FLAKE: f32 = 1.0;
-const FLAKE_SIZES: (f32, f32) = (0.9, 1.15);
+const FLAKE_SIZES: (f32, f32) = (0.95, 1.2);
 const TERMINAL: (f32, f32) = (3.5, 5.5);
 const SNOW_BEYOND: f32 = 3.0;
 const SNOW_ABOVE: f32 = 3.0;
@@ -1002,6 +1002,19 @@ mod tests {
         far / 2f32.sqrt() + cubes[0].size
     }
 
+    /// How wide a crystal looks on the canvas, in cells, as `scene-live.mjs` measures it: the
+    /// farther its cubes' faces toward the viewer reach across or up the view.
+    fn looks_across(cubes: &[snow::Piece]) -> f32 {
+        let [across, up, _] = turn(YAW, PITCH);
+        let span = |axis: Vec3| {
+            let along = cubes
+                .iter()
+                .map(|p| (0..3).map(|a| p.at[a] * axis[a]).sum::<f32>());
+            along.clone().fold(f32::MIN, f32::max) - along.fold(f32::MAX, f32::min)
+        };
+        span(across).max(span(up)) + cubes[0].size
+    }
+
     #[test]
     fn a_flake_is_a_crystal_a_little_over_a_cell_across_and_its_grains_smaller() {
         let mut text = String::from(HEAD);
@@ -1009,7 +1022,7 @@ mod tests {
         let world = World::new(&Scene::parse(&text).unwrap(), 1);
         let mut snow = world.snowfall();
         let mut tick = 0;
-        let mut seen = 0;
+        let mut seen = Vec::new();
         while snow.grain_count() == 0 {
             tick += 1;
             snow.advance(tick);
@@ -1024,14 +1037,15 @@ mod tests {
                 "the second has not let go"
             );
             assert!(falling.iter().all(|p| p.size == snow::FLYING));
-            let across = across(&falling);
-            assert!(
-                (1.3..1.9).contains(&across) && FLAKE == 1.0,
-                "a little over a cell: {across}"
-            );
-            seen += 1;
+            seen.push(looks_across(&falling));
         }
-        assert!(seen > 5, "it fell a while, grown");
+        assert!(seen.len() > 5, "it fell a while, grown");
+        seen.sort_by(f32::total_cmp);
+        let median = seen[seen.len() / 2];
+        assert!(
+            (1.1..=1.45).contains(&median) && FLAKE == 1.0,
+            "about 1.3 cells across on the canvas: {median}"
+        );
         let mut posed = Posed::default();
         world.pose_snow(&snow, 0.0, &mut posed);
         assert_eq!(snow.in_air().count(), 1, "the second still waits");
@@ -1246,7 +1260,7 @@ mod tests {
     /// second, and the screen draws sixty a second.
     const FRAMES: [f32; 2] = [0.0, 0.5];
 
-    /// The most any piece may move in a frame. A crystal's middle falls at most `FASTEST`, 0.3 of a
+    /// The most any piece may move in a frame. A crystal's middle falls at most `FASTEST`, 0.18 of a
     /// cell, in a tick, and a cube on it turns about it, under a tenth of a cell in a tick; a grain
     /// falls at most 4.5 cells a second, 0.15 in a tick. A sixtieth of a second's share of either
     /// stays under a sixth of a cell, ten cells a second. The bad moves this was written for went
