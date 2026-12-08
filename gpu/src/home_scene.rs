@@ -69,11 +69,13 @@ impl HomeScene {
         self.seed = text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
             (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
         });
-        self.snow = Some(home.snowfall(self.flat, self.seed));
+        let snow = home.snowfall(self.flat, self.seed);
+        // The snow's clock goes on from where the flakes already down came to rest.
+        self.snowing = snow.seconds();
+        self.next = self.snowing;
+        self.snow = Some(snow);
         self.standing = vec![!self.flat; home.letters.len()];
         self.home = Some(home);
-        self.snowing = 0.0;
-        self.next = 0.0;
         self.flakes = 0;
         self.text = text;
         Ok(())
@@ -289,5 +291,42 @@ mod tests {
         bind(&mut still, true, true, 0.0);
         bind(&mut still, false, true, 100.0);
         assert_eq!(still.progress_at(100.0), 0.0, "no turn under Reduce Motion");
+    }
+
+    #[test]
+    fn snow_falls_through_the_whole_sky_from_the_first_frame() {
+        let frame = |now_ms: f64| Frame {
+            width: 390.0,
+            height: 844.0,
+            scale: 1.0,
+            now_ms,
+            seekable: true,
+            period_ms: 0.0,
+            children_generation: 0,
+            shader_generation: 0,
+            headroom: 1.0,
+        };
+        let mut scene = HomeScene::new();
+        bind(&mut scene, true, true, 0.0);
+        scene.snow_to(&frame(0.0));
+        scene.snow_to(&frame(40.0));
+        let snow = scene.snow.as_ref().unwrap();
+        let heights: Vec<f32> = snow.falling(1.0).map(|p| p.at[1]).collect();
+        assert!(
+            heights.len() >= 30 * crate::snow::GRAINS_PER_FLAKE,
+            "{} cubes in the air",
+            heights.len()
+        );
+        assert!(
+            heights.iter().any(|&y| y < 5.0) && heights.iter().any(|&y| y > 12.0),
+            "low and high in the sky"
+        );
+        let start = snow.seconds();
+        scene.snow_to(&frame(540.0));
+        let gone = scene.snow.as_ref().unwrap().seconds() - start;
+        assert!(
+            (gone - 0.5).abs() < 0.05,
+            "the snow moves on at once: {gone}"
+        );
     }
 }

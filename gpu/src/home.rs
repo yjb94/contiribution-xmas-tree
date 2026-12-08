@@ -63,12 +63,14 @@ const SNOW_Z: [f32; 2] = [-18.5, 21.5];
 const SNOW_HIGH: usize = 9;
 pub const MOST_GRAINS: usize = 12_000;
 /// Flakes let go this many a second, anywhere this far either side and from this far back to this
-/// far forward, between these heights; the field opens with this many already down.
+/// far forward, between these heights; the field opens with this many already down and this many
+/// on their way down through the whole sky, about as many as the steady snow keeps in the air.
 pub const RATE: f32 = 10.0;
 const SPAWN_X: f32 = 23.0;
 const SPAWN_Z: [f32; 2] = [-13.5, 20.5];
 const SPAWN_Y: (f32, f32) = (13.0, 17.0);
 const PREWARM: usize = 40;
+const AIRBORNE: usize = 35;
 
 /// A leaf as its record reads: the title's column and row, its colours standing and flat.
 type RawLeaf = (f32, f32, [Rgb; 2]);
@@ -178,8 +180,9 @@ impl Home {
         })
     }
 
-    /// Snow over the field, the letters standing in its way unless the title opens `flat`, and the
-    /// flakes of `PREWARM` already down.
+    /// Snow over the field, the letters standing in its way unless the title opens `flat`, the
+    /// flakes of `PREWARM` already down and those of `AIRBORNE` falling from anywhere in the sky,
+    /// full grown, from its first frame.
     pub fn snowfall(&self, flat: bool, seed: u64) -> Snowfall {
         let mut snow = Snowfall::new(
             [-SNOW_X, 0.0, SNOW_Z[0]],
@@ -213,6 +216,24 @@ impl Home {
             ));
         }
         snow.settle();
+        let now = snow.seconds();
+        for n in 0..AIRBORNE {
+            let draw = |i: u64| noise(seed, (4 << 32) + n as u64 * 8 + i);
+            let flake = self.flake(
+                [
+                    (draw(0) * 2.0 - 1.0) * SPAWN_X,
+                    between((2.0, SPAWN_Y.1), draw(1)),
+                    between((SPAWN_Z[0], SPAWN_Z[1]), draw(2)),
+                ],
+                now,
+                draw(3),
+                draw(4),
+            );
+            snow.add(Flake {
+                held: 4.0 * snow::GRAIN * flake.size + snow::FLYING,
+                ..flake
+            });
+        }
         snow
     }
 
