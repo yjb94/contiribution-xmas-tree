@@ -36,6 +36,11 @@ const SNOW_ABOVE: f32 = 3.0;
 const SNOW_SPREAD: f32 = 5.0;
 /// The snow holds at most this many grains, the year's and those taps drop.
 pub const MOST_GRAINS: usize = 6000;
+/// A tap drops this many flakes from just above the 3D view, over a spot this many cells across and
+/// deep around where it lands, one after another this many seconds apart.
+const DROPS: usize = 6;
+const DROP_SPREAD: [f32; 2] = [1.6, 3.0];
+const DROP_EVERY: f32 = 0.08;
 
 /// Seconds into the gathering that each part of the tree starts to grow in. The trunk rises a
 /// row at a time, depth fills from the front back as the camera turns, a block per `BEHIND`.
@@ -182,6 +187,7 @@ pub struct World {
     /// The snow with the tree and the ground in its way and the year's flakes waiting.
     snowfall: Snowfall,
     pub framing: Framing,
+    seed: u64,
 }
 
 impl World {
@@ -376,7 +382,6 @@ impl World {
         stand(&pieces, &mut snowfall);
         let flat = Camera::at(framing, columns, rows, 1.0);
         let deep_view = Camera::at(framing, columns, rows, 0.0);
-        let r = turn(YAW, PITCH);
         let snow: Vec<Snowflake> = scene
             .flakes
             .iter()
@@ -400,11 +405,7 @@ impl World {
                             .find(|&p| snowfall.free(p))
                             .unwrap_or([x, rows / 2.0 + 1.0, z])
                     }
-                    // Just above the 3D view, so it falls in from outside.
-                    None => {
-                        let top = (rows / 2.0 / framing.zoom + 1.0 + framing.centre[1] - r[1][0] * x - r[1][2] * z) / r[1][1];
-                        [x, top.max(rows / 2.0 + 1.0), z]
-                    }
+                    None => [x, above_view(framing, rows, x, z), z],
                 };
                 Snowflake {
                     from,
@@ -438,7 +439,31 @@ impl World {
             snow_rgb: scene.snow,
             snowfall,
             framing,
+            seed,
         }
+    }
+
+    /// The flakes the `n`th tap drops, `now` seconds into the snow: over the spot it touched on the
+    /// 3D view at `clip`, or from the keyboard (None) over the middle of the tree, each from just
+    /// above the view so it falls into sight above that spot.
+    pub fn dropped(&self, clip: Option<[f32; 2]>, n: u64, now: f32) -> Vec<Flake> {
+        let view = self.camera(0.0);
+        let [x, _] = clip.unwrap_or_else(|| view.project([0.0, 0.0, 0.0]));
+        (0..DROPS)
+            .map(|k| {
+                let draw = |i: u64| noise(self.seed, (1 << 32) + n * 64 + k as u64 * 8 + i);
+                let z = (draw(0) - 0.5) * DROP_SPREAD[1];
+                let spot = view.unproject([x, 0.0], z);
+                let x = spot[0] + (draw(1) - 0.5) * DROP_SPREAD[0];
+                Flake {
+                    at: [x, above_view(self.framing, self.rows, x, z), z],
+                    from: now + k as f32 * DROP_EVERY,
+                    terminal: between(TERMINAL, draw(2)),
+                    held: 2.0 * snow::GRAIN,
+                    size: between(FLAKE_SIZES, draw(3)),
+                }
+            })
+            .collect()
     }
 
     /// The snow as it is when the tree stands: the tree and the ground in its way, the year's flakes
@@ -608,6 +633,14 @@ fn stand(pieces: &[Piece], snow: &mut Snowfall) {
             Look::Block => {}
         }
     }
+}
+
+/// The height at which a flake at `x` across and `z` deep is just above the 3D view, so it falls in
+/// from outside it; and above the grid.
+fn above_view(framing: Framing, rows: f32, x: f32, z: f32) -> f32 {
+    let r = turn(YAW, PITCH);
+    let top = (rows / 2.0 / framing.zoom + 1.0 + framing.centre[1] - r[1][0] * x - r[1][2] * z) / r[1][1];
+    top.max(rows / 2.0 + 1.0)
 }
 
 /// A number from 0 to 1 drawn from `seed` for the `n`th use.
@@ -815,6 +848,37 @@ mod tests {
         world.pose_snow(&snow, 0.0, &mut posed);
         assert_eq!(snow.in_air().count(), 1, "the second still waits");
         assert!(posed.blocks.iter().all(|b| b.size <= snow::GRAIN) && snow::GRAIN < FLAKE_SIZES.0);
+    }
+
+    #[test]
+    fn a_tap_drops_six_flakes_from_above_the_spot_and_they_settle_on_the_tree() {
+        let mut text = String::from(HEAD);
+        text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
+        let world = World::new(&Scene::parse(&text).unwrap(), 1);
+        let mut snow = world.snowfall();
+        snow.settle();
+        let view = world.camera(0.0);
+        let over = view.project([0.0, 0.0, 0.0]);
+        for (n, tap) in [Some(over), None].into_iter().enumerate() {
+            let flakes = world.dropped(tap, n as u64, snow.seconds());
+            assert_eq!(flakes.len(), DROPS);
+            for f in &flakes {
+                let [x, y] = view.project(f.at);
+                assert!(y > 1.0, "it starts above the view: {y}");
+                assert!((x - over[0]).abs() < 0.3, "over the spot: {x} against {}", over[0]);
+                assert!(f.from >= snow.seconds());
+            }
+            assert_eq!(flakes, world.dropped(tap, n as u64, snow.seconds()), "the same tap drops the same snow");
+            assert_ne!(flakes, world.dropped(tap, n as u64 + 1, snow.seconds()), "the next tap other snow");
+            let (grains, perched) = (snow.grain_count(), snow.perched());
+            for f in flakes {
+                assert!(snow.add(f));
+            }
+            assert!(!snow.stopped(), "it falls again");
+            snow.settle();
+            assert_eq!(snow.grain_count(), grains + DROPS * snow::GRAINS_PER_FLAKE);
+            assert!(snow.perched() > perched, "some lands on the tree");
+        }
     }
 
     #[test]

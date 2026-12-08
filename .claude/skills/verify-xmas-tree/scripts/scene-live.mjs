@@ -252,6 +252,65 @@ const stageOf = (description) => /^A year/.test(description) ? "calendar" : /^Th
 // Screenshots of the intro, each with the stage the scene announced, until the tree stands. A
 // click lands 0.3 s into the highlight and another half a second into the gathering, which the
 // scene must ignore.
+// A click, as a tap, at a point on the page.
+async function tapAt(page, x, y) {
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+  }
+}
+
+// How many snowflakes the scene says it has, falling or settled.
+async function flakesTold(page) {
+  return Number((await page.ev(DESCRIPTION)).match(/(\d+) snowflakes?/)?.[1] ?? NaN);
+}
+
+// Taps on the standing tree: one over it lets six more flakes fall and settle on it, then the scene
+// stops again, the stats as they were; Enter does the same; and taps go on adding snow until the
+// scene holds 6000 grains (750 flakes), after which a tap adds none.
+async function judgeTaps(page, box, green) {
+  const [n0, , p0] = (await page.ev(DESCRIPTION)).match(RESTING).slice(1).map(Number);
+  const stats = JSON.stringify(await page.ev(STATS));
+  await tapAt(page, box.x + box.width / 2, box.y + box.height / 3);
+  const fell = await until(page, /snowflakes? falling/, 5);
+  // The flakes start above the canvas: look until they come into sight.
+  const a = await shot(page, box);
+  let moving = 0;
+  for (let i = 0; i < 60 && moving === 0; i++) moving = differing(a, await shot(page, box));
+  const landed = await until(page, RESTING, 60);
+  const still = await settled(page, box, "3-tapped.png");
+  const [n1, g1, p1] = (landed?.match(RESTING) ?? []).slice(1).map(Number);
+  const same = JSON.stringify(await page.ev(STATS)) === stats;
+  judge(fell !== null && moving > 0 && still !== null && n1 === n0 + 6 && g1 === n1 * 8 && (green === 0 || p1 > p0) && same,
+    `3. a tap over the standing tree lets snow fall on it: announced "${fell}", ${percent(moving)} of pixels changed as it fell, then "${landed}" and the scene stopped again; ${n0} -> ${n1} flakes, ${g1} grains, ${p0} -> ${p1} on the tree${green === 0 ? " (no leaves to land on)" : ""}; stats unchanged: ${same} (3-tapped.png)`);
+
+  await page.ev(`document.querySelector('[data-testid="scene"]').focus()`);
+  for (const type of ["keyDown", "keyUp"]) {
+    await page.send("Input.dispatchKeyEvent", { type, code: "Enter", key: "Enter", windowsVirtualKeyCode: 13 });
+  }
+  const keyed = await until(page, new RegExp(`${n1 + 6} snowflakes settled`), 60);
+  judge(keyed !== null, `3. Enter on the tree lets snow fall too: "${keyed}"`);
+
+  // Tap until a tap adds nothing, each time waiting for the count to change.
+  let count = await flakesTold(page), taps = 0, refused = 0;
+  const timing = page.ev(FRAME_TIMES(3000));
+  while (refused < 2 && taps < 300) {
+    await tapAt(page, box.x + box.width * (0.2 + 0.6 * ((taps * 37) % 100) / 100), box.y + box.height / 3);
+    taps++;
+    let now = count;
+    for (let i = 0; i < 10 && now === count; i++) { await sleep(30); now = await flakesTold(page); }
+    refused = now === count ? refused + 1 : 0;
+    count = now;
+  }
+  const intervals = await timing;
+  console.log(`frame intervals while taps drop snow on the snow already falling, ${intervals.length} frames over 3 s: median ${quantile(intervals, 0.5).toFixed(1)} ms, 95th percentile ${quantile(intervals, 0.95).toFixed(1)} ms, longest ${Math.max(...intervals).toFixed(1)} ms`);
+  const full = await until(page, RESTING, 120);
+  const [nf, gf] = (full?.match(RESTING) ?? []).slice(1).map(Number);
+  await tapAt(page, box.x + box.width / 2, box.y + box.height / 3);
+  const after = await until(page, /snowflakes? falling/, 1);
+  judge(nf === 750 && gf === 6000 && after === null && (await flakesTold(page)) === 750,
+    `3. the snow holds at most 6000 grains: ${taps} taps until two added nothing, then "${full}"; one more tap: ${after === null ? "nothing fell" : `"${after}"`}`);
+}
+
 async function followIntro(page, box) {
   const frames = [];
   const began = Date.now();
@@ -612,6 +671,10 @@ async function withWebGpu() {
     const introMs = calendar && end ? end.ms - calendar.ms : NaN;
     judge(moving >= 5 && ended <= 0.02 && busyWhileGathering,
       `10. the green days gather over many frames into the 3D tree: ${moving} changing frames of ${gathering.length} while gathering, ${introMs} ms from calendar to tree; clicked at ${clicks.gathering?.ms} ms; aria-busy while gathering and not after: ${busyWhileGathering}; the first tree frame is ${percent(ended)} away from 1-3d.png besides snow (limit 2.00 %) (10-gathering.png, 10-intro-end.png)`);
+    const tappedEarly = [clicks.highlight, clicks.gathering].filter(Boolean).map((c) => `${c.ms} ms`);
+    judge(tappedEarly.length > 0 && restingFlakes === flakes,
+      `3. taps during the intro let no snow fall: clicked at ${tappedEarly.join(", ")}, then ${restingFlakes} snowflakes settled for ${flakes} empty days`);
+    await judgeTaps(page, box, green);
 
     // Open the tree again with Reduce Motion on from the start, and note every stage it announces.
     await page.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });

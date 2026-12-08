@@ -1,9 +1,9 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
 //! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
 //! to the 3D view, where it stays while the snow (`snow.rs`) falls and settles; then it draws no
-//! more frames.
+//! more frames. Once the tree stands, a tap, or Enter or Space, drops more snow.
 
-use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
+use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
 
 use crate::intro::Stage;
 use crate::scene::Scene;
@@ -29,6 +29,14 @@ pub struct TreeScene {
     reduce: bool,
     /// When the intro began, on the frame clock.
     intro_from: Option<f64>,
+    /// The stage and canvas size of the last frame, for the taps that come between frames.
+    stage: Stage,
+    canvas: [f32; 2],
+    /// Taps waiting for the next frame to drop their snow: where on the canvas, in clip units, or
+    /// None from the keyboard; how many have dropped; whether the last input asked for a frame.
+    taps: Vec<Option<[f32; 2]>>,
+    tapped: u64,
+    changed: bool,
     record: String,
     published: Option<String>,
     gpu: Option<Gpu>,
@@ -62,6 +70,11 @@ impl TreeScene {
             rested: (0, 0),
             reduce: false,
             intro_from: None,
+            stage: Stage::Calendar,
+            canvas: [0.0; 2],
+            taps: Vec::new(),
+            tapped: 0,
+            changed: false,
             record: String::new(),
             published: None,
             gpu: None,
@@ -76,6 +89,9 @@ impl TreeScene {
         self.world = Some(world);
         self.rested = (0, 0);
         self.intro_from = None;
+        self.stage = Stage::Calendar;
+        self.taps.clear();
+        self.tapped = 0;
         self.text = text;
         Ok(())
     }
@@ -156,6 +172,41 @@ impl Surface for TreeScene {
         true
     }
 
+    fn wants_input(&self) -> bool {
+        true
+    }
+
+    /// A tap or Enter or Space once the tree stands drops snow at the next frame; during the intro
+    /// it does nothing and asks for no frame.
+    fn input(&mut self, event: &InputEvent) {
+        let tap = match event {
+            InputEvent::Pointer {
+                phase: PointerPhase::Down,
+                x,
+                y,
+                ..
+            } if self.canvas[0] > 0.0 => Some(Some([
+                2.0 * x / self.canvas[0] - 1.0,
+                1.0 - 2.0 * y / self.canvas[1],
+            ])),
+            InputEvent::Key {
+                code,
+                down: true,
+                repeat: false,
+                ..
+            } if matches!(code.as_str(), "Enter" | "NumpadEnter" | "Space") => Some(None),
+            _ => None,
+        };
+        self.changed = tap.is_some() && self.stage == Stage::Tree && self.snow.is_some();
+        if let Some(tap) = tap.filter(|_| self.changed) {
+            self.taps.push(tap);
+        }
+    }
+
+    fn input_changed(&self) -> bool {
+        self.changed
+    }
+
     fn published(&mut self) -> Option<String> {
         self.published.take()
     }
@@ -188,7 +239,17 @@ impl Surface for TreeScene {
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
         let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
         let standing = timeline.map_or(0.0, |tl| tl.standing(s));
+        self.stage = stage;
+        self.canvas = [frame.width, frame.height];
         let mut settled = true;
+        if let (Some(world), Some(snow)) = (self.world.as_ref(), self.snow.as_mut()) {
+            for tap in self.taps.drain(..) {
+                for flake in world.dropped(tap, self.tapped, snow.seconds()) {
+                    snow.add(flake);
+                }
+                self.tapped += 1;
+            }
+        }
         if let Some(snow) = self.snow.as_mut() {
             if self.reduce {
                 snow.settle();

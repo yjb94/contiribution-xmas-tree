@@ -117,6 +117,40 @@ test "Reduce Motion opens on the finished tree with its snow down"
   expect state drawn.flakes == 361
   expect state drawn.grains == 2888
   expect state drawn.dropped == 0
+  tap "scene"
+  clock +100
+  expect state drawn.dropped == 6
+  expect state drawn.snow == "settled"
+  expect state drawn.grains == 2936
+
+test "tapping the standing tree lets more snow fall on it, and the stats stay"
+  at "/tree?userName=octo"
+  clock data
+  clock +500
+  expect state drawn.stage == "calendar"
+  tap "scene"
+  clock +25000
+  expect state drawn.dropped == 0
+  expect state drawn.snow == "settled"
+  expect state drawn.grains == 2888
+  tap "scene"
+  clock +100
+  expect state drawn.dropped == 6
+  expect state drawn.snow == "falling"
+  expect state told == "A tree of 6 blocks and 1 ornament; 367 snowflakes falling"
+  clock +20000
+  expect state drawn.snow == "settled"
+  expect state drawn.grains == 2936
+  expect text "snowy" == "Snowy days: 361"
+
+test "Enter on the tree lets snow fall too"
+  at "/tree?userName=octo"
+  clock data
+  clock +6000
+  expect state drawn.stage == "tree"
+  type "scene" key "Enter"
+  clock +100
+  expect state drawn.dropped == 6
 
 test "another user's tree opens on its calendar again"
   type "username" "octo"

@@ -265,6 +265,11 @@ impl Snowfall {
         self.flakes.len()
     }
 
+    /// Seconds since the snow began, at the last tick.
+    pub fn seconds(&self) -> f32 {
+        self.ticks as f32 * TICK
+    }
+
     /// Makes solid every step whose centre lies within `lo` to `hi` and `inside`.
     pub fn fill(&mut self, lo: Vec3, hi: Vec3, inside: impl Fn(Vec3) -> bool) {
         let first = |a: usize| (((lo[a] - self.origin[a]) / STEP - 0.5).ceil().max(0.0)) as usize;
