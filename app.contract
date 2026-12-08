@@ -69,6 +69,8 @@ shape Time
 shape Drawn
   presented: bool
   stage: string
+  // The bar's place the sky was laid under, in thousandths of the grid's width: `underBar` as the scene last took it.
+  sky: number
   blocks: number
   ornaments: number
   days: number
@@ -213,6 +215,9 @@ component App
   // How far the bar's bottom lies above the grid's centre, in grid widths: the scene lays its sky right under the bar,
   // so the snow starts falling from under it. In widths, so it is known before the tree, which sets the grid's height.
   state underBar = 0.67
+  derive underBarMilli = round(underBar * 1000)
+  // How many times the bar or the grid has changed size, which has the grid and the bar measured again.
+  state laidOut = 0
   // Where the calendar's top left corner lies while it lies face on, as shares of the tree screen's width and height:
   // the caption sits on it.
   state captionX = 0
@@ -353,8 +358,12 @@ component App
     if grid.width > 0 and screen.width > 0 and screen.height > 0 and year.weeks > 0
       captionX = (grid.x + 0.025 * grid.width - screen.x) / screen.width
       captionY = (grid.y + grid.height / 2 - 3.5 * 0.95 * grid.width / year.weeks - screen.y) / screen.height
-  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened} ${year.weeks}`
+  // Measured again whenever the bar or the grid changes size after layout, as the name lands and the chrome comes in:
+  // the scene takes the latest until the calendar lifts.
+  task placing when onTree and not failed(tree) key=`${media.width} ${media.height} ${shown} ${opened} ${dressed} ${year.weeks} ${laidOut}`
     change(place)
+  action relaid(width: number, height: number)
+    laidOut = laidOut + 1
   action goBack
     sent = ""
     nav = back(nav)
@@ -439,7 +448,7 @@ component App
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
             background-color="#25305d" color-scheme="dark" color="-exact-label" id="tree-screen" testId="tree"
             // The right of the bar is kept for the corner's controls; the bar lies over the scene.
-            header id="bar" position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
+            header id="bar" resize=relaid position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
               // Back is there from the start, hidden, so the title lands where it stays and the host draws no Back of its
               // own; it comes in as the name lands.
               view opacity=(dressed ? 1 : 0) scale=(dressed ? 1 : 0.6) inert=(not dressed)
@@ -466,7 +475,7 @@ component App
                   GlassAction(label="Go back", press=goBack, disabled=false, prominent=false, id="tree-error-back", glass=glass)
             else
               scroll id="tree-scroll" flex=1 min-height=0 display="flex" flex-direction="column" padding-bottom=insetBottom
-                view id="grid" position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
+                view id="grid" resize=relaid position="relative" width="100%" max-width="33.75rem" margin="auto" testId="grid"
                   // With WebGPU the box grid and its DOM snow are not there at all while the scene will draw, so nothing
                   // of them shows as the canvas fades in. They stand in only for a scene that has not drawn in 5 s, and
                   // fade out under it if it draws after all. Without WebGPU the box grid comes in under the days' boxes

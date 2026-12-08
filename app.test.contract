@@ -281,6 +281,25 @@ test "the scene fills the tree screen under its bar, draws the tree where the bo
   clock +1000
   expect state drawn.presented == true
 
+test "after a submit, with the name's and the count's flights, the sky lies under the bar as last measured"
+  type "username" "octo"
+  tap "submit"
+  clock +1
+  clock data
+  clock +700
+  expect state drawn.presented == true
+  expect state drawn.sky == state underBarMilli
+  // The bar's place changes while the calendar still lies face on: the scene lays its sky under it again.
+  resize 390x760
+  clock +100
+  expect state drawn.stage in "calendar" "highlight"
+  expect state drawn.sky == state underBarMilli
+  clock +3000
+  expect state drawn.stage in "gathering" "tree"
+  expect text "total" == "11 contributions"
+  expect state drawn.sky == state underBarMilli
+  expect state underBarMilli >= 600
+
 test "the tree opens on the year's calendar and gathers into a tree"
   at "/tree?userName=octo"
   clock data

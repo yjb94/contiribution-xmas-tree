@@ -26,7 +26,7 @@ const NO_FOG: [f32; 4] = [1e9, 2e9, 0.0, 0.0];
 const TURN: f32 = 0.8;
 const SHOWN: f32 = 0.3;
 /// How far the bar ends above the grid's centre, in grid widths, until the app says.
-const UNDER_BAR: f32 = 0.67;
+const UNDER_BAR: f64 = 0.67;
 
 pub struct TreeScene {
     text: String,
@@ -50,7 +50,10 @@ pub struct TreeScene {
     /// width, as shares of the canvas's; the whole canvas until the app says.
     grid: [f32; 3],
     /// How far the app's bar ends above the grid's centre, in grid widths: the sky lies right under it.
-    under_bar: f32,
+    /// The app measures it again as the bar settles, so the sky follows the latest until it lifts, and
+    /// the record says which it was laid under.
+    under_bar: f64,
+    sky_under: f64,
     /// The stage, canvas size and placement of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
@@ -82,6 +85,7 @@ impl TreeScene {
             turn_at: None,
             grid: [0.5, 0.5, 1.0],
             under_bar: UNDER_BAR,
+            sky_under: UNDER_BAR,
             stage: Stage::Calendar,
             canvas: [0.0; 2],
             placed: Placement::WHOLE,
@@ -101,7 +105,8 @@ impl TreeScene {
         self.sky = scene.sky.map(|v| v as f32 / 255.0);
         // The grid is as many cells down as across times this, on the canvas as in the world.
         let tall = scene.rows as f32 / scene.columns.max(1) as f32;
-        let world = World::under(&scene, seed(&text), 2.0 * self.under_bar / tall);
+        let world = World::under(&scene, seed(&text), 2.0 * self.under_bar as f32 / tall);
+        self.sky_under = self.under_bar;
         let waited = self.world.as_ref().is_some_and(|w| w.waiting);
         if !waited {
             self.intro_from = None;
@@ -115,6 +120,31 @@ impl TreeScene {
         self.pressed = 0;
         self.text = text;
         Ok(())
+    }
+
+    /// The sky laid again under the bar where it ends now, with the intro where it was: only before
+    /// the calendar lifts, as no snow has fallen and no tap has come yet.
+    fn lay_sky(&mut self) -> Result<(), SurfaceError> {
+        let Some(old) = self.world.as_ref() else {
+            return Ok(());
+        };
+        if old.waiting || !matches!(self.stage, Stage::Calendar | Stage::Highlight) {
+            return Ok(());
+        }
+        let scene = Scene::parse(&self.text).map_err(SurfaceError)?;
+        let tall = scene.rows as f32 / scene.columns.max(1) as f32;
+        let mut world = World::under(&scene, seed(&self.text), 2.0 * self.under_bar as f32 / tall);
+        world.timeline = old.timeline;
+        self.snow = Some(world.snowfall());
+        self.world = Some(world);
+        self.sky_under = self.under_bar;
+        self.changed = true;
+        Ok(())
+    }
+
+    /// The bar's place the sky was laid under, in thousandths of the grid's width, as the record says.
+    fn record_sky(&self) -> f64 {
+        (self.sky_under * 1000.0).round()
     }
 
     /// Seconds into the intro; it is over already for someone who'd rather not watch it. The world
@@ -201,8 +231,9 @@ impl TreeScene {
     fn publish(&mut self, world: &World, stage: Stage, snow: &str, view: &str) {
         let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
         let record = format!(
-            "{{\"stage\":\"{}\",\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
+            "{{\"stage\":\"{}\",\"sky\":{},\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
             stage.name(),
+            self.record_sky(),
             count(Look::Block),
             count(Look::Ball),
             world.days,
@@ -418,11 +449,13 @@ impl Surface for TreeScene {
             share(w, "grid width")?,
         ];
         // The sky is laid where the bar ends when the tree comes; it is gone once the tree stands.
-        self.under_bar = exact_gpu::json::number(under_bar, "under the bar")? as f32;
+        self.under_bar = exact_gpu::json::number(under_bar, "under the bar")?;
         let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
             self.set_scene(scene, at_ms)?;
+        } else if self.under_bar != self.sky_under {
+            self.lay_sky()?;
         }
         if flat != self.flat || opening {
             self.flat = flat;
@@ -516,7 +549,7 @@ mod tests {
                         Value::Number(0.5),
                         Value::Number(0.5),
                         Value::Number(1.0),
-                        Value::Number(UNDER_BAR as f64),
+                        Value::Number(UNDER_BAR),
                     ],
                     Some(at),
                 )
@@ -554,6 +587,48 @@ mod tests {
         bind(&mut still, false, 0.0);
         bind(&mut still, true, 100.0);
         assert_eq!(still.view_at(100.0), 1.0, "no turn under Reduce Motion");
+    }
+
+    #[test]
+    fn the_sky_follows_the_bar_until_the_calendar_lifts_then_stays() {
+        let text = include_str!("../fixtures/sparse.scene");
+        let bind = |scene: &mut TreeScene, under: f64| {
+            scene
+                .bind(
+                    &[
+                        Value::str(text),
+                        Value::Bool(false),
+                        Value::Number(0.5),
+                        Value::Number(0.5),
+                        Value::Number(1.0),
+                        Value::Number(under),
+                    ],
+                    Some(0.0),
+                )
+                .unwrap()
+        };
+        let first = |scene: &TreeScene| scene.world.as_ref().unwrap().snow[0].start;
+        let mut scene = TreeScene::new();
+        bind(&mut scene, 0.67);
+        let early = first(&scene);
+        assert!(scene.record_sky() == 670.0);
+        bind(&mut scene, 0.9);
+        assert!(
+            scene.record_sky() == 900.0,
+            "laid again under the bar as measured now"
+        );
+        assert!(
+            first(&scene)[1] > early[1],
+            "the bar ends higher above the grid, and the flakes wait in the higher sky"
+        );
+        let late = first(&scene);
+        scene.stage = Stage::Gathering;
+        bind(&mut scene, 0.5);
+        assert!(
+            scene.record_sky() == 900.0,
+            "once it lifts the sky stays where it was"
+        );
+        assert_eq!(first(&scene), late);
     }
 
     #[test]
