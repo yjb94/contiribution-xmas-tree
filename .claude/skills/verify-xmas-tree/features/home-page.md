@@ -8,6 +8,7 @@
 - `home-2d`는 WebGPU가 없을 때의 홈이다. 2D 제목 아래 폼이 가운데에 모이고 DOM 눈이 내린다. 로더, 3D 장면, 전환은 없다.
 - `home-3d`는 WebGPU가 있을 때 제목의 글자마다 나무 하나를 세 줄 세 깊이에 세운 3D 장면(`home-scene`)이다. 눈이 끝없이 내려 글자 나무와 들판에 쌓인다. 장면은 탭을 받지 않는다. DOM 제목은 투명하고(접근성 이름은 남는다) DOM 눈은 없다. 2D/3D 전환을 누르면 글자가 뒤로 누워 평평한 제목이 되고 그 위의 눈은 떨어진다.
 - `home-sequence`는 WebGPU가 있을 때 여는 순서다. 장면이 0.3초 안에 그려지지 않으면 로더(`loader`), 그려지면 평평한 제목이 곧바로 글자 나무로 일어나고, 1.3초 뒤 전환이 나온다. 5초 안에 그려지지 않으면 2D 홈이 대신 선다.
+- `home-empty-submit`은 이름 없이(공백만) 제출하면 홈에 머문 채 폼을 흔들고 `haptic("error")`를 울린다. `sending the form without a name shakes it where it is` 테스트가 `refused`가 켜졌다 0.4초 뒤 꺼지는 것과 화면이 홈에 남는 것을 본다.
 - `home-unknown-user`는 없는 사용자명 제출 뒤 트리에서 홈으로 돌아와 폼을 흔든다. 이름은 입력창에 남고 버튼은 다시 눌린다.
 
 ## How to get to it (user POV)

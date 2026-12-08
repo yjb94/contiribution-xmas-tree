@@ -182,7 +182,10 @@ component App
   // next pushes the tree, whose title takes it: a shared element flies only when its leaver goes and its arriver comes
   // in the same commit.
   action find
-    if draft.trim() != "" and lifting == ""
+    if draft.trim() == ""
+      haptic("error")
+      refused = true
+    else if lifting == ""
       lifting = draft.trim()
   task lift when lifting != ""
     after(1, go)
@@ -201,7 +204,8 @@ component App
     after(still ? 1 : 120, openScene)
   action openScene
     arrival = "open"
-  // A name the form sent that GitHub does not know, or could not answer for, flies back into the input, which shakes.
+  // A name the form sent that GitHub does not know, or could not answer for, flies back into the input, which shakes,
+  // as the form does when sent without a name.
   task refusing when onTree and doomed and opened
     after(1, refuse)
   action refuse

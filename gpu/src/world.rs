@@ -55,18 +55,24 @@ const BEHIND: f32 = 0.04;
 const STAR_EARLY: f32 = 0.2;
 const STAR_OVER: f32 = 0.9;
 /// A popped ball in the calendar is this many squares across and stands this far in front of them.
-/// The square shrinks away beneath it over `SHRINK` while it turns from the day's green to its own
-/// colour over `TINT`.
+/// It grows over `BURST` and kicks out to `1 + BALL_KICK` times that, while the square shrinks away
+/// beneath it over `SHRINK` and it turns from the day's green to its own colour over `TINT`.
 const POP: f32 = 1.6;
 const POP_OUT: f32 = 0.5;
+const BURST: f32 = 0.06;
+const BALL_KICK: f32 = 0.6;
 const SHRINK: f32 = 0.12;
 const TINT: f32 = 0.15;
-/// A calendar square is a tile this thick, as a share of its side, so the sky lies thin. A green day
-/// pops on its blank square this far in front of it, as a share of its side, and the blank square
-/// goes once the green one has grown over it.
+/// A green day pops from its blank square: it kicks out to `1 + SWELL` times its size, up by `JUMP`
+/// squares toward the top of the view and from a tile to a whole block, and comes back. Flat, it
+/// does not jump or thicken but swells to `1 + FLAT_SWELL` and brightens by up to `BRIGHTEN` toward
+/// white. It stands in front of the squares round it, by as much of a square as it has kicked out.
+const SWELL: f32 = 0.35;
+const JUMP: f32 = 0.75;
+const FLAT_SWELL: f32 = 0.5;
+const BRIGHTEN: f32 = 0.45;
+/// A calendar square is a tile this thick, as a share of its side, so the sky lies thin.
 const TILE: f32 = 0.25;
-const OVER: f32 = 0.3;
-const COVERED: f32 = 0.12;
 /// While it waits for GitHub, the world is as many cells across and down as a tree might be: the
 /// calendar lies the same on the canvas whatever the tree.
 const WAITING: [f32; 2] = [40.0, 55.0];
@@ -115,12 +121,13 @@ pub enum Enter {
         wave: f32,
         leave: f32,
     },
-    /// It is an ornament day's ball, which pops from its square in the calendar during the
-    /// highlight, rises with it and falls like a `Fall`, rounding as it comes.
+    /// It is an ornament day's ball, the year's `order`th, which pops from its square in the
+    /// calendar during the highlight, rises with it and falls like a `Fall`, rounding as it comes.
     Pop {
         from: Vec3,
         rgb: Rgb,
         wave: f32,
+        order: usize,
         leave: f32,
     },
 }
@@ -199,7 +206,7 @@ pub struct Posed {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Snowflake {
     from: Option<(Vec3, Rgb, f32)>,
-    start: Vec3,
+    pub(crate) start: Vec3,
     lets_go: f32,
     terminal: f32,
     size: f32,
@@ -225,7 +232,7 @@ pub struct World {
     /// Whether it is the calendar alone, waiting for GitHub.
     pub waiting: bool,
     leftovers: Vec<Leftover>,
-    square: f32,
+    pub(crate) square: f32,
     /// A day's square before its contributions show.
     blank: Rgb,
     pub snow_rgb: Rgb,
@@ -408,6 +415,7 @@ impl World {
                             from: at,
                             rgb: day.rgb,
                             wave,
+                            order: balls - 1,
                             leave,
                         }
                     } else {
@@ -542,7 +550,7 @@ impl World {
             snow,
             days: scene.days.len(),
             waiting: false,
-            timeline: Timeline::new(scene.days.iter().any(|d| d.green()), balls > 0, gather),
+            timeline: Timeline::new(scene.days.iter().any(|d| d.green()), balls, gather),
             leftovers,
             square: calendar.square,
             blank: scene.blank,
@@ -569,7 +577,7 @@ impl World {
             days: scene.days.len(),
             waiting: true,
             timeline: {
-                let mut timeline = Timeline::new(false, false, LIFT);
+                let mut timeline = Timeline::new(false, 0, LIFT);
                 timeline.answer(f32::INFINITY);
                 timeline
             },
@@ -734,11 +742,10 @@ impl World {
     }
 
     /// A green day's square, `wave` of the way along the year, `s` seconds into the intro, `size`
-    /// at most: its blank square laid down, and the green one popping on it, which it returns.
+    /// at most: blank as it is laid down, then green as it pops.
     #[allow(clippy::too_many_arguments)]
     fn greening(
         &self,
-        posed: &mut Posed,
         at: Vec3,
         wave: f32,
         rgb: Rgb,
@@ -750,25 +757,24 @@ impl World {
     ) -> Instance {
         let laid = intro::soft(self.timeline.laying(wave, s));
         let since = self.timeline.greened(wave, s);
-        let covering = since < COVERED;
-        if covering && laid > 0.0 {
-            posed
-                .blocks
-                .push(self.tile(at, lifted, size * laid, self.blank, t, view));
+        if since < 0.0 {
+            return self.tile(at, lifted, size * laid, self.blank, t, view);
         }
-        let over = if covering {
-            OVER * TILE * self.square
-        } else {
-            0.0
-        };
-        self.tile(
-            [at[0], at[1], over],
+        let kick = intro::kick(since);
+        let out = kick.max(0.0) * self.square;
+        let jump = kick * JUMP * self.square * (1.0 - view);
+        let swell = 1.0 + kick * (SWELL + (FLAT_SWELL - SWELL) * view);
+        let mut tile = self.tile(
+            [at[0], at[1] + jump, out],
             lifted,
-            size * intro::spring(since),
+            size * laid * swell,
             rgb,
             t,
             view,
-        )
+        );
+        tile.rgb = mix_rgb(rgb, [255; 3], BRIGHTEN * kick.max(0.0) * view);
+        tile.thick = TILE + (1.0 - TILE) * kick.max(0.0) * (1.0 - view);
+        tile
     }
 
     /// Every piece with the camera at `t`, 0 the 3D view and 1 flat, `s` seconds into the intro, as
@@ -816,48 +822,32 @@ impl World {
                 } => {
                     let f = ((g - leave) / FALL).clamp(0.0, 1.0);
                     if f < 1.0 {
-                        let tile = self.greening(
-                            &mut posed,
-                            from,
-                            wave,
-                            rgb,
-                            self.square,
-                            s,
-                            lifted,
-                            t,
-                            view,
-                        );
+                        let tile = self.greening(from, wave, rgb, self.square, s, lifted, t, view);
                         instance = dropping(tile, instance, f);
-                        instance.rgb = mix_rgb(rgb, p.rgb, f);
+                        instance.rgb = mix_rgb(tile.rgb, p.rgb, f);
                     }
                 }
                 Enter::Pop {
                     from,
                     rgb,
                     wave,
+                    order,
                     leave,
                 } => {
-                    let since = self.timeline.popping(wave, s);
+                    let since = self.timeline.popping(order, s);
                     let left = 1.0 - smoothstep(0.0, SHRINK, since);
                     if left > 0.0 {
-                        let square = self.greening(
-                            &mut posed,
-                            from,
-                            wave,
-                            rgb,
-                            self.square * left,
-                            s,
-                            lifted,
-                            t,
-                            view,
-                        );
+                        let square =
+                            self.greening(from, wave, rgb, self.square * left, s, lifted, t, view);
                         if square.size > 0.0 {
                             posed.blocks.push(square);
                         }
                     }
                     let f = ((g - leave) / FALL).clamp(0.0, 1.0);
                     if f < 1.0 {
-                        let popped = POP * self.square * intro::spring(since);
+                        let popped = POP
+                            * self.square
+                            * (smoothstep(0.0, BURST, since) + BALL_KICK * intro::kick(since));
                         let mut ball =
                             self.tile([from[0], from[1], POP_OUT], lifted, popped, rgb, 1.0, view);
                         ball.rgb = mix_rgb(rgb, p.rgb, smoothstep(0.0, TINT, since));
@@ -1458,7 +1448,11 @@ mod tests {
                 } else {
                     &mut greened
                 };
-                if !seen.iter().any(|(a, _)| *a == at) {
+                // A green day jumps as it pops, up and back, less than a square.
+                if !seen
+                    .iter()
+                    .any(|(a, _)| a[0] == at[0] && (a[1] - at[1]).abs() < 0.9 * world.square)
+                {
                     seen.push((at, s));
                 }
                 if rgb == world.blank {
@@ -1512,6 +1506,64 @@ mod tests {
         for rgb in [[0, 0xff, 0], [0, 0xaa, 0], [0x33; 3]] {
             assert!(colours.contains(&rgb), "{rgb:?} in {colours:?}");
         }
+    }
+
+    #[test]
+    fn each_green_day_kicks_out_on_its_own_and_settles_back_before_the_calendar_lifts() {
+        let world = year();
+        let lifts = -world.timeline.gathering(0.0);
+        // The green squares of the calendar `s` seconds in, seen in the 3D view or flat (`view` 1):
+        // before the lift, nothing else is drawn.
+        let greens = |s: f32, view: f32| -> Vec<Instance> {
+            world
+                .pose(1.0, s, view)
+                .blocks
+                .into_iter()
+                .filter(|b| b.rgb != world.blank)
+                .collect()
+        };
+        let from = (1..300)
+            .map(|k| k as f32 * 0.01)
+            .find(|&s| !greens(s, 0.0).is_empty())
+            .unwrap();
+        assert_eq!(greens(from, 0.0).len(), 1, "one at a time");
+        let x = greens(from, 0.0)[0].at[0];
+        let day = |s: f32, view: f32| *greens(s, view).iter().find(|b| b.at[0] == x).unwrap();
+        let rest = day(lifts - 0.01, 0.0);
+        for (view, swell, jump, thick) in [
+            (0.0, 1.0 + SWELL, super::JUMP, 1.0),
+            (1.0, 1.0 + FLAT_SWELL, 0.0, TILE),
+        ] {
+            let (mut size, mut up, mut bright, mut deep) = (0.0f32, 0.0f32, 0u8, 0.0f32);
+            for k in 0..60 {
+                let b = day(from + k as f32 * 0.002, view);
+                size = size.max(b.size / world.square);
+                up = up.max((b.at[1] - rest.at[1]) / world.square);
+                bright = bright.max(b.rgb[0]);
+                deep = deep.max(b.thick);
+            }
+            assert!(
+                (deep - thick).abs() < 0.03,
+                "from a tile to {thick} deep, not {deep}"
+            );
+            assert!(
+                (size - swell).abs() < 0.03,
+                "it swells to {swell} times its square, not {size}"
+            );
+            assert!(
+                (up - jump).abs() < 0.03,
+                "and jumps {jump} squares, not {up}"
+            );
+            assert_eq!(
+                bright > 0x40,
+                view == 1.0,
+                "flat, it brightens instead: {bright}"
+            );
+        }
+        let settled = day(from + 0.45, 0.0);
+        assert!((settled.size / world.square - 1.0).abs() < 0.08);
+        assert!((settled.at[1] - rest.at[1]).abs() < 0.08 * world.square);
+        assert!(from + 0.45 < lifts, "settled while the calendar lies still");
     }
 
     #[test]
@@ -2074,7 +2126,7 @@ mod tests {
             blocks.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
             blocks
         };
-        let start = -world.timeline.popping(wave(0, 6, 1), 0.0);
+        let start = -world.timeline.popping(0, 0.0);
         let end = -world.timeline.gathering(0.0);
         let (before, after) = (leaf(start - 0.01), leaf(end - 0.01));
         assert_eq!(before.len(), 1, "the leaf's day has popped green");
@@ -2093,7 +2145,10 @@ mod tests {
             (settled.size - POP * square).abs() < 0.1 * square,
             "{settled:?}"
         );
-        assert!(peak > 1.15 * POP * square, "it overshoots: {peak}");
+        assert!(
+            (1.5..1.7).contains(&(peak / (POP * square))),
+            "it kicks out to about 1.6 times its size: {peak}"
+        );
         assert_eq!(settled.boxed, 1.0, "a flat disc while the camera is flat");
         assert_eq!(settled.rgb, [0xff, 0, 0]);
         assert_eq!(

@@ -598,6 +598,40 @@ mod tests {
         );
     }
 
+    /// The app measures where its bar ends; the sky's far edge lies right there on the screen, as
+    /// on a phone 390 px by 844 whose bar ends 70 px down, above a grid centred 457 px down.
+    #[test]
+    fn the_sky_lies_right_under_the_bar_where_the_app_measured_it() {
+        let (size, bar, centre) = ([390.0, 844.0], 70.0, 457.0);
+        let grid = [0.5, centre / size[1], 1.0];
+        let mut scene = TreeScene::new();
+        scene
+            .bind(
+                &[
+                    Value::str(include_str!("../fixtures/half.scene")),
+                    Value::Bool(false),
+                    Value::Number(grid[0] as f64),
+                    Value::Number(grid[1] as f64),
+                    Value::Number(grid[2] as f64),
+                    Value::Number(((centre - bar) / size[0]) as f64),
+                ],
+                Some(0.0),
+            )
+            .unwrap();
+        let world = scene.world.as_ref().unwrap();
+        let camera = Placement::new(grid, size, world.columns, world.rows).apply(world.camera(0.0));
+        let highest = world
+            .snow
+            .iter()
+            .map(|f| (1.0 - camera.project(f.start)[1]) * size[1] / 2.0)
+            .fold(f32::MAX, f32::min);
+        let square = world.square * camera.per_cell[1] * size[1] / 2.0;
+        assert!(
+            highest >= bar && highest < bar + square,
+            "the highest flake starts {highest} px down, under the bar at {bar}"
+        );
+    }
+
     const TREE: &str =
         "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
                         row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";

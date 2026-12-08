@@ -1,7 +1,8 @@
 //! The tree's entrance. The year's calendar lays itself down as the scene opens, before GitHub has
 //! answered: each day's square grows in on a soft spring, in a wave from the first week to the
-//! last. Once the answer is there, the green days pop on their squares in the same wave, then the
-//! busiest of them pop into ornaments. Then, as the camera turns from flat to the 3D view, the
+//! last. Once the answer is there, the green days pop one by one on their squares in the same wave,
+//! then the ornament days pop into balls, one beat each, all on the calendar lying still. Then, as
+//! the camera turns from flat to the 3D view, the
 //! calendar is lifted whole overhead to lie across the top of the view as the sky (in the flat view
 //! it slides up face on to lie under the bar), and the green days drop from it to their cells, the
 //! lowest rows first, while the rest of the tree grows in around them. The days without a
@@ -15,21 +16,24 @@ use crate::view::{ease_in_out_cubic, Vec3};
 /// within `LAID` of its start.
 pub const LAY_SPREAD: f32 = 0.4;
 const LAID: f32 = 0.3;
-/// The green days pop from this long into the intro at the soonest, `GREEN_SPREAD` apart from the
-/// first to the last; the ornaments `ORNAMENT_SPREAD` apart, from `BETWEEN` after the last green
-/// day began. A pop has settled `POPPED` after it began.
-pub const GREENS_FROM: f32 = 0.4;
-const GREEN_SPREAD: f32 = 0.4;
-const ORNAMENT_SPREAD: f32 = 0.3;
-const BETWEEN: f32 = 0.15;
-const POPPED: f32 = 0.35;
+/// The green days pop from this long into the intro at the soonest, each after its square has
+/// settled, `GREEN_SPREAD` apart from the first to the last. The ornaments pop in the year's order
+/// from `BETWEEN` after the last green day began, as it comes to rest, a `BEAT` apart, or closer so
+/// that they all have within `ORNAMENT_SPREAD`. A pop has settled `POPPED` after it began, and the calendar lifts only
+/// then.
+pub const GREENS_FROM: f32 = 0.3;
+const GREEN_SPREAD: f32 = 0.8;
+const BEAT: f32 = 0.06;
+const ORNAMENT_SPREAD: f32 = 0.45;
+const BETWEEN: f32 = 0.3;
+const POPPED: f32 = 0.4;
 /// The wave runs along the weeks, each weekday this many weeks behind the one above it.
 const SLANT: f32 = 1.5;
-/// The pop's spring: how little it is damped, so it overshoots by about a quarter, and how fast
-/// it swings, in radians per second, so its first peak comes a fifth of a second in. A square laid
-/// down springs more softly, overshooting by about a tenth.
+/// A pop's kick: how little it is damped and how fast it swings, in radians per second, so it peaks
+/// about 0.06 s in, swings back a quarter as far and is still within `POPPED`. A square laid down
+/// springs from nothing more softly, overshooting by about a tenth.
 const DAMPING: f32 = 0.4;
-const SWING: f32 = 18.0;
+const SWING: f32 = 22.0;
 const SOFT: f32 = 0.6;
 const SOFT_SWING: f32 = 22.0;
 /// The camera turns from flat to the 3D view, and the calendar rises into the sky with it, over the
@@ -74,13 +78,13 @@ impl Stage {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timeline {
     greens: bool,
-    ornaments: bool,
+    ornaments: usize,
     answered: f32,
     gather: f32,
 }
 
 impl Timeline {
-    pub fn new(greens: bool, ornaments: bool, gather: f32) -> Timeline {
+    pub fn new(greens: bool, ornaments: usize, gather: f32) -> Timeline {
         Timeline {
             greens,
             ornaments,
@@ -103,11 +107,16 @@ impl Timeline {
         self.greening() + GREEN_SPREAD + BETWEEN
     }
 
+    /// How far apart the ornaments pop.
+    fn beat(&self) -> f32 {
+        BEAT.min(ORNAMENT_SPREAD / self.ornaments.saturating_sub(1).max(1) as f32)
+    }
+
     /// Seconds into the intro that the gathering begins: once the last pop has settled, or the
     /// calendar has, for a year without a green day.
     fn gathers(&self) -> f32 {
-        if self.ornaments {
-            self.ornamenting() + ORNAMENT_SPREAD + POPPED
+        if self.ornaments > 0 {
+            self.ornamenting() + self.beat() * (self.ornaments - 1) as f32 + POPPED
         } else if self.greens {
             self.greening() + GREEN_SPREAD + POPPED
         } else {
@@ -125,9 +134,9 @@ impl Timeline {
         s - self.greening() - GREEN_SPREAD * wave
     }
 
-    /// Seconds since the ornament day `wave` of the way along the year began to pop into its ball.
-    pub fn popping(&self, wave: f32, s: f32) -> f32 {
-        s - self.ornamenting() - ORNAMENT_SPREAD * wave
+    /// Seconds since the ornament day `order` in the year began to pop into its ball.
+    pub fn popping(&self, order: usize, s: f32) -> f32 {
+        s - self.ornamenting() - self.beat() * order as f32
     }
 
     /// Seconds into the gathering, `s` seconds into the intro; negative before it begins, and for
@@ -181,9 +190,18 @@ pub fn wave(week: usize, weekday: usize, weeks: usize) -> f32 {
     (week as f32 + SLANT * weekday as f32) / last
 }
 
-/// A damped spring let go from 0 toward 1, `t` seconds on: it passes 1, swings back and settles.
-pub fn spring(t: f32) -> f32 {
-    damped(t, DAMPING, SWING)
+/// A pop, `t` seconds on: a damped spring kicked from rest, 0 to its peak of 1, back past 0 by a
+/// quarter of that and still again, quite still from `POPPED` on.
+pub fn kick(t: f32) -> f32 {
+    if t.is_nan() || t <= 0.0 || t >= POPPED {
+        return 0.0;
+    }
+    let decay = DAMPING * SWING;
+    let ring = SWING * (1.0 - DAMPING * DAMPING).sqrt();
+    let peak = (ring / decay).atan() / ring;
+    let at = |t: f32| (-decay * t).exp() * (ring * t).sin();
+    let calm = ((POPPED - t) / (0.4 * POPPED)).min(1.0);
+    at(t) / at(peak) * calm * calm * (3.0 - 2.0 * calm)
 }
 
 /// A softer spring, for a square laid down: it overshoots a little and settles within `LAID`.
@@ -255,7 +273,7 @@ mod tests {
     #[test]
     fn the_stages_follow_one_clock_from_the_answer() {
         let gather = 3.5;
-        let mut timeline = Timeline::new(true, true, gather);
+        let mut timeline = Timeline::new(true, 12, gather);
         timeline.answer(f32::INFINITY);
         for s in [100.0, f32::INFINITY] {
             assert_eq!(
@@ -268,8 +286,8 @@ mod tests {
         timeline.answer(0.0);
         let after = timeline.gathers();
         assert!(
-            (1.4..1.7).contains(&after),
-            "the calendar and its pops take about a second and a half, not {after}"
+            (2.0..2.3).contains(&after),
+            "the calendar and its pops take about two seconds, not {after}"
         );
         let stages = [
             0.0,
@@ -297,7 +315,7 @@ mod tests {
 
     #[test]
     fn a_late_answer_starts_the_pops_when_it_comes() {
-        let mut timeline = Timeline::new(true, false, 3.0);
+        let mut timeline = Timeline::new(true, 0, 3.0);
         timeline.answer(2.0);
         assert_eq!(timeline.stage(1.99), Stage::Calendar);
         assert_eq!(timeline.stage(2.0), Stage::Highlight);
@@ -306,7 +324,7 @@ mod tests {
 
     #[test]
     fn a_year_without_a_green_day_goes_from_its_calendar_to_gathering() {
-        let mut timeline = Timeline::new(false, false, 3.0);
+        let mut timeline = Timeline::new(false, 0, 3.0);
         timeline.answer(0.0);
         let after = timeline.gathers();
         assert_eq!(timeline.stage(after - 0.001), Stage::Calendar);
@@ -324,27 +342,46 @@ mod tests {
             "a slant, not a column at a time"
         );
         assert!(wave(0, 1, weeks) > wave(0, 0, weeks));
-        let mut timeline = Timeline::new(true, true, 3.0);
-        timeline.answer(0.0);
-        for w in [0.0, 0.5, 1.0] {
-            let laid = timeline.laying(w, timeline.greening() + GREEN_SPREAD * w);
-            assert!(laid >= LAID, "a square has settled before it pops green");
-            let green = timeline.greened(w, timeline.ornamenting() + ORNAMENT_SPREAD * w);
-            assert!(
-                green >= BETWEEN,
-                "and has begun its pop before its ball does"
-            );
-            assert!(timeline.popping(w, timeline.gathers()) >= POPPED - 1e-5);
+        for (ornaments, beat) in [(5, BEAT), (40, ORNAMENT_SPREAD / 39.0)] {
+            let mut timeline = Timeline::new(true, ornaments, 3.0);
+            timeline.answer(0.0);
+            for w in [0.0, 0.5, 1.0] {
+                let laid = timeline.laying(w, timeline.greening() + GREEN_SPREAD * w);
+                assert!(laid >= LAID, "a square has settled before it pops green");
+                assert!(
+                    timeline.greened(w, timeline.ornamenting()) >= BETWEEN - 1e-5,
+                    "and every green day has begun its pop before the first ball does"
+                );
+            }
+            for order in 0..ornaments {
+                let since = timeline.popping(order, timeline.ornamenting() + beat * order as f32);
+                assert!(since.abs() < 1e-5, "one beat after the last");
+                assert!(
+                    timeline.popping(order, timeline.gathers()) >= POPPED - 1e-5,
+                    "and settled before the calendar lifts"
+                );
+            }
+            assert!(timeline.gathers() - timeline.ornamenting() <= ORNAMENT_SPREAD + POPPED + 1e-5);
         }
     }
 
     #[test]
-    fn the_springs_overshoot_once_and_settle() {
-        assert_eq!(spring(0.0), 0.0);
-        let curve: Vec<f32> = (0..=120).map(|i| spring(i as f32 / 100.0)).collect();
-        let peak = curve.iter().cloned().fold(0.0, f32::max);
-        assert!((1.2..1.32).contains(&peak), "peak {peak}");
-        assert!(curve[45..].iter().all(|x| (x - 1.0).abs() < 0.05));
+    fn the_kick_and_the_spring_overshoot_once_and_settle() {
+        assert_eq!(kick(0.0), 0.0);
+        let curve: Vec<f32> = (0..=120).map(|i| kick(i as f32 / 200.0)).collect();
+        let peak = curve.iter().cloned().fold(f32::MIN, f32::max);
+        let at = curve.iter().position(|&x| x == peak).unwrap();
+        assert!(
+            (peak - 1.0).abs() < 0.01 && (10..=13).contains(&at),
+            "a kick peaks at once: {peak} at {at}"
+        );
+        let back = curve.iter().cloned().fold(f32::MAX, f32::min);
+        assert!((-0.4..-0.2).contains(&back), "and swings back: {back}");
+        let popped = (POPPED * 200.0) as usize;
+        assert!(
+            curve[popped..].iter().all(|&x| x == 0.0),
+            "still once popped"
+        );
         let curve: Vec<f32> = (0..=60).map(|i| soft(i as f32 / 100.0)).collect();
         let peak = curve.iter().cloned().fold(0.0, f32::max);
         assert!((1.05..1.15).contains(&peak), "soft peak {peak}");

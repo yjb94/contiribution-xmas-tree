@@ -147,6 +147,17 @@ test "a tree that fails to load says so in the scene's place and goes back from 
   expect tree missing "tree"
   expect tree has "username"
 
+test "sending the form without a name shakes it where it is"
+  clock data
+  type "username" "   "
+  tap "submit"
+  expect state refused == true
+  expect tree has "home"
+  expect tree missing "tree"
+  clock +500
+  expect state refused == false
+  expect state draft == "   "
+
 test "an unknown name goes to the tree, then back into the home's input, which shakes"
   answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":null}}
   type "username" "no--such--user"
