@@ -12,7 +12,9 @@
 //!
 //! Every move takes a grain one step down, so the snow comes to rest. It runs in fixed ticks from
 //! its own seed, so a run is the same at any frame rate. Units are cells, from the world's origin;
-//! times are seconds since the snow began.
+//! times are seconds since the snow began. Inside, the snow keeps to its own unit of `SPLIT` steps,
+//! which a scene may lay smaller than a cell (`Snowfall::with_split`): a crystal, a grain and how
+//! fast they go are the same in that unit whatever the scene, so they look as large on any tree.
 
 pub type Vec3 = [f32; 3];
 /// A turn as the rows of its matrix.
@@ -263,7 +265,9 @@ struct Grain {
 
 #[derive(Clone)]
 pub struct Snowfall {
+    /// The low corner, in the snow's own unit, which is `1 / scale` cells.
     origin: Vec3,
+    scale: f32,
     size: [usize; 3],
     cells: Vec<u16>,
     /// The lowest solid step in each column across and deep, to tell snow on the tree from snow on
@@ -320,9 +324,26 @@ impl Snowfall {
         most: usize,
         facing: Turn,
     ) -> Snowfall {
-        let size = cells.map(|c| c * SPLIT);
+        Self::with_split(origin, cells, SPLIT, seed, viscosity, air, most, facing)
+    }
+
+    /// As `new`, with `split` steps to a cell: the snow's unit is `SPLIT / split` cells.
+    #[allow(clippy::too_many_arguments)]
+    pub fn with_split(
+        origin: Vec3,
+        cells: [usize; 3],
+        split: usize,
+        seed: u64,
+        viscosity: Viscosity,
+        air: Air,
+        most: usize,
+        facing: Turn,
+    ) -> Snowfall {
+        let scale = split as f32 / SPLIT as f32;
+        let size = cells.map(|c| c * split);
         let mut snow = Snowfall {
-            origin,
+            origin: origin.map(|v| v * scale),
+            scale,
             size,
             cells: vec![EMPTY; size[0] * size[1] * size[2]],
             lowest: vec![u16::MAX; size[0] * size[2]],
@@ -364,11 +385,40 @@ impl Snowfall {
         snow
     }
 
-    /// Lets a flake fall, unless the snow is full.
+    /// Cells to the snow's unit.
+    pub fn unit(&self) -> f32 {
+        1.0 / self.scale
+    }
+
+    /// A point in cells in the snow's unit, and back.
+    fn inward(&self, at: Vec3) -> Vec3 {
+        at.map(|v| v * self.scale)
+    }
+
+    fn outward(&self, at: Vec3) -> Vec3 {
+        at.map(|v| v / self.scale)
+    }
+
+    /// A piece as the world draws it, in cells.
+    fn shown(&self, p: Piece) -> Piece {
+        Piece {
+            at: self.outward(p.at),
+            size: p.size / self.scale,
+            ..p
+        }
+    }
+
+    /// Lets a flake fall, unless the snow is full. Its place and the square it grows from are in
+    /// cells; how fast it falls is in the snow's unit.
     pub fn add(&mut self, flake: Flake) -> bool {
         if self.room() == 0 {
             return false;
         }
+        let flake = Flake {
+            at: self.inward(flake.at),
+            held: flake.held * self.scale,
+            ..flake
+        };
         let tau = std::f32::consts::TAU;
         let sway = [
             self.between(SWAY_RATES),
@@ -399,7 +449,7 @@ impl Snowfall {
     /// Whether a flake's middle at `at` would touch none of the tree, the ground or the snow; the
     /// box's sides do not count, nor anything beyond them.
     pub fn clear(&self, at: Vec3) -> bool {
-        self.clear_by(at, REACH)
+        self.clear_by(self.inward(at), REACH)
     }
 
     /// Whether nothing but the box's sides lies within `reach` of `at` across, up or in depth.
@@ -415,13 +465,14 @@ impl Snowfall {
 
     /// The nearest point to `at` that a flake can fall from, within the box's sides.
     pub fn inside(&self, at: Vec3) -> Vec3 {
-        std::array::from_fn(|a| match a {
+        let at = self.inward(at);
+        self.outward(std::array::from_fn(|a| match a {
             1 => at[1],
             _ => at[a].clamp(
                 self.origin[a] + REACH,
                 self.origin[a] + self.size[a] as f32 * STEP - REACH,
             ),
-        })
+        }))
     }
 
     /// The wind, across and in depth, that a flake with this sway feels `t` seconds in.
@@ -470,6 +521,9 @@ impl Snowfall {
     /// of those steps is pushed up its column to the first free step above, or melts if the box
     /// has none.
     pub fn fill(&mut self, lo: Vec3, hi: Vec3, inside: impl Fn(Vec3) -> bool) {
+        let (lo, hi) = (self.inward(lo), self.inward(hi));
+        let scale = self.scale;
+        let inside = |at: Vec3| inside(at.map(|v| v / scale));
         for at in self.steps(lo, hi).collect::<Vec<_>>() {
             if inside(self.centre(at)) && self.get(at) == BAKED {
                 self.unbake(at);
@@ -516,6 +570,7 @@ impl Snowfall {
     /// world that stood there lies down; the grains on and around it wake to fall or slide into what
     /// opened. The steps stay counted as the lowest solid ones of their columns.
     pub fn open(&mut self, lo: Vec3, hi: Vec3) {
+        let (lo, hi) = (self.inward(lo), self.inward(hi));
         let reach = [STEP, STEP, STEP];
         let around: Vec<[i64; 3]> = self
             .steps(
@@ -873,6 +928,10 @@ impl Snowfall {
     /// steps, or, for `SCATTER` ticks after their crystal landed, coming to them from where they
     /// were in it. A grain that falls at once carries its cube down with it as the cube comes to it.
     pub fn grains(&self, between: f32) -> impl Iterator<Item = Piece> + '_ {
+        self.grains_here(between).map(|p| self.shown(p))
+    }
+
+    fn grains_here(&self, between: f32) -> impl Iterator<Item = Piece> + '_ {
         self.grains.iter().map(move |g| {
             let at = mix3(g.was, self.here(g), between);
             let age = g
@@ -995,6 +1054,7 @@ impl Snowfall {
             .iter()
             .filter(|f| !f.landed)
             .flat_map(move |f| self.crystal(f, mix3(f.was, f.at, between), now))
+            .map(|p| self.shown(p))
     }
 
     /// A crystal's cubes as they are drawn `now` around `centre`; none before it lets go. It grows
@@ -1061,7 +1121,7 @@ impl Snowfall {
                 cubes
                     .into_iter()
                     .enumerate()
-                    .map(|(k, p)| (Id::Cube(n, k), p)),
+                    .map(|(k, p)| (Id::Cube(n, k), self.shown(p))),
             );
         }
         out.extend(
@@ -1077,16 +1137,27 @@ impl Snowfall {
     /// most it overlaps one, the least of its overlaps across, up and in depth.
     #[cfg(test)]
     pub fn sunk(&self, p: &Piece) -> f32 {
+        let p = &self.inward_piece(p);
         self.around(p, 1)
             .filter(|&(_, at)| self.get(at) == SOLID)
             .map(|(depth, _)| depth)
             .fold(0.0, f32::max)
+            / self.scale
     }
 
-    /// How far a piece's box is from the nearest step that would hold a crystal up; within three
-    /// cells.
     #[cfg(test)]
-    pub fn gap(&self, p: &Piece) -> f32 {
+    fn inward_piece(&self, p: &Piece) -> Piece {
+        Piece {
+            at: self.inward(p.at),
+            size: p.size * self.scale,
+            ..*p
+        }
+    }
+
+    /// How far a piece's box, in the snow's unit, is from the nearest step that would hold a
+    /// crystal up; within three units.
+    #[cfg(test)]
+    fn gap_here(&self, p: &Piece) -> f32 {
         let h = Self::half(p);
         let mut best = f32::MAX;
         for (_, at) in self
@@ -1143,7 +1214,10 @@ impl Snowfall {
     /// The centres of the flakes still in the air.
     #[cfg(test)]
     pub fn in_air(&self) -> impl Iterator<Item = Vec3> + '_ {
-        self.flakes.iter().filter(|f| !f.landed).map(|f| f.at)
+        self.flakes
+            .iter()
+            .filter(|f| !f.landed)
+            .map(|f| self.outward(f.at))
     }
 
     /// How many grains lie on the tree: above some part of it, not on the ground beside it.
@@ -1280,8 +1354,13 @@ impl Snowfall {
     fn land(&mut self, flake: &Falling, when: f32, #[allow(unused_variables)] n: usize) {
         let mut pieces = self.crystal(flake, flake.at, when.max(flake.flake.from));
         #[cfg(test)]
-        self.gaps
-            .push(pieces.iter().map(|p| self.gap(p)).fold(f32::MAX, f32::min));
+        self.gaps.push(
+            pieces
+                .iter()
+                .map(|p| self.gap_here(p))
+                .fold(f32::MAX, f32::min)
+                / self.scale,
+        );
         pieces.sort_by(|a, b| a.at[1].total_cmp(&b.at[1]));
         #[cfg(test)]
         let first = self.serials;

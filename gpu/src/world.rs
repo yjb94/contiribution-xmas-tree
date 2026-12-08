@@ -38,13 +38,17 @@ pub(crate) const TERMINAL: (f32, f32) = (3.5, 5.5);
 const SNOW_BEYOND: f32 = 3.0;
 const SNOW_ABOVE: f32 = 3.0;
 const SNOW_SPREAD: f32 = 5.0;
-/// A tap lets this many flakes go where it touched, a little apart across a spot this many cells
-/// wide, one after another this many seconds apart; a press held lets one more go as often for as
-/// long as it is held. From the keyboard they start this far above the top of the tree.
+/// A tap lets this many flakes go where it touched, a little apart across a spot this many of the
+/// snow's units wide (a crystal's width), one after another this many seconds apart; a press held
+/// lets one more go as often for as long as it is held. From the keyboard they start this many
+/// cells above the top of the tree.
 pub const DROPS: usize = 6;
 const DROP_SPREAD: f32 = 1.2;
 pub const DROP_EVERY: f32 = 0.08;
 const DROP_ABOVE: f32 = 1.5;
+/// The finest the snow's grid gets, and the most steps its box may hold.
+const MOST_SPLIT: usize = 9;
+const MOST_STEPS: f32 = 10.5e6;
 
 /// Seconds into the gathering that the trunk starts to rise, a row at a time: as the sky comes to
 /// rest, so it stands by the time the first green days land. The blocks behind a cell's front grow
@@ -483,13 +487,15 @@ impl World {
         // As wide as the 3D view, so snow that starts or blows anywhere in sight has room.
         let wider =
             ((half / framing.zoom.max(0.5) - half).ceil() + 1.0).max((reach(0) - half).ceil());
-        let mut snowfall = Snowfall::new(
+        let cells = [
+            scene.columns + 2 * wider as usize,
+            (rows + ground + SNOW_ABOVE).ceil() as usize,
+            2 * depth as usize + 1,
+        ];
+        let mut snowfall = Snowfall::with_split(
             [-half - wider, floor, -depth - 0.5],
-            [
-                scene.columns + 2 * wider as usize,
-                (rows + ground + SNOW_ABOVE).ceil() as usize,
-                2 * depth as usize + 1,
-            ],
+            cells,
+            split(scene.columns, cells),
             seed,
             snow::SNOW,
             snow::AIR,
@@ -538,8 +544,12 @@ impl World {
                 Snowflake {
                     from,
                     start,
-                    lets_go: (RELEASE_FROM + f.delay * RELEASE_PER)
-                        .max(ready(&pieces, start, terminal)),
+                    lets_go: (RELEASE_FROM + f.delay * RELEASE_PER).max(ready(
+                        &pieces,
+                        start,
+                        terminal,
+                        snowfall.unit(),
+                    )),
                     terminal,
                     size: between(FLAKE_SIZES, noise(seed, 2 * n as u64 + 1)),
                 }
@@ -684,20 +694,22 @@ impl World {
             }
         };
         let draw = |i: u64| noise(self.seed, (1 << 32) + (n << 24) + k as u64 * 8 + i);
-        let (u, v) = ((draw(0) - 0.5) * DROP_SPREAD, (draw(1) - 0.5) * DROP_SPREAD);
+        let spread = DROP_SPREAD * snow.unit();
+        let (u, v) = ((draw(0) - 0.5) * spread, (draw(1) - 0.5) * spread);
         let at: Vec3 =
             std::array::from_fn(|a| spot[a] + u * across[a] + if a == 1 { v } else { 0.0 });
-        // From well toward the eye back to the plane, the last place clear of everything: a cell at
-        // a time, then a tenth. What a flake must keep clear of is wider than a cell every way, so
-        // the long steps step over none of it.
+        // From well toward the eye back to the plane, the last place clear of everything: a unit
+        // of the snow at a time, then a tenth. What a flake must keep clear of is wider than that
+        // unit every way, so the long steps step over none of it.
         let toward = |d: f32| -> Vec3 { std::array::from_fn(|a| at[a] + d * eye[a]) };
+        let unit = snow.unit();
         let reach = 4.0 * self.columns.max(self.rows);
         let mut d = reach;
-        while d > 1.0 && snow.clear(toward(d - 1.0)) {
-            d -= 1.0;
+        while d > unit && snow.clear(toward(d - unit)) {
+            d -= unit;
         }
-        while d > 0.0 && snow.clear(toward(d - 0.1)) {
-            d -= 0.1;
+        while d > 0.0 && snow.clear(toward(d - 0.1 * unit)) {
+            d -= 0.1 * unit;
         }
         let at = if d <= 0.0 { at } else { toward(d) };
         Flake {
@@ -964,19 +976,33 @@ fn dropping(from: Instance, to: Instance, f: f32) -> Instance {
     }
 }
 
-/// When, on the snow's clock, a flake at `start` that falls at most `terminal` cells a second may
-/// let go without meeting any part of the tree before that part is whole: by the soonest it could
-/// fall to a piece's top and drift with the strongest wind to beside it, the piece is there.
-fn ready(pieces: &[Piece], start: Vec3, terminal: f32) -> f32 {
-    let wind = snow::AIR.gust + snow::AIR.sway;
+/// How many of the snow's steps a scene lays to a cell. A crystal is about 1.3 of the snow's units
+/// across, which on the home is about 15 pt on a 390 pt phone; a tree's cell there is 390 /
+/// `columns` pt, a tenth larger in 3D. So the snow takes `SPLIT` steps to about as many pt as on
+/// the home, at least the home's own, and no more than keeps its box within what a full year's box
+/// holds at the home's (`MOST_STEPS`), as each step costs memory.
+fn split(columns: usize, cells: [usize; 3]) -> usize {
+    let wanted = (snow::SPLIT as f32 * 1.3 * 1.1 * 390.0 / 15.0 / columns.max(1) as f32).round();
+    let volume = cells.iter().map(|&c| c as f32).product::<f32>();
+    let room = (MOST_STEPS / volume.max(1.0)).cbrt().floor();
+    (wanted.min(room) as usize).clamp(snow::SPLIT, MOST_SPLIT)
+}
+
+/// When, on the snow's clock, a flake at `start` that falls at most `terminal` of the snow's units
+/// (`unit` cells) a second may let go without meeting any part of the tree before that part is
+/// whole: by the soonest it could fall to a piece's top and drift with the strongest wind to beside
+/// it, the piece is there.
+fn ready(pieces: &[Piece], start: Vec3, terminal: f32, unit: f32) -> f32 {
+    let wind = (snow::AIR.gust + snow::AIR.sway) * unit;
+    let (terminal, reach) = (terminal * unit, snow::REACH * unit);
     pieces
         .iter()
         .filter(|p| p.solid())
         .map(|p| {
             let (c, h) = p.bounds();
-            let fall = ((start[1] - snow::REACH - c[1] - h[1]) / terminal).max(0.0);
+            let fall = ((start[1] - reach - c[1] - h[1]) / terminal).max(0.0);
             let apart = ((start[0] - c[0]).powi(2) + (start[2] - c[2]).powi(2)).sqrt();
-            let drift = ((apart - h[0].max(h[2]) - snow::REACH - 0.2) / wind).max(0.0);
+            let drift = ((apart - h[0].max(h[2]) - reach - 0.2 * unit) / wind).max(0.0);
             p.enter.whole() - LIFT - fall.max(drift)
         })
         .fold(f32::MIN, f32::max)
@@ -1207,10 +1233,11 @@ mod tests {
         assert!(snow.perched() > 0, "the middle flake lies on the leaves");
         let floor = -world.rows / 2.0 - ground(&scene);
         let lowest = snow.grains(1.0).map(|g| g.at[1]).fold(f32::MAX, f32::min);
-        assert_eq!(
-            lowest,
-            floor + snow::GRAIN / 2.0,
-            "the rest lie on the ground"
+        // A grain is a step of the snow's grid, which this small tree lays finer than a cell.
+        assert!(snow.unit() < 1.0);
+        assert!(
+            (lowest - (floor + snow::GRAIN * snow.unit() / 2.0)).abs() < 1e-5,
+            "the rest lie on the ground: {lowest}"
         );
     }
 
@@ -1244,7 +1271,7 @@ mod tests {
     }
 
     #[test]
-    fn a_flake_is_a_crystal_a_little_over_a_cell_across_and_its_grains_smaller() {
+    fn a_flake_is_a_crystal_a_little_over_a_unit_of_the_snow_across_and_its_grains_smaller() {
         let mut text = String::from(HEAD);
         text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow ..t..\nflake 0.5 0 0 2000\nflake 4.5 0 9000 2000\n";
         let world = World::new(&Scene::parse(&text).unwrap(), 1);
@@ -1264,20 +1291,56 @@ mod tests {
                 snow::GRAINS_PER_FLAKE,
                 "the second has not let go"
             );
-            assert!(falling.iter().all(|p| p.size == snow::FLYING));
-            seen.push(looks_across(&falling));
+            assert!(falling
+                .iter()
+                .all(|p| (p.size - snow::FLYING * snow.unit()).abs() < 1e-6));
+            seen.push(looks_across(&falling) / snow.unit());
         }
         assert!(seen.len() > 5, "it fell a while, grown");
         seen.sort_by(f32::total_cmp);
         let median = seen[seen.len() / 2];
         assert!(
             (1.1..=1.45).contains(&median) && FLAKE == 1.0,
-            "about 1.3 cells across on the canvas: {median}"
+            "about 1.3 of the snow's units across on the canvas: {median}"
         );
         let mut posed = Posed::default();
         world.pose_snow(&snow, 0.0, &mut posed);
         assert_eq!(snow.in_air().count(), 1, "the second still waits");
-        assert!(posed.blocks.iter().all(|b| b.size <= snow::GRAIN) && snow::GRAIN < FLAKE);
+        assert!(
+            posed
+                .blocks
+                .iter()
+                .all(|b| b.size <= snow::GRAIN * snow.unit() + 1e-6)
+                && snow::GRAIN < FLAKE
+        );
+    }
+
+    #[test]
+    fn a_smaller_tree_lays_its_snow_finer_so_a_crystal_looks_about_as_large_as_on_the_home() {
+        for (name, text, steps) in [
+            ("full", include_str!("../fixtures/full.scene"), 5),
+            ("half", include_str!("../fixtures/half.scene"), 6),
+            ("sparse", include_str!("../fixtures/sparse.scene"), 9),
+        ] {
+            let world = World::new(&Scene::parse(text).unwrap(), 1);
+            let snow = world.snowfall();
+            let split = snow::SPLIT as f32 / snow.unit();
+            assert!(
+                (split - steps as f32).abs() < 1e-4,
+                "{name}: {split} steps to a cell"
+            );
+            let [a, b, c] = snow.steps_in_box();
+            assert!(
+                (a * b * c) as f32 <= MOST_STEPS,
+                "{name}: a box of {a}x{b}x{c} steps"
+            );
+            // About 1.3 units across, on a 390 pt phone whose grid is 390 pt wide, a tenth larger in 3D.
+            let pt = 1.3 * snow.unit() * 390.0 / world.columns * 1.1;
+            assert!(
+                (14.0..21.0).contains(&pt),
+                "{name}: a crystal about {pt} pt across"
+            );
+        }
     }
 
     #[test]
