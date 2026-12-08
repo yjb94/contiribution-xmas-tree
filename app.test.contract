@@ -46,6 +46,23 @@ test "a tree link opens on its own"
   expect text "title" == "@octo"
   expect text "total" == "11 contributions"
 
+test "going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home"
+  clock +1000
+  expect layout "mode-toggle" right >= layout "corner" right - 1
+  type "username" "octo"
+  tap "submit"
+  clock data
+  expect tree has "share"
+  expect tree has "mode-toggle"
+  clock +600
+  expect layout "share" right >= layout "corner" right - 1
+  expect layout "mode-toggle" right <= layout "share" left - 7
+  tap "back"
+  clock +600
+  expect tree missing "share"
+  expect tree has "mode-toggle"
+  expect layout "mode-toggle" right >= layout "corner" right - 1
+
 test "Share hands the platform's share sheet a link with only the user name, and Back returns home"
   at "/tree?userName=octo&__EXPO_ROUTER_key=abc"
   clock data

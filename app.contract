@@ -70,9 +70,9 @@ keyframes appear
 keyframes pop
   from opacity=0 scale=0.6
 keyframes share-in
-  from translate="-26px 0px" scale=0.5 opacity=0
+  from scale=0.5 opacity=0
 keyframes share-out
-  to translate="-26px 0px" scale=0.5 opacity=0
+  to scale=0.5 opacity=0
 keyframes shake
   0% translate="-13px 0px"
   33% translate="13px 0px"
@@ -89,6 +89,11 @@ component App
   state copied = false
   state refused = false
   state flat = false
+  // Share leaves a moment after the route: a box that changes in the commit that pops the route takes its new place
+  // at once, so the toggle would not slide home.
+  state sharing = false
+  // The toggle showed on the home as it pushed the tree, so it stays there through the push.
+  state held = false
   resource time = exactTime() as shape Time
   resource device = exactPage() as shape Device
   resource media = exactViewport() as shape Media
@@ -118,6 +123,7 @@ component App
   action afterFind
     let ok = match found { case some(r) => r.ok, case none => false }
     if ok
+      held = homeDrawn.presented
       nav = push(nav, path("tree") + `?userName=${encodeURIComponent(draft.trim())}`)
       draft = ""
     else
@@ -127,6 +133,10 @@ component App
     refused = false
   task calm when refused
     after(400, unrefuse)
+  action followRoute
+    sharing = onTree
+  task following when sharing != onTree
+    after(1, followRoute)
   action goBack
     nav = back(nav)
   action follow(url: string)
@@ -198,14 +208,19 @@ component App
                       Snow(flakes=tree.flakes, color=tree.snow, settles=true, still=still, name="tree-flake")
       // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going
       // to the tree, Share grows out of the toggle's glass and pushes it left; Back draws it back in. Natively the glass
-      // group morphs them; the web's stand-in springs the toggle aside while Share grows from inside it.
-      row position="absolute" top=13 right=13 z-index=1 gap=8 glassGroup=8 testId="corner"
-        if onTree ? drawn.presented : homeDrawn.presented
-          view animation=(still ? "none" : "pop 350ms ease-out both") -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
+      // group morphs them; the web's stand-in springs the toggle aside while Share grows where it stood. The toggle is
+      // one element over both routes, so shown on the home it stays through the push and only slides. The row spans
+      // the top so that the toggle's place in it changes, which is what a layout transition animates; it lets taps
+      // through to the bar under it.
+      row position="absolute" top=13 left=13 right=13 z-index=1 gap=8 justify-content="flex-end" pointer-events="none"
+        glassGroup=8 testId="corner"
+        if onTree ? held or drawn.presented : homeDrawn.presented
+          view pointer-events="auto" animation=(still ? "none" : "pop 350ms ease-out both")
+            -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
             GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
               text (flat ? "3D" : "2D")
-        if onTree
-          view animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
+        if onTree or sharing
+          view pointer-events="auto" animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
             -exact-exit-animation=(still ? "none" : "share-out 260ms ease-in both")
             GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)
               image (copied ? "symbol:checkmark" : "symbol:share") font-size="-exact-title3"
