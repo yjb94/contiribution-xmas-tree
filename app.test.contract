@@ -43,6 +43,9 @@ test "with WebGPU the home's flat title rises into a tree for each letter as soo
 test "on a window wider than a phone the app is an iPhone in its frame, laid out as on the phone; on a phone it is the screen"
   clock data
   expect tree missing "device"
+  expect layout "submit" left == layout "home" left + 13
+  expect layout "submit" right == layout "home" right - 13
+  expect layout "username" right == layout "submit" right
   resize 1280x900
   clock +2500
   expect tree has "device"

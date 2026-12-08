@@ -243,7 +243,7 @@ component App
               view position="relative" width="100%" max-width="26rem" margin-bottom=26 opacity=(deep ? 0 : 1)
                 role="img" aria-label="Github Christmas Tree" testId="lettering"
                 Pixels(rows=home.rows, gap=3)
-              column position="relative" width="100%" max-width="26rem" gap=13
+              column position="relative" width="100%" gap=13
                 animation=(refused and not still ? "shake 390ms steps(1) both" : "none")
                 GlassField(value=draft, edit=edit, submit=find, label="GitHub username", id="username", glass=glass)
                 GlassAction(label="Let it snow", press=find, disabled=pending(found), prominent=true, id="submit", glass=glass)
