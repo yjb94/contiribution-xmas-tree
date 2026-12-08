@@ -35,15 +35,16 @@ bun exact.mjs agent web "<op>" ...   # 화면을 직접 구동(tree, tap, type, 
 `app.json`의 `env`에 선언된 값은 빌드 때 `app.ts`에 인라인된다. 환경 변수, `.env.local`, `.env` 순으로 읽는다. 모든 값이 클라이언트에 실려 나간다.
 
 - `GITHUB_TOKEN`: GitHub GraphQL API의 Bearer 토큰. 없으면 모든 조회가 실패한다.
-- `SITE_URL`: 공유 링크의 앞부분. 기본값은 `http://127.0.0.1:8765`다. Contract에서 페이지의 origin을 읽을 수 없어서 설정으로 둔다.
+- `SITE_URL`: 네이티브 호스트에서 공유 링크의 앞부분. 기본값은 `http://127.0.0.1:8765`다. 웹에서는 쓰이지 않는다. 웹은 `modules/web/index.js`가 답하는 페이지의 실제 origin을 쓴다.
 
 ## 아키텍처
 
-파일 네 개가 앱 전체다.
+파일 다섯 개가 앱 전체다.
 
 - `app.contract`: 화면. 라우트는 `home "/"`와 그 아래 `tree "/tree"` 둘이다. 트리 화면의 사용자는 쿼리 `?userName=`에서 읽는다.
 - `app.ts`: 데이터 모듈. Contract가 부르는 source 세 개(`loadHome`, `loadTree`, `findUser`)에 답한다. GitHub 호출, 트리 격자 계산, 눈송이 생성이 모두 여기 있다.
 - `constants.ts`: 홈 화면 글자의 좌표와 트리 비율표(`TREE_BREAKPOINTS`).
+- `modules/web/index.js`: 웹 페이지 모듈. 데이터 모듈은 페이지를 볼 수 없어서, `loadTree`가 `native.later`로 여기에 페이지의 origin을 묻는다.
 - `app.test.contract`: 테스트. 파일 첫 줄의 `answer fetch`가 GitHub 응답을 가짜로 넣는다.
 
 데이터 흐름:

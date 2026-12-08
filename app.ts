@@ -1,10 +1,10 @@
-import type { Answer, Result, Sources } from './app.contract.d.ts';
+import type { Answer, NativeModule, Result, Sources } from './app.contract.d.ts';
 import { LETTERING, TREE_BREAKPOINTS } from './constants.ts';
 
 const GITHUB = 'https://api.github.com';
 const TOKEN = import.meta.env.GITHUB_TOKEN ?? '';
-// Contract cannot read the page's origin, so the address shared links start with is a build setting.
-const SITE = import.meta.env.SITE_URL ?? 'http://127.0.0.1:8765';
+// Shared links start with the page's own address on the web; a native host has none, so the build names the site.
+const SITE_URL = import.meta.env.SITE_URL ?? 'http://127.0.0.1:8765';
 export const grants = `net.fetch ${GITHUB}`;
 
 const WIDTH = 40;
@@ -168,13 +168,24 @@ function home(seed: number): Result<'loadHome'> {
   return { rows: rows(grid), flakes: snow(FLAKES, generator(seed)) };
 }
 
-async function tree(userName: string, seed: number, now: number): Promise<Tree> {
+async function site(native?: NativeModule | null): Promise<string> {
+  if (!native?.available) return SITE_URL;
+  try {
+    const reply = await native.later({});
+    return typeof reply.origin === 'string' ? reply.origin : SITE_URL;
+  } catch {
+    return SITE_URL;
+  }
+}
+
+async function tree(userName: string, seed: number, now: number, native?: NativeModule | null): Promise<Tree> {
   const all = await days(userName, now);
+  const origin = await site(native);
   const next = generator(seed);
   const green = all.filter((d) => d.count > 0).length;
   return {
     userName,
-    link: `${SITE}/tree?userName=${encodeURIComponent(userName)}`,
+    link: `${origin}/tree?userName=${encodeURIComponent(userName)}`,
     total: all.reduce((sum, d) => sum + d.count, 0),
     green,
     snowy: FLAKES - green,
@@ -185,7 +196,7 @@ async function tree(userName: string, seed: number, now: number): Promise<Tree> 
 
 const sources: Sources = {
   loadHome: ([seed]) => home(seed),
-  loadTree: ([userName, seed, now]) => tree(userName, seed, now),
+  loadTree: ([userName, seed, now], _store, _storage, native) => tree(userName, seed, now, native),
   findUser: async ([userName, now]) => {
     try {
       await days(userName, now);

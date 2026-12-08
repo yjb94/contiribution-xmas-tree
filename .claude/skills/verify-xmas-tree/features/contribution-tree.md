@@ -26,7 +26,7 @@ Preconditions:
 - **버튼 제출.** `the button opens the tree with stats computed from GitHub's reply` 테스트. `total`이 `Total Contributions: 11`, `green`이 `Green days: 4`, `snowy`가 `Snowy days: 361`이고 `draft`가 비었는지 확인한다.
 - **Enter 제출.** `Enter submits too` 테스트.
 - **딥링크.** `a tree link opens on its own` 테스트가 `at "/tree?userName=octo"`로 연다.
-- **1년치 트리.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. 통계가 1573, 257, 108이고 눈송이가 108개인지 확인한다. `verify web --shots <dir>`가 쓰는 `web-t7-*.png`를 열어 남색 격자 위의 초록 트리, 꼭대기의 노란 별, 빨강과 파랑 장식, 갈색 줄기, 바닥에 쌓인 눈을 확인한다.
+- **1년치 트리.** `a full year draws a tree and one snowflake per day without a contribution` 테스트. 통계가 1573, 257, 108이고 눈송이가 108개이며, 20초 뒤 첫 눈송이와 마지막 눈송이(`tree-flake-f0`, `tree-flake-f107`)의 아래쪽이 `grid`의 아래쪽과 같은지 확인한다. `verify web --shots <dir>`가 쓰는 `web-t7-*.png`를 열어 남색 격자 위의 초록 트리, 꼭대기의 노란 별, 빨강과 파랑 장식, 갈색 줄기, 바닥에 쌓인 눈을 확인한다.
 - **live.** `bun exact.mjs agent web "type username torvalds" "tap submit" "clock data" "clock +9000" "state tree.total" "state tree.green" "screenshot .exact/evidence/live-tree.png"`를 실행한다. 스크린샷의 통계가 `state` 값과 같아야 한다.
 
 ## Gotchas

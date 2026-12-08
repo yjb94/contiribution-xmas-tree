@@ -64,6 +64,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "clock +900
 | 공유 버튼과 그 문구 | `share`, `share-label` |
 | 뒤로 | `back` |
 | 로드 실패 문구 | `tree-error` |
+| 눈송이 | `home-flake-f<n>`, `tree-flake-f<n>` |
 
 상태는 `state draft`, `state userName`, `state tree.green`, `state tree.flakes`처럼 읽는다.
 

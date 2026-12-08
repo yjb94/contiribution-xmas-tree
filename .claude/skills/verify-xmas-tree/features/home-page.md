@@ -18,7 +18,7 @@ Preconditions:
 
 - Baseline preconditions를 충족했다.
 
-- **홈 렌더링.** `bun exact.mjs test web`의 `home shows the username form` 테스트가 `username`, `submit`이 있고 `tree`가 없는지 확인한다. 눈과 글자는 `verify web --shots <dir>`가 쓰는 `web-390x844-light.png`를 열어 확인한다.
+- **홈 렌더링.** `bun exact.mjs test web`의 `home shows the username form` 테스트가 `username`, `submit`이 있고 `tree`가 없는지, 글자의 첫 픽셀(`home.rows.4.cells.2`)이 갈색인지, 눈송이 `home-flake-f0`부터 `home-flake-f364`까지 있는지 확인한다. 눈과 글자는 `verify web --shots <dir>`가 쓰는 `web-390x844-light.png`를 열어 확인한다.
 - **없는 사용자 제출.** `an unknown name stays on the home screen` 테스트가 GitHub 응답을 `{"data":{"user":null}}`로 바꾸고, `username`에 `no--such--user`를 입력해 `submit`을 누른 뒤 `tree`가 없고 `draft`가 그대로인지 확인한다.
 - **live.** `bun exact.mjs agent web "type username no--such--user" "tap submit" "clock data" "clock settle" tree "state draft"`를 실행한다. 트리에 `tree`가 없고 `draft`가 `no--such--user`여야 한다.
 

@@ -77,7 +77,7 @@ component App
             column position="relative" width="100%" max-width="33.75rem" height="100%" overflow="hidden"
               view position="absolute" top=0 left=0 right=0
                 Pixels(rows=home.rows, radius=0)
-              Snow(flakes=home.flakes, settles=false)
+              Snow(flakes=home.flakes, settles=false, name="home-flake")
               column position="relative" margin-top="44vh" padding=16 gap=16
                 column gap=8 animation="appear 1s 300ms both"
                   // exact-accept lower-colour-one-scheme
@@ -93,7 +93,7 @@ component App
               view position="relative" background-color="#000000" testId="grid"
                 Pixels(rows=tree.rows, radius=2)
                 if tree.userName == userName
-                  Snow(flakes=tree.flakes, settles=true)
+                  Snow(flakes=tree.flakes, settles=true, name="tree-flake")
               if failed(tree)
                 column padding=16 gap=12
                   text "Couldn't load this tree." testId="tree-error"
@@ -125,10 +125,11 @@ component Snow
   props
     flakes: Flake[]
     settles: bool
+    name: string
   view
     view position="absolute" inset=0 overflow="hidden" pointer-events="none" aria-hidden=true
       for f in flakes key=f.id
         view position="absolute" top=0 bottom=0 left=`${f.left}%` width="2.5%"
           animation=`fall ${f.duration}ms linear ${f.delay}ms ${settles ? "1" : "infinite"} both`
           // exact-accept lower-colour-one-scheme
-          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color="#ebedf0" opacity=0.8
+          view position="absolute" bottom=0 left=0 right=0 aspect-ratio="1" background-color="#ebedf0" opacity=0.8 testId=`${name}-${f.id}`
