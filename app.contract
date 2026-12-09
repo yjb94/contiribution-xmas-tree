@@ -113,8 +113,8 @@ keyframes lay
   70% scale=1.1
   100% scale=1
 keyframes green-pop
-  0% background-color="#3a4675"
-  14% scale=1.8 background-color="#ebedf0"
+  0% background-color="#363e5c"
+  14% scale=1.8 background-color="#f1efe8"
   40% scale=0.85
   65% scale=1.06
   100% scale=1
@@ -131,8 +131,8 @@ keyframes share-in
 keyframes share-out
   to scale=0.5 opacity=0
 keyframes lit
-  0% background-color="#40c463"
-  33% background-color="#3a4675"
+  0% background-color="#63875a"
+  33% background-color="#363e5c"
 keyframes fade
   to opacity=0
 // A small no: three swings that die away, at most half a pitch aside, as iOS shakes a wrong passcode but gentler.
@@ -412,7 +412,7 @@ component App
     // and the display's own marks lie over them in the same place.
     // exact-accept lower-colour-one-scheme
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
-      background-color=(framed ? "#1b2347" : "#25305d")
+      background-color=(framed ? "#181d30" : "#232a44")
       if framed
         // The frame comes and goes with a fade as the window grows past a phone's width or shrinks back.
         view position="absolute" left="50%" top="50%" width=frameW() height=frameH() translate="-50% -50%" scale=fit
@@ -420,19 +420,19 @@ component App
           testId="device"
           view position="absolute" inset=6 border-radius=68 corner-shape="-exact-continuous" box-shadow="0px 30px 80px rgba(0,0,0,0.5)"
           // exact-accept lower-colour-one-scheme
-          view position="absolute" inset=0 clip-path=`path('${airRimPath()}')` background-color="#3a4370"
+          view position="absolute" inset=0 clip-path=`path('${airRimPath()}')` background-color="#343b58"
           // exact-accept lower-colour-one-scheme
-          view position="absolute" inset=4 clip-path=`path('${airGlassPath()}')` background-color="#0d1128"
+          view position="absolute" inset=4 clip-path=`path('${airGlassPath()}')` background-color="#0b0d18"
         // The night under the routes, as the window's is unframed.
         // exact-accept lower-colour-one-scheme
         view position="absolute" left="50%" top="50%" width=`${airW()}px` height=`${airH()}px` translate="-50% -50%" scale=fit
-          clip-path=clip background-color="#25305d"
+          clip-path=clip background-color="#232a44"
       for e in stack(nav) key=e.id
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="none" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
-            align-items="center" background-color="#25305d" color-scheme="dark" testId="home"
+            align-items="center" background-color="#232a44" color-scheme="dark" testId="home"
             // With WebGPU the home is the 3D field: the title's letters as trees under snow that never stops. It opens
             // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
             if home.gpu and home.scene != ""
@@ -460,21 +460,21 @@ component App
                     view position="absolute" left=26 top=0 bottom=0 display="flex" align-items="center" pointer-events="none"
                       aria-hidden=true
                       // exact-accept lower-colour-one-scheme
-                      text (lifting != "" ? lifting : landing) color="#ebedf0" white-space="nowrap" sharedElement="name"
+                      text (lifting != "" ? lifting : landing) color="#f1efe8" white-space="nowrap" sharedElement="name"
                         -exact-layout-transition=(still ? "none" : "560ms cubic-bezier(0.2, 0, 0, 1)")
                 // It never greys out: a press while a name flies does nothing, so the button does not flash dim and back.
                 GlassAction(label="Let it snow", press=find, disabled=false, prominent=true, id="submit", glass=glass)
             // Only when the scene is slow to draw: the night with three columns of cells lighting in turn.
             if deep and slow and not risen and not homeDrawn.presented
               // exact-accept lower-colour-one-scheme
-              column position="absolute" inset=0 align-items="center" justify-content="center" gap=3 background-color="#25305d"
+              column position="absolute" inset=0 align-items="center" justify-content="center" gap=3 background-color="#232a44"
                 role="status" aria-label="Loading" testId="loader" animation=(still ? "none" : "appear 300ms both")
                 -exact-exit-animation=(still ? "none" : "fade 450ms both")
                 for r in [0, 1, 2] key=r
                   row gap=3
                     for c in [0, 1, 2] key=c
                       // exact-accept lower-colour-one-scheme
-                      view width=10 height=10 border-radius=2 background-color="#3a4675"
+                      view width=10 height=10 border-radius=2 background-color="#363e5c"
                         animation=(still ? "none" : `lit 1200ms steps(1) ${c * 400}ms infinite`)
         if e.name == "tree"
           // exact-accept lower-colour-one-scheme
@@ -548,7 +548,7 @@ component App
                           testId=`day-${d.id}`
                           // exact-accept lower-colour-one-scheme
                           view position="absolute" inset="11.54%" border-radius="20%"
-                            background-color=(popping and d.colour != "" ? d.colour : gathered and d.snowy ? tree.snow : "#3a4675")
+                            background-color=(popping and d.colour != "" ? d.colour : gathered and d.snowy ? tree.snow : "#363e5c")
                             transition=(still or not gathered ? "none" : `background-color 300ms ${d.whiten}ms`)
                             animation=(still ? "none"
                               : popping and d.colour != "" ? `lay 300ms cubic-bezier(0.34, 1.56, 0.64, 1) ${d.lay}ms both, green-pop ${tree.popMs}ms linear ${d.pop}ms both`
@@ -612,7 +612,7 @@ component App
           view position="absolute" left=147 top=11 width=126 height=37 border-radius=18.5 background-color="#000000"
             animation=(still ? "none" : "appear 300ms both") -exact-exit-animation=(still ? "none" : "fade 300ms both")
           // exact-accept lower-colour-one-scheme
-          view position="absolute" left=140 bottom=8 width=140 height=5 border-radius=2.5 background-color="#ebedf0"
+          view position="absolute" left=140 bottom=8 width=140 height=5 border-radius=2.5 background-color="#f1efe8"
             animation=(still ? "none" : "appear 300ms both") -exact-exit-animation=(still ? "none" : "fade 300ms both")
 
 // The glass controls. Natively they are Exact's Liquid Glass (buttonStyle, backgroundMaterial). The browser has none,
@@ -630,20 +630,20 @@ component GlassAction
     if glass == "native"
       // The browser never draws this button, so its accent being unreachable there while disabled does not matter.
       // exact-accept lower-colour-one-scheme forma-unreachable
-      button press=press disabled=disabled buttonStyle=(prominent ? "prominent-glass" : "glass") accent-color="#ebedf0" testId=id
+      button press=press disabled=disabled buttonStyle=(prominent ? "prominent-glass" : "glass") accent-color="#f1efe8" testId=id
         text label
     else
       // exact-accept lower-colour-one-scheme
       button press=press disabled=disabled appearance="none" testId=id min-height=52 box-sizing="border-box" padding="13px 26px" border-width=0 border-radius=999
-        display="flex" align-items="center" justify-content="center" font-weight=600 color=(prominent ? "#25305d" : "#ebedf0")
-        background-color=(prominent ? (glass == "frosted" ? "#ebedf0" : "rgba(235,237,240,0.88)") : (glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)"))
+        display="flex" align-items="center" justify-content="center" font-weight=600 color=(prominent ? "#232a44" : "#f1efe8")
+        background-color=(prominent ? (glass == "frosted" ? "#f1efe8" : "rgba(241,239,232,0.88)") : (glass == "frosted" ? "#363e5c" : "rgba(72,72,80,0.42)"))
         backdrop-filter="blur(14px) saturate(180%)"
         background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
         box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
         :active
           -exact-press-scale = 0.96
         :focus-visible
-          box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
+          box-shadow = "0px 0px 0px 3px rgba(241,239,232,0.5), inset 0px 0px 0px 1px rgba(241,239,232,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
         text label
 
 component GlassRound
@@ -662,14 +662,14 @@ component GlassRound
       // exact-accept lower-colour-one-scheme
       button id=id press=press disabled=disabled aria-label=label appearance="none" testId=id min-width=44 min-height=44 box-sizing="border-box" padding="0px 8px"
         border-width=0 border-radius=999 flex-shrink=0 display="flex" align-items="center" justify-content="center" font-weight=600
-        color=(disabled ? "rgba(235,237,240,0.4)" : "#ebedf0") background-color=(glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)")
+        color=(disabled ? "rgba(241,239,232,0.4)" : "#f1efe8") background-color=(glass == "frosted" ? "#363e5c" : "rgba(72,72,80,0.42)")
         backdrop-filter="blur(14px) saturate(180%)"
         background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
         box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
         :active
           -exact-press-scale = 0.92
         :focus-visible
-          box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
+          box-shadow = "0px 0px 0px 3px rgba(241,239,232,0.5), inset 0px 0px 0px 1px rgba(241,239,232,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
         children
 
 component GlassField
@@ -689,15 +689,15 @@ component GlassField
           appearance="none" min-height=52 padding="0px 26px" border-width=0 background-color="transparent"
     else
       // exact-accept lower-colour-one-scheme
-      view border-radius=999 background-color=(glass == "frosted" ? "#3a4675" : "rgba(72,72,80,0.42)") backdrop-filter="blur(14px) saturate(180%)"
+      view border-radius=999 background-color=(glass == "frosted" ? "#363e5c" : "rgba(72,72,80,0.42)") backdrop-filter="blur(14px) saturate(180%)"
         background-image="linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0.03) 48%, rgba(255,255,255,0.08))"
         box-shadow="0px 6px 18px rgba(0,0,0,0.16), 0px 1px 3px rgba(0,0,0,0.10), inset 0px 0.75px 0px rgba(255,255,255,0.55), inset 0px 0px 0px 0.5px rgba(255,255,255,0.22)"
         // exact-accept lower-colour-one-scheme
         input value=value input=edit submit=submit placeholder=(hush ? "" : label) autocapitalize="none" autocorrect="off" aria-label=label testId=id
           appearance="none" width="100%" min-height=52 box-sizing="border-box" padding="0px 26px" border-width=0 border-radius=999
-          background-color="transparent" color="#ebedf0"
+          background-color="transparent" color="#f1efe8"
           :focus-visible
-            box-shadow = "0px 0px 0px 3px rgba(235,237,240,0.5), inset 0px 0px 0px 1px rgba(235,237,240,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
+            box-shadow = "0px 0px 0px 3px rgba(241,239,232,0.5), inset 0px 0px 0px 1px rgba(241,239,232,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
 
 // Each cell a GitHub square: 10 of every 13 across, its corners a fifth of its side, as the scene's flat look.
 component Pixels

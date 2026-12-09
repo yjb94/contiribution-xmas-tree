@@ -16,7 +16,7 @@ function year(green: number, levels: Level[] = LEVELS): Day[] {
 }
 
 const greenOf = (days: Day[]) => days.filter((d) => d.count > 0);
-const ORNAMENTS = ['#E53935', '#2979FF'];
+const ORNAMENTS = ['#a83a30', '#4f6a9a'];
 // The green days a tree made ornaments.
 const ballsOf = (t: Planted, days: Day[]) => new Set(greenOf(days).filter((d) => t.roles.get(d) === 'ornament'));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -232,7 +232,7 @@ describe('a year of only light days', () => {
 describe('a year of even levels', () => {
   test('gives its depth the dark tones toward the back and right', () => {
     const t = plant(year(365), generator(1));
-    const darkness = (colour: string) => ['#9be9a8', '#40c463', '#30a14e', '#216e39'].indexOf(colour);
+    const darkness = (colour: string) => ['#94ad7c', '#63875a', '#476a4c', '#30493a'].indexOf(colour);
     const front: number[] = [];
     const back: number[] = [];
     for (const [k, blocks] of t.stacks) {

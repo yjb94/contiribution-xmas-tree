@@ -15,10 +15,10 @@ const FLAKE_WIDE = 2.5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_MS = 365 * DAY_MS;
 
-const NIGHT = '#25305d';
-const SNOW = '#ebedf0';
+const NIGHT = '#232a44';
+const SNOW = '#f1efe8';
 // The home's 3D field: the mock's #2b3768 as its light drew it, a little lighter than the night it fades into.
-const GROUND = '#2d3b7f';
+const GROUND = '#2b3354';
 // The home's three lines of title stand this many cells apart in depth.
 const LINE_APART = 10;
 

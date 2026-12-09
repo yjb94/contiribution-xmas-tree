@@ -26,13 +26,13 @@ export type Planted = {
   stacks: Map<number, string[]>;
 };
 
-export const TRUNK = '#795548';
-const STAR = '#FFD700';
-const ORNAMENTS = ['#E53935', '#2979FF'];
+export const TRUNK = '#5b3528';
+const STAR = '#eac575';
+const ORNAMENTS = ['#a83a30', '#4f6a9a'];
 const LEVELS: Level[] = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
 // GitHub's calendar colours: an empty day, then a green day by tone, lightest first.
-export const EMPTY = '#3a4675';
-export const GREENS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+export const EMPTY = '#363e5c';
+export const GREENS = ['#94ad7c', '#63875a', '#476a4c', '#30493a'];
 
 // A green day's tone, 1 (lightest) to 4; a day with contributions is green even when GitHub ranks it NONE.
 const tone = (d: Day) => Math.max(1, LEVELS.indexOf(d.level));

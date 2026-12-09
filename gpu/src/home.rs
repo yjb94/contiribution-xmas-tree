@@ -5,12 +5,12 @@
 //! `homeScene()` in `app.ts` writes, one record per line:
 //!
 //! ```text
-//! sky 25305d              the night, which the far field fades into
+//! sky 232a44              the night, which the far field fades into
 //! ground 2b3768           the field
-//! snow ebedf0             a snowflake's colour
-//! trunk 795548            the trunks' colour
+//! snow f1efe8             a snowflake's colour
+//! trunk 5b3528            the trunks' colour
 //! letter -10 14           a letter tree this many cells toward the viewer, its row 14 lowest
-//! leaf 2 10 9be9a8 40c463 a leaf of the last letter: the title's column and row, its colour
+//! leaf 2 10 94ad7c 63875a a leaf of the last letter: the title's column and row, its colour
 //!                         standing and lying flat
 //! ```
 //!

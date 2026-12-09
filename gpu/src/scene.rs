@@ -3,11 +3,11 @@
 //! record per line, its first word naming it:
 //!
 //! ```text
-//! sky 25305d                  the night behind the tree
-//! snow ebedf0                 a snowflake's colour
-//! blank 3a4675                a day's square before its contributions show
+//! sky 232a44                  the night behind the tree
+//! snow f1efe8                 a snowflake's colour
+//! blank 363e5c                a day's square before its contributions show
 //! axis 20                     the column the rows and the trunk centre on
-//! paint a leaf 9be9a8         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
+//! paint a leaf 94ad7c         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
 //! row ..aab..                 a row of cells from the top, `.` for the sky
 //! stack 21 40 aacaa           a cell's (column, row) blocks in the 3D view, back to front: leaves, or trunk
 //!                             for a trunk cell. A leaf's or trunk's front block is the cell's own colour;
@@ -363,7 +363,7 @@ pub(crate) fn rgb(hex: &str) -> Result<Rgb, String> {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "sky 25305d\nsnow ebedf0\nblank 3a4675\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\npaint o ornament e53935\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
+    const TEXT: &str = "sky 232a44\nsnow f1efe8\nblank 363e5c\naxis 1\npaint a leaf 94ad7c\npaint b trunk 5b3528\npaint c empty 363e5c\npaint d leaf 30493a\npaint o ornament a83a30\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
 
     #[test]
     fn reads_every_record() {
@@ -373,7 +373,7 @@ mod tests {
             s.cell(Spot { column: 1, row: 1 }),
             Some(Cell {
                 kind: Kind::Trunk,
-                rgb: [0x79, 0x55, 0x48]
+                rgb: [0x5b, 0x35, 0x28]
             })
         );
         assert_eq!(s.cell(Spot { column: 0, row: 0 }), None);
@@ -382,7 +382,7 @@ mod tests {
             Day {
                 week: 0,
                 weekday: 6,
-                rgb: [0x3a, 0x46, 0x75],
+                rgb: [0x36, 0x3e, 0x5c],
                 home: None
             }
         );
@@ -402,11 +402,11 @@ mod tests {
         );
         assert_eq!(
             s.blocks(Spot { column: 1, row: 0 }),
-            vec![[0x21, 0x6e, 0x39], [0x21, 0x6e, 0x39], [0x9b, 0xe9, 0xa8]]
+            vec![[0x30, 0x49, 0x3a], [0x30, 0x49, 0x3a], [0x94, 0xad, 0x7c]]
         );
         assert_eq!(
             s.blocks(Spot { column: 1, row: 1 }),
-            vec![[0x79, 0x55, 0x48]]
+            vec![[0x5b, 0x35, 0x28]]
         );
         assert_eq!(s.weeks(), 2);
         assert_eq!(
