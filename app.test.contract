@@ -12,7 +12,7 @@ test "home writes the title in green days on the night sky, above the form"
   expect state home.rows.17.cells.31 == "transparent"
   expect state home.flakes.364.id == "f364"
 
-test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene, loader or toggle"
+test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene or loader, and a drag on it changes nothing"
   answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#f1efe8","scene":"sky 1b2036 2a3256","gpu":false}
   clock data
   expect tree has "lettering"
@@ -21,24 +21,34 @@ test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene, 
   clock +6000
   expect tree missing "home-scene"
   expect tree missing "loader"
-  expect tree missing "mode-toggle"
+  tap "home" drag 0 250 from 195 200 press 20 over 200 hold 100
+  clock +1000
+  expect tree missing "home-scene"
+  expect tree has "lettering"
+  expect tree has "username"
 
-test "with WebGPU the home's flat title rises into a tree for each letter as soon as it draws, then offers the toggle"
+test "with WebGPU the home's flat title rises into a tree for each letter as soon as it draws, and a drag lays it flat and stands it up"
   clock data
   clock +300
   expect state homeDrawn.presented == true
   expect state homeDrawn.letters == 19
   expect state homeDrawn.snow == "falling"
   expect tree missing "loader"
-  expect tree missing "mode-toggle"
   expect tree missing "home-flake-f0"
   expect name "lettering" == "Github Christmas Tree"
   clock +300
   expect state homeDrawn.view == "turning"
-  expect tree missing "mode-toggle"
   clock +1000
   expect state homeDrawn.view == "3d"
-  expect name "mode-toggle" == "Show 2D"
+  // Down past half the travel and held there, it lies part way until the finger lets go, then lies flat.
+  tap "home" drag 0 250 from 195 200 press 20 over 200 hold 300 during "expect state homeDrawn.view == \"turning\""
+  clock +1500
+  expect state homeDrawn.view == "flat"
+  // A short flick up stands it up again.
+  tap "home" drag 0 -100 from 195 400 press 20 over 50
+  clock +1500
+  expect state homeDrawn.view == "3d"
+  expect state draft == ""
 
 test "on a window wider than a phone the app is an iPhone in its frame, laid out as on the phone; on a phone it is the screen"
   clock data
@@ -52,7 +62,6 @@ test "on a window wider than a phone the app is an iPhone in its frame, laid out
   expect layout "home" width <= 420
   expect layout "home" left >= layout "device" left
   expect layout "home" right <= layout "device" right
-  expect layout "mode-toggle" right <= layout "home" right - 10
   expect layout "submit" bottom <= layout "home" bottom - 60
   type "username" "octo"
   tap "submit"
@@ -61,6 +70,7 @@ test "on a window wider than a phone the app is an iPhone in its frame, laid out
   clock +600
   expect layout "tree" right <= layout "device" right
   expect layout "back" top >= layout "tree" top + 60
+  expect layout "share" right <= layout "tree" right - 10
 
 test "the button opens the tree under the user's name at once, then their year's total"
   type "username" "octo"
@@ -159,26 +169,31 @@ test "a caption on the calendar says it is loading, then counts the year, and it
   expect layout "total" left == layout "title" left within 1
   expect layout "total" width <= 160
 
-test "going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home"
+test "neither screen has a 2D/3D button: the home's corner is empty, and on the tree Share grows into it as the name lands and Back takes it away"
   clock data
   clock +2500
-  expect layout "mode-toggle" right >= layout "corner" right - 1
+  expect state homeDrawn.view == "3d"
+  expect tree missing "mode-toggle"
+  expect tree missing "share"
   type "username" "octo"
   tap "submit"
   clock +1
   clock data
   expect tree missing "share"
-  expect tree has "mode-toggle"
   clock +500
   expect tree has "share"
   clock +600
   expect layout "share" right >= layout "corner" right - 1
-  expect layout "mode-toggle" right <= layout "share" left - 7
+  expect layout "share" top <= 14
+  expect layout "title" right <= layout "share" left
+  expect tree missing "mode-toggle"
+  clock +8000
+  expect state drawn.view == "3d"
+  expect tree missing "mode-toggle"
   tap "back"
   clock +600
   expect tree missing "share"
-  expect tree has "mode-toggle"
-  expect layout "mode-toggle" right >= layout "corner" right - 1
+  expect tree missing "mode-toggle"
 
 test "Share hands the platform's share sheet a link with only the user name, and Back returns home"
   at "/tree?userName=octo&__EXPO_ROUTER_key=abc"
@@ -201,6 +216,8 @@ test "without a share sheet, Share copies the link and turns into a check for a 
   prefer can-share false
   at "/tree?userName=octo"
   clock data
+  // The agent refuses a tap while a GPU module has yet to start loading, which a tap right after the data may meet.
+  clock settle
   tap "share"
   expect name "share" == "Copied"
   clock +1000
@@ -211,7 +228,6 @@ test "a tree that fails to load says so in the scene's place and goes back from 
   at "/tree?userName=octo"
   clock data
   expect tree missing "scene"
-  expect tree missing "mode-toggle"
   expect disabled "share"
   tap "tree-error-back"
   clock settle
@@ -398,9 +414,11 @@ test "Reduce Motion opens on the finished tree with its snow down"
   expect state drawn.dropped == 6
   expect state drawn.snow == "settled"
   expect state drawn.grains == 4771
-  tap "mode-toggle"
+  // A drag still lays it flat, at once as the finger lets go, and lets no snow fall.
+  tap "scene" drag 0 220 from 195 250 press 20 over 200 hold 100 during "expect state drawn.view == \"turning\""
   clock +100
   expect state drawn.view == "flat"
+  expect state drawn.dropped == 6
 
 test "tapping the standing tree lets more snow fall on it, and the total stays"
   at "/tree?userName=octo"
@@ -422,16 +440,18 @@ test "tapping the standing tree lets more snow fall on it, and the total stays"
   expect state drawn.grains == 4771
   expect text "total" == "11 contributions"
 
-test "a press held on the standing tree keeps snow falling, and dragging sweeps it along"
+test "a long press on the standing tree lets snow fall until it lifts, and dragging after it sweeps the snow along, not the view"
   at "/tree?userName=octo"
   clock data
   clock +40000
   expect state drawn.snow == "settled"
-  tap "scene" drag 200 0 from 100 400 press 600 over 800 hold 200
+  tap "scene" drag 0 300 from 100 300 press 600 over 800 hold 200 during "expect state drawn.view == \"3d\""
   expect state drawn.dropped >= 15
   expect state drawn.snow == "falling"
+  expect state drawn.view == "3d"
   clock +30000
   expect state drawn.snow == "settled"
+  expect state drawn.view == "3d"
 
 test "Enter on the tree lets snow fall too"
   at "/tree?userName=octo"
@@ -460,27 +480,31 @@ test "another user's tree opens on its calendar again"
   clock +8000
   expect state drawn.stage == "tree"
 
-test "once the scene has drawn, the 2D/3D toggle turns it flat and back, its snow goes on, and a tap snows in 2D too"
+test "once the tree stands, a drag up or down tilts it between 3D and flat as far as it goes, lands at an end, lets no snow fall, and a tap snows in 2D too"
   at "/tree?userName=octo"
   clock data
   clock +8200
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
-  expect name "mode-toggle" == "Show 2D"
-  expect layout "share" left >= layout "mode-toggle" left + 52
-  expect layout "share" top <= 14
-  tap "mode-toggle"
+  // Down a third of the travel and held still past a long press's time: part way, no snow; let go, back to 3D.
+  tap "scene" drag 0 120 from 195 250 press 20 over 200 hold 400 during "expect state drawn.view == \"turning\""
+  clock +1000
+  expect state drawn.view == "3d"
+  expect state drawn.dropped == 0
+  // Down past half the travel: on to flat.
+  tap "scene" drag 0 250 from 195 250 press 20 over 200 hold 400
   clock +100
   expect state drawn.view == "turning"
   clock +1000
   expect state drawn.view == "flat"
-  expect name "mode-toggle" == "Show 3D"
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
+  expect state drawn.dropped == 0
   tap "scene"
   clock +100
   expect state drawn.dropped == 6
-  tap "mode-toggle"
+  // A short flick up: back to 3D, though flat is nearer where it lets go.
+  tap "scene" drag 0 -80 from 195 400 press 20 over 50
   clock +1200
   expect state drawn.view == "3d"
   expect state drawn.stage == "tree"
@@ -488,3 +512,19 @@ test "once the scene has drawn, the 2D/3D toggle turns it flat and back, its sno
   expect state drawn.snow == "settled"
   expect state drawn.grains == 4771
   expect state drawn.dropped == 6
+
+test "a drag during the intro neither tilts the view nor lets snow fall, and the intro goes on to the tree"
+  at "/tree?userName=octo"
+  clock data
+  clock +1500
+  expect state drawn.stage == "calendar"
+  tap "scene" drag 0 300 from 195 250 press 20 over 200 hold 100
+  expect state drawn.view == "3d"
+  clock +2000
+  expect state drawn.stage == "gathering"
+  tap "scene" drag 0 300 from 195 250 press 20 over 200 hold 100
+  expect state drawn.view == "3d"
+  clock +6000
+  expect state drawn.stage == "tree"
+  expect state drawn.view == "3d"
+  expect state drawn.dropped == 0

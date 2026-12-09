@@ -126,8 +126,6 @@ keyframes ball-pop
   45% scale=0.9
   70% scale=1.05
   100% scale=1
-keyframes pop
-  from opacity=0 scale=0.6
 keyframes share-in
   from scale=0.5 opacity=0
 keyframes share-out
@@ -183,8 +181,8 @@ component App
   state landing = ""
   // The name flying back is one GitHub did not know: the form shakes as it lands.
   state stung = false
-  // The tree is going back to the home: its scene, the total and the bar's controls fade, Share draws back into the
-  // toggle, then the route pops and the name flies from the title into the input as the home comes back.
+  // The tree is going back to the home: its scene, the total and the bar's controls fade, then the route pops and the
+  // name flies from the title into the input as the home comes back.
   state leaving = false
   // The tree screen comes in in turn: from the form, the name flies into the title over the empty night ("flying");
   // the bar's controls and the total come in as it lands ("dressed"); then the scene opens on the calendar ("open").
@@ -192,17 +190,10 @@ component App
   state arrival = "dressed"
   state copied = false
   state refused = false
-  state flat = false
-  // Share leaves a moment after the route: a box that changes in the commit that pops the route takes its new place
-  // at once, so the toggle would not slide home.
-  state sharing = false
-  // The toggle showed on the home as it pushed the tree, so it stays there through the push.
-  state held = false
   // The home's sequence with WebGPU: a loader if the scene is slow to draw, then the flat title rising into trees as
-  // soon as it draws, then the 2D/3D toggle. If the scene has not drawn in 5 s, the 2D home stands in until it does.
+  // soon as it draws. If the scene has not drawn in 5 s, the 2D home stands in until it does.
   state slow = false
   state risen = false
-  state ready = false
   state gaveUp = false
   // Without WebGPU the boxes play the scene's intro: the calendar has settled; its days have popped and gather; the
   // box grid has come in under them with the trunk and the star.
@@ -290,7 +281,6 @@ component App
   task lift when lifting != ""
     after(1, go)
   action go
-    held = ready
     sent = lifting
     arrival = "flying"
     nav = push(nav, path("tree") + `?userName=${encodeURIComponent(lifting)}`)
@@ -345,26 +335,18 @@ component App
     refused = false
   task calm when refused
     after(400, unrefuse)
-  action followRoute
-    sharing = dressed
-  task following when sharing != dressed
-    after(1, followRoute)
   action beSlow
     slow = true
   action giveUp
     gaveUp = true
   action rise
     risen = true
-  action beReady
-    ready = true
   task loading when home.gpu and not homeDrawn.presented and not risen
     after(300, beSlow)
   task waiting when home.gpu and not homeDrawn.presented and not risen
     after(5000, giveUp)
   task rising when homeDrawn.presented and not risen
     after(1, rise)
-  task readying when risen and not ready
-    after(still ? 1 : 1300, beReady)
   action place
     let grid = frame("grid")
     let screen = frame("tree-screen")
@@ -406,8 +388,14 @@ component App
     else
       copyText(tree.origin + tree.path)
       copied = true
-  action toggleFlat
-    flat = not flat
+  // A drag up or down the home tilts its scene between the letter trees and the flat title as far as the finger goes,
+  // and it carries on to one of them as the finger lets go. The scene owns how flat it is; the app hands it the drag.
+  action tiltHome(dx: number, dy: number)
+    if deep and homeDrawn.presented
+      postMessage(`drag ${dy}`, "home_scene")
+  action letGoHome(vx: number, vy: number)
+    if deep and homeDrawn.presented
+      postMessage(`release ${vy}`, "home_scene")
   action uncopy
     copied = false
   task forget when copied
@@ -438,11 +426,13 @@ component App
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="none" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
-            align-items="center" background-image=night() color-scheme="dark" testId="home"
+            align-items="center" background-image=night() color-scheme="dark" pan=tiltHome panrelease=letGoHome touch-action="none"
+            testId="home"
             // With WebGPU the home is the 3D field: the title's letters as trees under snow that never stops. It opens
-            // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
+            // on the flat title and rises, and a drag up or down anywhere on the home but its input lays it flat or
+            // stands it up again; the 2D title, which keeps the title's name, is the home only without it.
             if home.gpu and home.scene != ""
-              canvas surface=home_scene(home.scene, flat or not risen, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
+              canvas surface=home_scene(home.scene, not risen, top(nav).name == "home") position="absolute" top=0 left=0 width="100%" height="100%"
                 opacity=(homeDrawn.presented and not onTree ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
                 inert=(not homeDrawn.presented) aria-hidden=true testId="home-scene"
             // Until the home shows, nothing does, so the form neither jumps to the bottom nor gives way to the loader.
@@ -491,8 +481,8 @@ component App
             // and the name flies into the title: the route's entrance holds the home there until the flight ends.
             ::view-transition-new
               animation=(still ? "none" : "appear 300ms ease-out both")
-            // The right of the bar is kept for the corner's controls; the bar lies over the scene.
-            header id="bar" resize=relaid position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=109
+            // The right of the bar is kept for the corner's Share and a pitch beside it; the bar lies over the scene.
+            header id="bar" resize=relaid position="relative" z-index=1 display="flex" align-items="center" gap=13 padding=13 padding-top=(13 + insetTop) padding-right=70
               // Back is there from the start, hidden, so the title lands where it stays and the host draws no Back of its
               // own; it comes in as the name lands.
               // Leaving, it keeps the focus it was pressed with until the route pops, which hands the focus on as a pop does.
@@ -563,10 +553,11 @@ component App
                             view position="absolute" inset="11.54%" border-radius="20%" background-color=d.ball
                               animation=(still ? "none" : `ball-pop 400ms linear ${d.ballAt}ms both`)
               // The scene fills the screen, under the bar, and draws the tree where the box grid lies, so its sky and
-              // snow reach every edge. It is the tree in 2D too: flat, it turns to its face, which lies on the boxes,
-              // and its snow goes on as it was. The boxes and their snow stand in only for a scene that cannot draw.
+              // snow reach every edge. It is the tree in 2D too: a drag up or down it tilts it to its face, which lies
+              // on the boxes, and back, and its snow goes on as it was; a tap or a long press lets snow fall. The
+              // boxes and their snow stand in only for a scene that cannot draw.
               if not boxed and opened and gridW > 0 and not failed(tree) and (shown or year.scene != "")
-                canvas surface=tree_scene((shown ? tree.scene : year.scene), flat, gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
+                canvas surface=tree_scene((shown ? tree.scene : year.scene), gridX, gridY, gridW, underBar) position="absolute" top=0 left=0 width="100%" height="100%"
                   opacity=(drawn.presented and not leaving ? 1 : 0) transition=(still ? "none" : "opacity 300ms ease-out")
                   -exact-exit-animation=(still ? "none" : "fade 300ms both")
                   inert=(not drawn.presented) role="application" tabindex=0 aria-label="Let it snow" testId="scene"
@@ -593,21 +584,11 @@ component App
               role="status" position="absolute" opacity=0 pointer-events="none" testId="caption-status"
       view position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
         height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip pointer-events="none" z-index=1
-        // One cluster in the top right corner over both routes: the 2D/3D toggle, and on the tree Share beside it. Going
-        // to the tree, Share grows out of the toggle's glass and pushes it left; Back draws it back in. Natively the glass
-        // group morphs them; the web's stand-in springs the toggle aside while Share grows where it stood. The toggle is
-        // one element over both routes, so shown on the home it stays through the push and only slides. The row spans
-        // the top so that the toggle's place in it changes, which is what a layout transition animates; it lets taps
-        // through to the bar under it.
-        row position="absolute" top=(13 + insetTop) left=13 right=13 z-index=1 gap=8 justify-content="flex-end" pointer-events="none"
-          glassGroup=8 testId="corner"
-          if onTree ? held or drawn.presented : ready
-            view pointer-events="auto" animation=(still ? "none" : "pop 350ms ease-out both")
-              -exact-layout-transition=(still ? "none" : "520ms cubic-bezier(0.34, 1.56, 0.64, 1)")
-              -exact-exit-animation=(still ? "none" : "fade 250ms both")
-              GlassRound(label=(flat ? "Show 3D" : "Show 2D"), press=toggleFlat, disabled=false, id="mode-toggle", glass=glass)
-                text (flat ? "3D" : "2D")
-          if dressed or sharing
+        // The top right corner over both routes: Share, on the tree. It grows in as the name lands and shrinks away
+        // as the tree goes back; it lets taps through to the bar under it.
+        row position="absolute" top=(13 + insetTop) left=13 right=13 z-index=1 justify-content="flex-end" pointer-events="none"
+          testId="corner"
+          if dressed
             view pointer-events="auto" animation=(still ? "none" : "share-in 520ms cubic-bezier(0.34, 1.56, 0.64, 1) both")
               -exact-exit-animation=(still ? "none" : "share-out 260ms ease-in both")
               GlassRound(label=(copied ? "Copied" : "Share"), press=shareLink, disabled=(not shown), id="share", glass=glass)

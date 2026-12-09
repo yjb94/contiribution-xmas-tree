@@ -1,6 +1,6 @@
 ---
 name: verify-xmas-tree
-description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면과 땅, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 바의 제목과 총합, 유리 컨트롤, 2D/3D 전환, 공유, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
+description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면과 땅, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 바의 제목과 총합, 유리 컨트롤, 끌어서 바꾸는 2D/3D 시점, 길게 눌러 내리는 눈, 공유, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
 ---
 
 # verify-xmas-tree
@@ -61,9 +61,9 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
 - `screenshot <png> over <ms> every <ms>`는 그동안의 프레임을 `<png>.frames/`에 한 장씩 쓰고, `<png>`에는 프레임을 모은 한 장을 쓴다. 등장 연출과 눈이 내리는 모습은 이것으로 본다.
-- 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다. 누른 채 끄는 눈은 `"tap scene drag 220 0 from 80 330 press 300 over 1500 hold 100"`이다(누른 동안 시계가 간다).
+- 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다. 탭인지는 손을 뗄 때 정해지므로 탭의 눈은 `tap up` 뒤에 센다. 길게 눌러 끄는 눈은 `"tap scene drag 220 0 from 80 330 press 600 over 1500 hold 100"`이다(누른 동안 시계가 간다). `press`가 300 이상이어야 길게 누르기다. 300보다 짧게 누르고 10포인트 넘게 끌면 시점 끌기라 눈은 내리지 않는다.
 - Reduce Motion은 `prefer prefers-reduced-motion reduce`, Reduce Transparency(불투명한 유리)는 `prefer prefers-reduced-transparency reduce`, 화면 크기는 `--size <w>x<h>`다. 웹의 스크린샷은 1포인트에 1픽셀이고 `--scale`은 웹에서 거부된다(iOS, macOS 전용).
-- 2D/3D 전환은 장면이 그려진 뒤(`state drawn.presented`가 true)에만 있다. `"clock data" "clock +8000" "tap mode-toggle" "screenshot .exact/evidence/turn.png over 1100 every 100"`이 3D에서 평면으로 눕는 프레임이고, 한 번 더 `tap mode-toggle`이 다시 일으킨다.
+- 2D/3D 버튼은 없다. 시점은 장면을 위아래로 끌어 바꾸고, 트리 화면에서는 `stage`가 `tree`가 된 뒤에만 된다(연출 동안의 끌기는 무시한다). 끄는 거리는 캔버스 높이의 0.4가 한 바퀴다(기본 창 420x900에서 360포인트). 반쯤 잡고 있는 모습은 `"tap scene down at 195 250" "tap move by 0 180 over 200" "tap hold 500" "state drawn.view" "screenshot …"`(`turning`)으로, 손을 뗀 뒤는 `"tap up" "screenshot … over 900 every 100"`으로 본다. 반을 넘겨 천천히 떼면 `flat`, 못 미치면 `3d`로 돌아간다. 짧게 튕기면(`"tap scene drag 0 -80 from 195 400 press 20 over 50"`) 가까운 끝이 아니라 튕긴 쪽으로 간다. 홈은 같은 동작을 `home` 대상으로 한다(`"tap home down at 195 200"`). 홈의 입력창에서 시작한 끌기는 입력창이 가져가 시점을 바꾸지 않는다.
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
 - 뒤로는 바의 유리 버튼 `back`이다. `tap back`으로 누른다. 누르면 트리가 0.3초 동안 이름 둘레에서 사라진 뒤 pop하므로(`leaving`), `main`의 `navigationBack`이 가리키는 같은 버튼을 누르는 `back` 동작은 pop이 바로 오지 않았다며 `back refused`를 남긴다. 동작은 그대로 일어나지만 테스트와 구동에서는 `tap back`을 쓴다. `back` 동작은 키보드처럼 누르는 것이라 홈 라우트에 0.2초 포커스 링이 보이고, 포인터로 누르면 보이지 않는다.
 - agent는 공유 시트가 있는 브라우저(`can-share` 참)로 뜬다. `tap share` 뒤 공유 시트가 응답을 기다리므로 `tap @share shared`나 `tap @share dismissed`로 답한다. 복사 경로는 `prefer can-share false`로 본다.
@@ -73,14 +73,13 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 
 | 대상 | testId |
 | --- | --- |
-| 홈 화면 루트 | `home` |
+| 홈 화면 루트(위아래로 끌면 3D 장면의 시점이 바뀐다) | `home` |
 | 홈 제목(접근성 이름 `Github Christmas Tree`. 3D 장면이 그려지면 투명해진다) | `lettering` |
 | 홈 3D 캔버스(글자 나무와 끝없는 눈. 탭은 받지 않는다) | `home-scene` |
 | 홈 로더(3D가 0.3초 안에 그려지지 않을 때만, 접근성 이름 `Loading`) | `loader` |
 | 사용자명 유리 입력(placeholder와 접근성 이름 `GitHub username`) | `username` |
 | 물든 유리 제출 버튼(`Let it snow`) | `submit` |
-| 오른쪽 위 구석(두 라우트 위에 하나. 전환, 트리에서는 그 오른쪽에 공유) | `corner` |
-| 2D/3D 전환(접근성 이름 `Show 2D`나 `Show 3D`, 장면이 그려진 뒤에만) | `mode-toggle` |
+| 오른쪽 위 구석(두 라우트 위에 하나. 트리에서만 공유가 있고 홈에서는 비어 있다) | `corner` |
 | 트리 화면 루트 | `tree` |
 | 바의 유리 뒤로(접근성 이름 `Back`) | `back` |
 | 바의 제목(`@<name>`) | `title` |
@@ -93,11 +92,11 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 | 상자 격자(WebGPU가 없거나, 있어도 장면이 5초 안에 첫 프레임을 내지 못했을 때만 마운트되는 2D 트리) | `boxes` |
 | WebGPU가 없을 때 날마다의 상자를 담는 층(격자 가운데) | `days` |
 | WebGPU가 없을 때 한 날의 상자 | `day-w<주>d<요일>` |
-| 3D 트리 캔버스(트리 화면을 바 밑까지 꽉 채운다. 트리가 선 뒤 탭하면 그 자리에 눈이 내린다. 2D도 이 캔버스의 평면 시점이다) | `scene` |
+| 3D 트리 캔버스(트리 화면을 바 밑까지 꽉 채운다. 트리가 선 뒤 탭하거나 길게 누르면 그 자리에 눈이 내리고, 위아래로 끌면 시점이 바뀐다. 2D도 이 캔버스의 평면 시점이다) | `scene` |
 | 로드 실패의 유리 `Go back` 버튼(`Couldn't load this tree` 아래) | `tree-error-back` |
 | DOM 눈송이(홈, 그리고 트리의 2D. 3D에서는 투명한 채 마운트돼 있다) | `home-flake-f<n>`, `tree-flake-f<n>` |
 
-홈 장면이 알리는 값은 `state homeDrawn`으로 읽는다. `presented`, `view`(`3d`, `turning`, `flat`), `letters`(글자 나무 수, 19), `snow`(`falling`, Reduce Motion이면 `still`)다. 앱의 `risen`(일어나기 시작함)과 `ready`(전환이 나옴), `home.gpu`(WebGPU 어댑터가 있음)도 `state`로 읽는다. 여는 순서는 `"clock data" "screenshot … over 1600 every 200"`으로 보고, 홈의 3D는 `"clock data" "clock +2000" "screenshot …"`으로 보고, 눕는 모습은 `"tap mode-toggle" "screenshot … over 1400 every 200"`으로 본다.
+홈 장면이 알리는 값은 `state homeDrawn`으로 읽는다. `presented`, `view`(`3d`, `turning`, `flat`), `letters`(글자 나무 수, 19), `snow`(`falling`, Reduce Motion이면 `still`)다. 앱의 `risen`(일어나기 시작함), `home.gpu`(WebGPU 어댑터가 있음)도 `state`로 읽는다. 여는 순서는 `"clock data" "screenshot … over 1600 every 200"`으로 보고, 홈의 3D는 `"clock data" "clock +2000" "screenshot …"`으로 보고, 눕는 모습은 `"tap home drag 0 250 from 195 200 press 20 over 200 hold 100" "screenshot … over 1400 every 200"`으로 본다.
 
 상태는 `state draft`, `state userName`, `state tree.total`처럼 읽는다. 장면이 알리는 값은 `state drawn`으로 읽는다. 값은 다음과 같다.
 
@@ -110,10 +109,10 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - `days`: 잔디 표의 칸 수. 답을 기다리는 동안은 366이다.
 - `flakes`: 1년치 눈송이 수.
 - `split`: 눈송이 하나가 풀리는 알갱이 수.
-- `dropped`: 탭, 누름, Enter로 더한 눈송이 수.
+- `dropped`: 탭, 길게 누르기, Enter로 더한 눈송이 수.
 - `grains`: 쌓인 알갱이 수(굳은 칸 포함). `perched`는 그중 트리 위에 얹힌 수다.
 - `snow`: `waiting`, `falling`, `settled`.
-- `view`: `3d`, `turning`(2D/3D 전환 중), `flat`.
+- `view`: `3d`, `turning`(손가락이 잡고 있거나 손을 뗀 뒤 끝으로 가는 중), `flat`.
 
 ## Evidence
 
