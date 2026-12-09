@@ -77,6 +77,8 @@ shape Drawn
   top: number
   blocks: number
   ornaments: number
+  // The bulbs on the string of lights wound round the tree once it stands.
+  lights: number
   days: number
   flakes: number
   dropped: number
@@ -165,6 +167,10 @@ fn frameScale(w: number, h: number): number = min(1, min((h - 48) / frameH(), (w
 fn airDisplayPath(): string = "M94.78 0L325.22 0C352.51 0 366.16 0 380.85 4.64C396.88 10.48 409.52 23.12 415.36 39.15C420 53.84 420 67.49 420 94.78L420 817.22C420 844.51 420 858.16 415.36 872.85C409.52 888.88 396.88 901.52 380.85 907.36C366.16 912 352.51 912 325.22 912L94.78 912C67.49 912 53.84 912 39.15 907.36C23.12 901.52 10.48 888.88 4.64 872.85C0 858.16 0 844.51 0 817.22L0 94.78C0 67.49 0 53.84 4.64 39.15C10.48 23.12 23.12 10.48 39.15 4.64C53.84 0 67.49 0 94.78 0Z"
 fn airRimPath(): string = "M106.78 0L337.22 0L343.78 0L349.86 0.02L355.52 0.07L360.82 0.18L365.81 0.35L370.56 0.61L375.12 0.98L379.53 1.48L383.84 2.13L388.08 2.96L392.28 3.98L396.46 5.2L396.96 5.36L401.71 7.3L406.28 9.56L410.65 12.13L414.8 15L418.73 18.16L422.41 21.59L425.84 25.27L429 29.2L431.87 33.35L434.44 37.72L436.7 42.29L438.64 47.04L438.8 47.54L440.02 51.72L441.04 55.92L441.87 60.16L442.52 64.47L443.02 68.88L443.39 73.44L443.65 78.19L443.82 83.18L443.93 88.48L443.98 94.14L444 100.22L444 106.78L444 829.22L444 835.78L443.98 841.86L443.93 847.52L443.82 852.82L443.65 857.81L443.39 862.56L443.02 867.12L442.52 871.53L441.87 875.84L441.04 880.08L440.02 884.28L438.8 888.46L438.64 888.96L436.7 893.71L434.44 898.28L431.87 902.65L429 906.8L425.84 910.73L422.41 914.41L418.73 917.84L414.8 921L410.65 923.87L406.28 926.44L401.71 928.7L396.96 930.64L396.46 930.8L392.28 932.02L388.08 933.04L383.84 933.87L379.53 934.52L375.12 935.02L370.56 935.39L365.81 935.65L360.82 935.82L355.52 935.93L349.86 935.98L343.78 936L337.22 936L106.78 936L100.22 936L94.14 935.98L88.48 935.93L83.18 935.82L78.19 935.65L73.44 935.39L68.88 935.02L64.47 934.52L60.16 933.87L55.92 933.04L51.72 932.02L47.54 930.8L47.04 930.64L42.29 928.7L37.72 926.44L33.35 923.87L29.2 921L25.27 917.84L21.59 914.41L18.16 910.73L15 906.8L12.13 902.65L9.56 898.28L7.3 893.71L5.36 888.96L5.2 888.46L3.98 884.28L2.96 880.08L2.13 875.84L1.48 871.53L0.98 867.12L0.61 862.56L0.35 857.81L0.18 852.82L0.07 847.52L0.02 841.86L0 835.78L0 829.22L0 106.78L0 100.22L0.02 94.14L0.07 88.48L0.18 83.18L0.35 78.19L0.61 73.44L0.98 68.88L1.48 64.47L2.13 60.16L2.96 55.92L3.98 51.72L5.2 47.54L5.36 47.04L7.3 42.29L9.56 37.72L12.13 33.35L15 29.2L18.16 25.27L21.59 21.59L25.27 18.16L29.2 15L33.35 12.13L37.72 9.56L42.29 7.3L47.04 5.36L47.54 5.2L51.72 3.98L55.92 2.96L60.16 2.13L64.47 1.48L68.88 0.98L73.44 0.61L78.19 0.35L83.18 0.18L88.48 0.07L94.14 0.02L100.22 0L106.78 0Z"
 fn airGlassPath(): string = "M102.78 0L333.22 0L339.78 0L345.84 0.02L351.47 0.07L356.71 0.17L361.64 0.34L366.29 0.6L370.74 0.96L375.01 1.44L379.16 2.07L383.23 2.87L387.25 3.84L391.26 5.01L391.59 5.12L396.07 6.94L400.37 9.08L404.49 11.5L408.41 14.21L412.11 17.19L415.58 20.42L418.81 23.89L421.79 27.59L424.5 31.51L426.92 35.63L429.06 39.93L430.88 44.41L430.99 44.74L432.16 48.75L433.13 52.77L433.93 56.84L434.56 60.99L435.04 65.26L435.4 69.71L435.66 74.36L435.83 79.29L435.93 84.53L435.98 90.16L436 96.22L436 102.78L436 825.22L436 831.78L435.98 837.84L435.93 843.47L435.83 848.71L435.66 853.64L435.4 858.29L435.04 862.74L434.56 867.01L433.93 871.16L433.13 875.23L432.16 879.25L430.99 883.26L430.88 883.59L429.06 888.07L426.92 892.37L424.5 896.49L421.79 900.41L418.81 904.11L415.58 907.58L412.11 910.81L408.41 913.79L404.49 916.5L400.37 918.92L396.07 921.06L391.59 922.88L391.26 922.99L387.25 924.16L383.23 925.13L379.16 925.93L375.01 926.56L370.74 927.04L366.29 927.4L361.64 927.66L356.71 927.83L351.47 927.93L345.84 927.98L339.78 928L333.22 928L102.78 928L96.22 928L90.16 927.98L84.53 927.93L79.29 927.83L74.36 927.66L69.71 927.4L65.26 927.04L60.99 926.56L56.84 925.93L52.77 925.13L48.75 924.16L44.74 922.99L44.41 922.88L39.93 921.06L35.63 918.92L31.51 916.5L27.59 913.79L23.89 910.81L20.42 907.58L17.19 904.11L14.21 900.41L11.5 896.49L9.08 892.37L6.94 888.07L5.12 883.59L5.01 883.26L3.84 879.25L2.87 875.23L2.07 871.16L1.44 867.01L0.96 862.74L0.6 858.29L0.34 853.64L0.17 848.71L0.07 843.47L0.02 837.84L0 831.78L0 825.22L0 102.78L0 96.22L0.02 90.16L0.07 84.53L0.17 79.29L0.34 74.36L0.6 69.71L0.96 65.26L1.44 60.99L2.07 56.84L2.87 52.77L3.84 48.75L5.01 44.74L5.12 44.41L6.94 39.93L9.08 35.63L11.5 31.51L14.21 27.59L17.19 23.89L20.42 20.42L23.89 17.19L27.59 14.21L31.51 11.5L35.63 9.08L39.93 6.94L44.41 5.12L44.74 5.01L48.75 3.84L52.77 2.87L56.84 2.07L60.99 1.44L65.26 0.96L69.71 0.6L74.36 0.34L79.29 0.17L84.53 0.07L90.16 0.02L96.22 0L102.78 0Z"
+
+// The night behind both screens, darker at the top than at the bottom, as the scenes shade their sky (app.ts NIGHT): a
+// canvas fading in over it shows no seam, and without WebGPU it is the night itself.
+fn night(): string = "linear-gradient(180deg, #1b2036, #2a3256)"
 
 fn count(n: number, one: string, many: string): string = `${formatNumber(n, "decimal")} ${n == 1 ? one : many}`
 
@@ -267,7 +273,7 @@ component App
   derive told = (drawn.stage == "calendar" ? `A year of contributions, ${count(drawn.days, "day", "days")}`
     : drawn.stage == "highlight" ? `The green days light up, then ${count(drawn.ornaments, "becomes an ornament", "become ornaments")}`
     : drawn.stage == "gathering" ? "The green days gather into a tree"
-    : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}; ${count(drawn.flakes + drawn.dropped, "snowflake", "snowflakes")} ${lying}`
+    : drawn.stage == "tree" ? `A tree of ${count(drawn.blocks, "block", "blocks")} and ${count(drawn.ornaments, "ornament", "ornaments")}${drawn.lights > 0 ? ", wound with lights" : ""}; ${count(drawn.flakes + drawn.dropped, "snowflake", "snowflakes")} ${lying}`
     : "")
 
   action edit(v: string)
@@ -412,7 +418,7 @@ component App
     // and the display's own marks lie over them in the same place.
     // exact-accept lower-colour-one-scheme
     main navigationKey=`${top(nav).id}` navigationBack="back" navigate=follow width="100%" height="100%"
-      background-color=(framed ? "#181d30" : "#232a44")
+      background-color="#181d30" background-image=(framed ? "none" : night())
       if framed
         // The frame comes and goes with a fade as the window grows past a phone's width or shrinks back.
         view position="absolute" left="50%" top="50%" width=frameW() height=frameH() translate="-50% -50%" scale=fit
@@ -426,13 +432,13 @@ component App
         // The night under the routes, as the window's is unframed.
         // exact-accept lower-colour-one-scheme
         view position="absolute" left="50%" top="50%" width=`${airW()}px` height=`${airH()}px` translate="-50% -50%" scale=fit
-          clip-path=clip background-color="#232a44"
+          clip-path=clip background-image=night()
       for e in stack(nav) key=e.id
         if e.name == "home"
           // exact-accept lower-colour-one-scheme
           column navigationKey=`${e.id}` navigationBar="none" position="absolute" left=(framed ? "50%" : "0px") top=(framed ? "50%" : "0px") width=(framed ? `${airW()}px` : "100%")
             height=(framed ? `${airH()}px` : "100%") translate=(framed ? "-50% -50%" : "0px 0px") scale=fit clip-path=clip
-            align-items="center" background-color="#232a44" color-scheme="dark" testId="home"
+            align-items="center" background-image=night() color-scheme="dark" testId="home"
             // With WebGPU the home is the 3D field: the title's letters as trees under snow that never stops. It opens
             // on the flat title and rises; the 2D title, which keeps the title's name, is the home only without it.
             if home.gpu and home.scene != ""
@@ -467,7 +473,7 @@ component App
             // Only when the scene is slow to draw: the night with three columns of cells lighting in turn.
             if deep and slow and not risen and not homeDrawn.presented
               // exact-accept lower-colour-one-scheme
-              column position="absolute" inset=0 align-items="center" justify-content="center" gap=3 background-color="#232a44"
+              column position="absolute" inset=0 align-items="center" justify-content="center" gap=3 background-image=night()
                 role="status" aria-label="Loading" testId="loader" animation=(still ? "none" : "appear 300ms both")
                 -exact-exit-animation=(still ? "none" : "fade 450ms both")
                 for r in [0, 1, 2] key=r

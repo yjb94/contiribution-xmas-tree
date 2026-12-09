@@ -2,7 +2,9 @@
 //! (`view.rs`). It opens on the intro (`intro.rs`): the calendar lays itself down while the app
 //! waits for GitHub, its days pop once the answer comes, and the camera turns from the flat calendar
 //! to the 3D view as the calendar rises into the sky, where it stays while the snow (`snow.rs`)
-//! falls from the sky and settles; then it draws no more frames. Once the tree stands, a tap, or
+//! falls from the sky and settles. Once the star is in, the string of lights round the tree
+//! (`lights.rs`) comes on bulb by bulb; when the lights and the snow are still it draws no more
+//! frames. Once the tree stands, a tap, or
 //! Enter or Space, drops more snow from the sky. Asked for the flat view, the camera turns to it
 //! and back over `TURN`, the world and its snow going on as they were.
 
@@ -11,7 +13,7 @@ use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Va
 use crate::draw::{self, Gpu};
 use crate::home::{INSET, RADIUS};
 use crate::intro::{Pixels, Stage};
-use crate::scene::Scene;
+use crate::scene::{Rgb, Scene};
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::{ease_in_out_cubic, Camera};
 use crate::world::{Look, Posed, World, DROPS, DROP_EVERY};
@@ -28,7 +30,7 @@ const UNDER_BAR: f64 = 0.67;
 
 pub struct TreeScene {
     text: String,
-    sky: [f32; 3],
+    sky: [Rgb; 2],
     world: Option<World>,
     snow: Option<Snowfall>,
     /// What lay at rest when the snow last stopped: grains, and those on the tree.
@@ -74,7 +76,7 @@ impl TreeScene {
     pub fn new() -> Self {
         TreeScene {
             text: String::new(),
-            sky: [0.0; 3],
+            sky: [[0; 3]; 2],
             world: None,
             snow: None,
             rested: (0, 0),
@@ -106,7 +108,7 @@ impl TreeScene {
     /// calendar was waiting for goes on with the intro from there; any other scene starts it over.
     fn set_scene(&mut self, text: String, at_ms: Option<f64>) -> Result<(), SurfaceError> {
         let scene = Scene::parse(&text).map_err(SurfaceError)?;
-        self.sky = scene.sky.map(|v| v as f32 / 255.0);
+        self.sky = scene.sky;
         // The grid is as many cells down as across times this, on the canvas as in the world.
         let tall = scene.rows as f32 / scene.columns.max(1) as f32;
         let world = World::laid(
@@ -259,13 +261,14 @@ impl TreeScene {
         let left = ((x + world.corner[0] * cell) * 10000.0).round();
         let top = ((y - world.corner[1] * cell * tall) * 10000.0).round();
         let record = format!(
-            "{{\"stage\":\"{}\",\"sky\":{},\"left\":{},\"top\":{},\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
+            "{{\"stage\":\"{}\",\"sky\":{},\"left\":{},\"top\":{},\"blocks\":{},\"ornaments\":{},\"lights\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
             stage.name(),
             self.record_sky(),
             left,
             top,
             count(Look::Block),
             count(Look::Ball),
+            world.lights.bulbs.len(),
             world.days,
             world.snow.len(),
             self.snow.as_ref().map_or(0, |s| s.flake_count() - world.snow.len()),
@@ -302,13 +305,13 @@ impl TreeScene {
         }
     }
 
-    fn uniforms(&self, world: &World, t: f32, srgb: bool) -> Vec<u8> {
+    fn uniforms(&self, world: &World, t: f32, srgb: bool, frame: &Frame) -> Vec<u8> {
         let camera = self
             .placed
             .apply(Camera::at(world.framing, world.columns, world.rows, t));
         let mut out: Vec<f32> = camera.matrix.concat();
         out.extend([t, INSET, RADIUS, if srgb { 1.0 } else { 0.0 }]);
-        out.extend([self.sky[0], self.sky[1], self.sky[2], 1.0]);
+        out.extend(draw::sky(self.sky, frame));
         out.extend([
             camera.per_cell[0],
             camera.per_cell[1],
@@ -556,9 +559,9 @@ impl Surface for TreeScene {
                 } else {
                     (snowing / TICK).fract()
                 };
-                world.pose_snow(snow, between, &mut posed);
+                world.pose_snow(snow, between, t, &mut posed);
             }
-            self.uniforms(world, t, format.is_srgb())
+            self.uniforms(world, t, format.is_srgb(), frame)
         });
         draw::paint(
             &mut self.gpu,
@@ -569,10 +572,11 @@ impl Surface for TreeScene {
             target,
             format,
             uniforms.as_deref(),
-            [&posed.blocks, &posed.balls, &posed.stars],
+            [&posed.blocks, &posed.balls, &posed.stars, &posed.lights],
         );
 
-        stage != Stage::Tree || !settled || turning || !self.presses.is_empty()
+        let moving = self.world.as_ref().is_some_and(|w| w.moving(s));
+        moving || !settled || turning || !self.presses.is_empty()
     }
 }
 
@@ -583,7 +587,7 @@ mod tests {
 
     #[test]
     fn asked_for_the_flat_view_the_camera_turns_there_and_back_and_the_world_goes_on() {
-        let text = "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
+        let text = "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
         let bind = |scene: &mut TreeScene, flat: bool, at: f64| {
             scene
                 .bind(
@@ -751,8 +755,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn under_reduce_motion_every_bulb_is_on_from_the_first_frame_and_the_record_counts_them() {
+        let mut scene = TreeScene::new();
+        scene.reduced_motion(true);
+        scene
+            .bind(
+                &[
+                    Value::str(include_str!("../fixtures/half.scene")),
+                    Value::Bool(false),
+                    Value::Number(0.5),
+                    Value::Number(0.5),
+                    Value::Number(1.0),
+                    Value::Number(UNDER_BAR),
+                ],
+                Some(0.0),
+            )
+            .unwrap();
+        let s = scene.seconds(0.0);
+        let world = scene.world.take().unwrap();
+        let bulbs = world.lights.bulbs.len();
+        assert!(bulbs > 0);
+        assert_eq!(world.pose(0.0, s, 0.0).lights.len(), bulbs);
+        assert!(!world.moving(s), "nothing of the intro moves");
+        scene.publish(&world, Stage::Tree, "settled", "3d");
+        let record = scene.published().unwrap();
+        assert!(record.contains(&format!("\"lights\":{bulbs},")), "{record}");
+    }
+
     const TREE: &str =
-        "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
+        "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
                         row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
 
     #[test]

@@ -182,6 +182,9 @@ pub struct Flake {
     pub held: f32,
     /// Its cubes' spacing, as a share of the grid's step.
     pub size: f32,
+    /// A steady breeze across and in depth that it falls with as well as the wind, in the snow's
+    /// unit a second as `terminal` is; none for most.
+    pub drift: [f32; 2],
 }
 
 const GROW: f32 = 0.5;
@@ -566,6 +569,22 @@ impl Snowfall {
         self.forget(&gone);
     }
 
+    /// Raises the ground in every column of steps to `top(x, z)` cells over the box's floor at the
+    /// column's middle (across and in depth, in cells): its steps there are solid as the ground under
+    /// the box is, not a part of the tree. Before any snow lies.
+    pub fn raise(&mut self, top: impl Fn(f32, f32) -> f32) {
+        for k in 0..self.size[2] {
+            for i in 0..self.size[0] {
+                let [x, _, z] = self.outward(self.centre([i as i64, 0, k as i64]));
+                let high = ((top(x, z) * self.scale / STEP).round() as usize).min(self.size[1]);
+                for j in 0..high {
+                    let n = self.index([i as i64, j as i64, k as i64]);
+                    self.cells[n] = SOLID;
+                }
+            }
+        }
+    }
+
     /// Makes air again every solid step whose centre lies within `lo` to `hi`, as a part of the
     /// world that stood there lies down; the grains on and around it wake to fall or slide into what
     /// opened. The steps stay counted as the lowest solid ones of their columns.
@@ -772,13 +791,13 @@ impl Snowfall {
         Some(([i, base, k], top - base))
     }
 
-    /// How high a heap standing on `base` may be: on the ground, up to the lowest part of the tree;
-    /// on the tree, `PERCHED` steps.
+    /// How high a heap standing on `base` may be: on the tree, `PERCHED` steps; on the ground, as
+    /// high as the lowest part of the tree stands over the floor.
     fn highest(&self, base: [i64; 3]) -> i64 {
-        if base[1] == 0 {
-            i64::from(self.deepest)
-        } else {
+        if self.on_tree(base.map(|v| v as u16)) {
             PERCHED
+        } else {
+            i64::from(self.deepest)
         }
     }
 
@@ -876,13 +895,21 @@ impl Snowfall {
         let mut high = 0;
         for i in 0..self.size[0] {
             for k in 0..self.size[2] {
-                let mut j = 0;
+                // Where the trunk stands there is no ground to lie on.
+                if self.lowest[k * self.size[0] + i] == 0 {
+                    continue;
+                }
+                let mut base = 0;
+                while self.get([i as i64, base, k as i64]) == SOLID {
+                    base += 1;
+                }
+                let mut j = base;
                 while matches!(self.get([i as i64, j, k as i64]), BAKED)
                     || self.get([i as i64, j, k as i64]) >= FIRST_GRAIN
                 {
                     j += 1;
                 }
-                high = high.max(j as usize);
+                high = high.max((j - base) as usize);
             }
         }
         (high, self.deepest)
@@ -1276,13 +1303,14 @@ impl Snowfall {
         at
     }
 
-    /// Where a flake goes in a tick: gravity pulls it down and the air drags it toward the wind,
-    /// which blows only across and in depth, so it never rises. It goes there only if none of its
+    /// Where a flake goes in a tick: gravity pulls it down and the air drags it toward the wind and
+    /// its own drift, which blow only across and in depth, so it never rises. It goes there only if none of its
     /// cubes, as they will be drawn on the way there and there `now`, would touch anything; else, the wind may not push it
     /// into what is beside it and it falls straight, as far as it can; else it has touched, and
     /// stops where it was.
     fn fall(&self, flake: &mut Falling, now: f32) -> Option<Vec3> {
         let [wx, wz] = self.wind(now, flake.sway);
+        let [wx, wz] = [wx + flake.flake.drift[0], wz + flake.flake.drift[1]];
         let drag = self.air.gravity / flake.flake.terminal;
         let v = &mut flake.velocity;
         v[0] += drag * (wx - v[0]) * TICK;
@@ -1759,6 +1787,7 @@ mod tests {
             terminal,
             held: 0.0,
             size: 1.0,
+            drift: [0.0; 2],
         }
     }
 

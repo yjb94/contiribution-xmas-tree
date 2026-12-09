@@ -1,6 +1,6 @@
 ---
 name: verify-xmas-tree
-description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 바의 제목과 총합, 유리 컨트롤, 2D/3D 전환, 공유, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
+description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면과 땅, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 바의 제목과 총합, 유리 컨트롤, 2D/3D 전환, 공유, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
 ---
 
 # verify-xmas-tree
@@ -106,6 +106,7 @@ bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can
 - `sky`: 장면이 하늘을 깐 `underBar`의 천분율. 앱의 `underBarMilli`와 같아야 한다.
 - `left`, `top`: 잔디 표 첫 칸의 왼쪽 위(캔버스 너비와 높이의 만분율). 캡션이 여기에 선다.
 - `blocks`, `ornaments`.
+- `lights`: 트리를 감은 전구 수. green day가 없으면 0이다.
 - `days`: 잔디 표의 칸 수. 답을 기다리는 동안은 366이다.
 - `flakes`: 1년치 눈송이 수.
 - `split`: 눈송이 하나가 풀리는 알갱이 수.

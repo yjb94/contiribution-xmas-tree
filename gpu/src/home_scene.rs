@@ -229,11 +229,10 @@ impl Surface for HomeScene {
             _ => Vec::new(),
         };
         let uniforms = self.home.as_ref().map(|home| {
-            let sky = home.sky.map(|v| v as f32 / 255.0);
             let srgb = if format.is_srgb() { 1.0 } else { 0.0 };
             let mut out: Vec<f32> = eye.matrix.concat();
             out.extend([camera, INSET, RADIUS, srgb]);
-            out.extend([sky[0], sky[1], sky[2], 1.0]);
+            out.extend(draw::sky(home.sky, frame));
             out.extend([0.0; 4]);
             out.extend([eye.fog[0], eye.fog[1], 0.0, 0.0]);
             out.iter()
@@ -249,7 +248,7 @@ impl Surface for HomeScene {
             target,
             format,
             uniforms.as_deref(),
-            [&blocks, &[], &[]],
+            [&blocks, &[], &[], &[]],
         );
         self.shown && (turning || !self.reduce)
     }
@@ -259,7 +258,7 @@ impl Surface for HomeScene {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "sky 000000\nground 111111\nsnow ffffff\ntrunk 884400\n\
+    const TEXT: &str = "sky 000000 000000\nground 111111\nsnow ffffff\ntrunk 884400\n\
         letter 0 4\nleaf 0 2 00ff00 00aa00\nleaf 0 3 00ff00 00aa00\nleaf 0 4 00ff00 00aa00\n";
 
     fn bind(scene: &mut HomeScene, flat: bool, shown: bool, at: f64) {

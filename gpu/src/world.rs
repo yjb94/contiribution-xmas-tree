@@ -9,14 +9,18 @@
 //! bar. The green days drop from it to their cells, the lowest rows first, and the rest of the tree
 //! grows in around them. The days without a contribution stay in the sky and let go one by one,
 //! each a crystal of snow that falls through the snow (`snow.rs`), which the tree and the ground
-//! stop. Before GitHub has answered, the world is the calendar alone (`World::waiting`).
+//! stop. The ground (`terrain.rs`) covers the snow's footprint, no more and no less, and rises in
+//! ripples from the trunk's foot as the tree gathers. Before GitHub has answered, the world is the
+//! calendar alone (`World::waiting`).
 
 use std::f32::consts::FRAC_PI_2;
 
 use crate::home::INSET;
 use crate::intro::{self, wave, Calendar, Pixels, Timeline, FALL, GROW, LIFT, SPREAD, STAGGER};
+use crate::lights::Lights;
 use crate::scene::{Cell, Kind, Rgb, Scene, Spot};
 use crate::snow::{self, Flake, Snowfall};
+use crate::terrain::{self, Terrain};
 use crate::view::{smoothstep, turn, turning, Camera, Framing, Vec3, PITCH, YAW};
 
 /// An ornament's ball is this many cells across, its centre this far in front of its cell's
@@ -56,6 +60,10 @@ const MOST_STEPS: f32 = 10.5e6;
 const TRUNK_FROM: f32 = LIFT - 0.2;
 const TRUNK_ROW: f32 = 0.08;
 const BEHIND: f32 = 0.04;
+/// The ground rises a column at a time, each over `GROW`, from the trunk's foot outward over
+/// `RIPPLE`, whole as the trunk starts to rise.
+const RIPPLE: f32 = 0.4;
+const GROUND_FROM: f32 = TRUNK_FROM - GROW - RIPPLE;
 /// The star spins in over `STAR_OVER`, from this long before the last green day lands.
 const STAR_EARLY: f32 = 0.2;
 const STAR_OVER: f32 = 0.9;
@@ -179,6 +187,40 @@ impl Piece {
     fn solid(&self) -> bool {
         self.fold == Fold::Both || self.look == Look::Star
     }
+
+    /// Whether any of it lies nearer the point than `r` in the 3D view.
+    pub(crate) fn touches(&self, p: Vec3, r: f32) -> bool {
+        let d: Vec3 = std::array::from_fn(|a| p[a] - self.at[a]);
+        match self.look {
+            Look::Ball => d.iter().map(|v| v * v).sum::<f32>() < (self.size / 2.0 + r).powi(2),
+            Look::Star => {
+                let reach = self.size;
+                let (sy, cy) = STAR_FACING.sin_cos();
+                // Its middle and the six points `r` away along the axes.
+                let around = [
+                    [0.0; 3],
+                    [r, 0.0, 0.0],
+                    [-r, 0.0, 0.0],
+                    [0.0, r, 0.0],
+                    [0.0, -r, 0.0],
+                    [0.0, 0.0, r],
+                    [0.0, 0.0, -r],
+                ];
+                around.iter().any(|o| {
+                    let [dx, dy, dz] = [d[0] + o[0], d[1] + o[1], d[2] + o[2]];
+                    let (across, deep) = (cy * dx - sy * dz, sy * dx + cy * dz);
+                    deep.abs() <= STAR_THICK * reach && in_star(across / reach, dy / reach)
+                })
+            }
+            Look::Block => {
+                let (c, h) = self.bounds();
+                (0..3)
+                    .map(|a| ((p[a] - c[a]).abs() - h[a]).max(0.0).powi(2))
+                    .sum::<f32>()
+                    < r * r
+            }
+        }
+    }
 }
 
 /// A piece as the shader draws it in one frame.
@@ -206,6 +248,7 @@ pub struct Posed {
     pub blocks: Vec<Instance>,
     pub balls: Vec<Instance>,
     pub stars: Vec<Instance>,
+    pub lights: Vec<Instance>,
 }
 
 /// A snowflake lets go from the sky at `start`, `lets_go` seconds on the snow's clock: from its
@@ -217,6 +260,7 @@ pub struct Snowflake {
     lets_go: f32,
     terminal: f32,
     size: f32,
+    drift: [f32; 2],
 }
 
 /// A day without a contribution that does not become snow: it fades from the sky then, on the
@@ -233,6 +277,10 @@ pub struct World {
     pub columns: f32,
     pub rows: f32,
     pub pieces: Vec<Piece>,
+    /// The string of lights round the tree, which comes on once the tree stands.
+    pub lights: Lights,
+    /// The ground under the snow's footprint; none for the calendar alone.
+    ground: Option<Terrain>,
     pub snow: Vec<Snowflake>,
     pub days: usize,
     pub timeline: Timeline,
@@ -457,6 +505,7 @@ impl World {
             }
         }
         let gather = pieces.iter().map(|p| p.enter.whole()).fold(LIFT, f32::max);
+        let lights = Lights::wound(scene, &pieces);
 
         // The calendar lies in the sky turned square to the view, so the snow falls from a band
         // across it; the snow's box reaches under all of it.
@@ -492,8 +541,9 @@ impl World {
             (rows + ground + SNOW_ABOVE).ceil() as usize,
             2 * depth as usize + 1,
         ];
+        let corner = [-half - wider, -depth - 0.5];
         let mut snowfall = Snowfall::with_split(
-            [-half - wider, floor, -depth - 0.5],
+            [corner[0], floor, corner[1]],
             cells,
             split(scene.columns, cells),
             seed,
@@ -502,6 +552,32 @@ impl World {
             usize::MAX,
             turn(YAW, PITCH),
         );
+        // The ground covers the snow's footprint, level under the crown, and no column hides what
+        // of the tree stands low.
+        let standing: Vec<(Vec3, Vec3)> = pieces
+            .iter()
+            .filter(|p| p.solid())
+            .map(Piece::bounds)
+            .collect();
+        let crown = standing
+            .iter()
+            .map(|(c, h)| (c[0].abs() + h[0]).hypot(c[2].abs() + h[2]))
+            .fold(0.0, f32::max);
+        let low: Vec<(Vec3, Vec3)> = standing
+            .into_iter()
+            .filter(|(c, h)| c[1] - h[1] < floor + f32::from(terrain::HIGHEST))
+            .collect();
+        let terrain = Terrain::raised(
+            corner,
+            [cells[0], cells[2]],
+            floor,
+            seed,
+            crown,
+            |at| terrain::in_sight(at, floor, &low),
+            &scene.ground,
+            scene.earth,
+        );
+        snowfall.raise(|x, z| terrain.height(x, z));
         stand(&pieces, &mut snowfall);
         snowfall.keep_off_the_tree();
 
@@ -518,6 +594,42 @@ impl World {
             [sky[0] + q[0], sky[1] + q[1], sky[2] + q[2]]
         };
 
+        // The sky lies in a band over the tree, square to the view. Each of the year's flakes
+        // drifts toward the viewer or away as it falls, as far as its depth (-1 to 1) says of the
+        // way to the back or front of the snow's box, which the 3D view shows only as falling a
+        // little slower or faster and the flat one not at all: the year's snow lands all over the
+        // ground out to its edges, not in a band under the sky. Gravity and the drag bring a
+        // flake's fall and its drift up to speed alike, so it drifts as far, against how far it
+        // falls, as its drift is against its speed falling.
+        let toward = {
+            let [_, _, eye] = turn(YAW, PITCH);
+            let level = eye[0].hypot(eye[2]);
+            [eye[0] / level, eye[2] / level]
+        };
+        let (lo, hi) = (
+            snowfall.inside([f32::MIN; 3]),
+            snowfall.inside([f32::MAX; 3]),
+        );
+        let drift = |start: Vec3, terminal: f32, depth: f32| -> [f32; 2] {
+            let (mut near, mut far) = (f32::NEG_INFINITY, f32::INFINITY);
+            for (a, w) in [(0, 0), (2, 1)] {
+                let (d0, d1) = (
+                    (lo[a] - start[a]) / toward[w],
+                    (hi[a] - start[a]) / toward[w],
+                );
+                near = near.max(d0.min(d1));
+                far = far.min(d0.max(d1));
+            }
+            let off = if depth < 0.0 {
+                -depth * near
+            } else {
+                depth * far
+            };
+            let land = [start[0] + off * toward[0], start[2] + off * toward[1]];
+            let fall = start[1] - floor - terrain.height(land[0], land[1]);
+            let speed = terminal * off / fall.max(1.0);
+            [speed * toward[0], speed * toward[1]]
+        };
         let snow: Vec<Snowflake> = scene
             .flakes
             .iter()
@@ -541,6 +653,7 @@ impl World {
                 };
                 let start = snowfall.inside(start);
                 let terminal = between(TERMINAL, noise(seed, 2 * n as u64));
+                let drift = drift(start, terminal, f.depth.clamp(-1.0, 1.0));
                 Snowflake {
                     from,
                     start,
@@ -548,10 +661,12 @@ impl World {
                         &pieces,
                         start,
                         terminal,
+                        drift[0].hypot(drift[1]),
                         snowfall.unit(),
                     )),
                     terminal,
                     size: between(FLAKE_SIZES, noise(seed, 2 * n as u64 + 1)),
+                    drift,
                 }
             })
             .collect();
@@ -567,12 +682,15 @@ impl World {
                     0.0
                 },
                 size: f.size,
+                drift: f.drift,
             });
         }
         World {
             columns,
             rows,
             pieces,
+            lights,
+            ground: Some(terrain),
             snow,
             days: scene.days.len(),
             waiting: false,
@@ -600,6 +718,8 @@ impl World {
             columns,
             rows,
             pieces: Vec::new(),
+            lights: Lights::default(),
+            ground: None,
             snow: Vec::new(),
             days: scene.days.len(),
             waiting: true,
@@ -712,12 +832,27 @@ impl World {
             d -= 0.1 * unit;
         }
         let at = if d <= 0.0 { at } else { toward(d) };
+        // A press on the ground's cut edge, or on its edge toward the view, stops short of the
+        // box's sides there: back along the line of sight to within them, then up to where it is
+        // clear, on top of the column it touched.
+        let (_, hi) = (snow.inside([f32::MIN; 3]), snow.inside([f32::MAX; 3]));
+        let past = [0, 2]
+            .into_iter()
+            .filter(|&a| eye[a] > 1e-3)
+            .map(|a| (at[a] - hi[a]) / eye[a])
+            .fold(0.0, f32::max);
+        let mut at = snow.inside(std::array::from_fn(|a| at[a] - past * eye[a]));
+        let top = self.rows / 2.0 + SNOW_ABOVE;
+        while !snow.clear(at) && at[1] < top {
+            at[1] += 0.1 * unit;
+        }
         Flake {
-            at: snow.inside(at),
+            at,
             from,
             terminal: between(TERMINAL, draw(2)),
             held: 0.0,
             size: between(FLAKE_SIZES, draw(3)),
+            drift: [0.0; 2],
         }
     }
 
@@ -728,27 +863,45 @@ impl World {
     }
 
     /// The snow's grains and the crystals still in the air, `between` (0 to 1) of the way to the
-    /// snow's next tick.
-    pub fn pose_snow(&self, snow: &Snowfall, between: f32, posed: &mut Posed) {
-        posed.blocks.extend(
-            snow.grains(between)
-                .chain(snow.falling(between))
-                .map(|p| Instance {
-                    at: p.at,
-                    size: p.size,
-                    below: 0.0,
-                    spin: p.spin,
-                    boxed: 0.0,
-                    rgb: self.snow_rgb,
-                    tilt: p.tilt,
-                    thick: 1.0,
-                    snow: true,
-                }),
-        );
+    /// snow's next tick, with the camera at `t` (0 the 3D view, 1 flat). As the ground folds away
+    /// into the flat view, the snow on its hills comes down with them to where the floor was: a
+    /// grain as far as its column, a crystal in the air as far as the ground smoothly under it, so
+    /// it moves on without a jump.
+    pub fn pose_snow(&self, snow: &Snowfall, between: f32, t: f32, posed: &mut Posed) {
+        let flat = smoothstep(0.2, 0.8, t);
+        let ground = self.ground.as_ref().filter(|_| flat > 0.0);
+        let grains = snow
+            .grains(between)
+            .map(|p| (p, ground.map_or(0.0, |g| flat * g.height(p.at[0], p.at[2]))));
+        let falling = snow.falling(between).map(|p| {
+            (
+                p,
+                ground.map_or(0.0, |g| flat * g.smooth_height(p.at[0], p.at[2])),
+            )
+        });
+        posed
+            .blocks
+            .extend(grains.chain(falling).map(|(p, sink)| Instance {
+                at: [p.at[0], p.at[1] - sink, p.at[2]],
+                size: p.size,
+                below: 0.0,
+                spin: p.spin,
+                boxed: 0.0,
+                rgb: self.snow_rgb,
+                tilt: p.tilt,
+                thick: 1.0,
+                snow: true,
+            }));
     }
 
     pub fn camera(&self, t: f32) -> Camera {
         Camera::at(self.framing, self.columns, self.rows, t)
+    }
+
+    /// Whether anything of the intro still moves `s` seconds into it: the tree gathering, or its
+    /// lights coming on once it stands.
+    pub fn moving(&self, s: f32) -> bool {
+        self.timeline.standing(s) < self.lights.lit()
     }
 
     /// A day's square `size` across in the calendar at `at`, `lifted` (0 to 1) of the way into the
@@ -912,6 +1065,18 @@ impl World {
                 Look::Star => posed.stars.push(instance),
             }
         }
+        self.lights
+            .pose(self.timeline.standing(s), flat, &mut posed.lights);
+        // The ground is depth, so it folds away with the flat view, into the trunk's foot.
+        if let Some(ground) = &self.ground {
+            let (lo, hi) = ground.bounds();
+            let far = lo[0].abs().max(hi[0]).hypot(lo[1].abs().max(hi[1]));
+            ground.pose(
+                |r| intro::grown(g, GROUND_FROM + RIPPLE * (r / far).min(1.0), GROW),
+                1.0 - flat,
+                &mut posed.blocks,
+            );
+        }
         for l in &self.leftovers {
             let laid = intro::soft(self.timeline.laying(l.wave, s));
             let left = 1.0 - smoothstep(0.0, GROW, snowing - l.fade);
@@ -976,6 +1141,22 @@ fn dropping(from: Instance, to: Instance, f: f32) -> Instance {
     }
 }
 
+/// A level square slab `side` across and `thick` deep, its top's middle at `top`: a block tipped back
+/// a quarter turn about the across axis, so its depth stands up.
+pub(crate) fn slab(top: Vec3, side: f32, thick: f32, rgb: Rgb) -> Instance {
+    Instance {
+        at: [top[0], top[1] - thick / 2.0, top[2]],
+        size: side,
+        below: 0.0,
+        spin: 0.0,
+        boxed: 0.0,
+        rgb,
+        tilt: [0.0, -FRAC_PI_2],
+        thick: thick / side,
+        snow: false,
+    }
+}
+
 /// How many of the snow's steps a scene lays to a cell. A crystal is about 1.3 of the snow's units
 /// across, which on the home is about 15 pt on a 390 pt phone; a tree's cell there is 390 /
 /// `columns` pt, a tenth larger in 3D. So the snow takes `SPLIT` steps to about as many pt as on
@@ -989,11 +1170,11 @@ fn split(columns: usize, cells: [usize; 3]) -> usize {
 }
 
 /// When, on the snow's clock, a flake at `start` that falls at most `terminal` of the snow's units
-/// (`unit` cells) a second may let go without meeting any part of the tree before that part is
-/// whole: by the soonest it could fall to a piece's top and drift with the strongest wind to beside
-/// it, the piece is there.
-fn ready(pieces: &[Piece], start: Vec3, terminal: f32, unit: f32) -> f32 {
-    let wind = (snow::AIR.gust + snow::AIR.sway) * unit;
+/// (`unit` cells) a second, and drifts `drift` of them, may let go without meeting any part of the
+/// tree before that part is whole: by the soonest it could fall to a piece's top and drift with the
+/// strongest wind to beside it, the piece is there.
+fn ready(pieces: &[Piece], start: Vec3, terminal: f32, drift: f32, unit: f32) -> f32 {
+    let wind = (snow::AIR.gust + snow::AIR.sway + drift) * unit;
     let (terminal, reach) = (terminal * unit, snow::REACH * unit);
     pieces
         .iter()
@@ -1136,7 +1317,9 @@ mod tests {
     use crate::view::{turn, PITCH, YAW};
 
     const DONE: f32 = f32::INFINITY;
-    const HEAD: &str = "sky 000000\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint m leaf 00aa00\npaint o ornament ff0000\npaint s star ffff00\npaint t trunk 884400\npaint e empty 333333\n";
+    const GROUND: Rgb = [0x44, 0x55, 0x66];
+    const EARTH: Rgb = [0x33, 0x22, 0x11];
+    const HEAD: &str = "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint m leaf 00aa00\npaint o ornament ff0000\npaint s star ffff00\npaint t trunk 884400\npaint e empty 333333\n";
 
     fn scene(rows: &[&str]) -> Scene {
         let mut text = String::from(HEAD);
@@ -1304,7 +1487,7 @@ mod tests {
             "about 1.3 of the snow's units across on the canvas: {median}"
         );
         let mut posed = Posed::default();
-        world.pose_snow(&snow, 0.0, &mut posed);
+        world.pose_snow(&snow, 0.0, 0.0, &mut posed);
         assert_eq!(snow.in_air().count(), 1, "the second still waits");
         assert!(
             posed
@@ -1513,6 +1696,398 @@ mod tests {
         assert!(trunk.iter().all(|p| p.below == ground(&wide)));
     }
 
+    /// The ground's blocks in a frame: those in its grass or its earth.
+    fn ground_in(posed: &Posed, scene: &Scene) -> Vec<Instance> {
+        posed
+            .blocks
+            .iter()
+            .filter(|b| scene.ground.contains(&b.rgb) || b.rgb == scene.earth)
+            .copied()
+            .collect()
+    }
+
+    /// The box a block fills as the shader draws it in the 3D view (its cube, `thick` deep and
+    /// reaching `below` down before it turns, turned by its spin and tilt): its low and high
+    /// corners.
+    fn extent(b: &Instance) -> (Vec3, Vec3) {
+        let half = b.size / 2.0;
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for x in [-half, half] {
+            for y in [-half - b.below, half] {
+                for z in [-half * b.thick, half * b.thick] {
+                    let v = turning(b.spin, b.tilt, [x, y, z]);
+                    for a in 0..3 {
+                        lo[a] = lo[a].min(b.at[a] + v[a]);
+                        hi[a] = hi[a].max(b.at[a] + v[a]);
+                    }
+                }
+            }
+        }
+        (lo, hi)
+    }
+
+    /// The top of the ground as a frame draws it over a point across and in depth, if any of it
+    /// lies there.
+    fn ground_top(ground: &[Instance], x: f32, z: f32) -> Option<f32> {
+        ground
+            .iter()
+            .map(extent)
+            .filter(|(lo, hi)| lo[0] < x && x < hi[0] && lo[2] < z && z < hi[2])
+            .map(|(_, hi)| hi[1])
+            .reduce(f32::max)
+    }
+
+    /// Where snow can come to rest across and in depth: from its box's low corner to its high one.
+    fn footprint(snow: &Snowfall) -> ([f32; 2], [f32; 2]) {
+        let reach = snow::REACH * snow.unit();
+        let (lo, hi) = (snow.inside([-1e4; 3]), snow.inside([1e4; 3]));
+        (
+            [lo[0] - reach, lo[2] - reach],
+            [hi[0] + reach, hi[2] + reach],
+        )
+    }
+
+    /// The middles of the cells across and in depth of a footprint.
+    fn cells_of((lo, hi): ([f32; 2], [f32; 2])) -> Vec<[f32; 2]> {
+        let across = (hi[0] - lo[0]).round() as usize;
+        let deep = (hi[1] - lo[1]).round() as usize;
+        (0..deep)
+            .flat_map(|k| {
+                (0..across).map(move |i| [lo[0] + i as f32 + 0.5, lo[1] + k as f32 + 0.5])
+            })
+            .collect()
+    }
+
+    /// The height of the snow's floor, which the trunk and the ground's lowest tops stand on.
+    fn floor_of(scene: &Scene) -> f32 {
+        -(scene.rows as f32) / 2.0 - ground(scene)
+    }
+
+    #[test]
+    fn the_ground_is_blocks_over_just_where_snow_can_lie_level_under_the_tree_and_hilly_beyond() {
+        // Debug builds, as `verify` runs the tests, look at the middling year alone.
+        let years = if cfg!(debug_assertions) {
+            &YEARS[1..2]
+        } else {
+            &YEARS[..]
+        };
+        for (n, (name, text)) in years.iter().enumerate() {
+            let scene = Scene::parse(text).unwrap();
+            let floor = floor_of(&scene);
+            let trunk_rgb = scene
+                .cell(Spot {
+                    column: scene.axis,
+                    row: scene.rows - 1,
+                })
+                .unwrap()
+                .rgb;
+            let mut maps = Vec::new();
+            for seed in [1, 2] {
+                let world = World::new(&scene, seed);
+                if n == 0 && seed == 1 {
+                    assert_eq!(
+                        World::new(&scene, seed).ground,
+                        world.ground,
+                        "{name}: the same seed, the same ground"
+                    );
+                }
+                let posed = world.pose(0.0, DONE, 0.0);
+                let blocks = ground_in(&posed, &scene);
+                let print = footprint(&world.snowfall());
+                let (lo, hi) = print;
+                for [x, z] in [
+                    [lo[0] - 0.25, 0.0],
+                    [hi[0] + 0.25, 0.0],
+                    [0.0, lo[1] - 0.25],
+                    [0.0, hi[1] + 0.25],
+                ] {
+                    assert_eq!(
+                        ground_top(&blocks, x, z),
+                        None,
+                        "{name}: ground beyond where snow can lie, at {x},{z}"
+                    );
+                }
+                let mut heights = std::collections::HashMap::new();
+                for [x, z] in cells_of(print) {
+                    let top = ground_top(&blocks, x, z).unwrap_or_else(|| {
+                        panic!("{name}: no ground where snow can lie, at {x},{z}")
+                    });
+                    let high = top - floor;
+                    assert!(
+                        (high - high.round()).abs() < 1e-4 && (0.0..=3.0).contains(&high.round()),
+                        "{name}: a column {high} cells high at {x},{z}"
+                    );
+                    heights.insert([x.floor() as i32, z.floor() as i32], high.round() as i32);
+                }
+                for (&[x, z], &h) in &heights {
+                    for next in [[x + 1, z], [x, z + 1]] {
+                        if let Some(&n) = heights.get(&next) {
+                            assert!((n - h).abs() <= 1, "{name}: {h} beside {n} at {x},{z}");
+                        }
+                    }
+                }
+                assert!(
+                    heights.values().any(|&h| h > 1),
+                    "{name}, seed {seed}: no hills"
+                );
+                for p in world.pieces.iter().filter(|p| p.solid()) {
+                    let (c, h) = p.bounds();
+                    for (&[x, z], &high) in &heights {
+                        let middle = [x as f32 + 0.5, z as f32 + 0.5];
+                        if (middle[0] - c[0]).abs() < h[0] + 0.5
+                            && (middle[1] - c[2]).abs() < h[2] + 0.5
+                        {
+                            assert_eq!(high, 0, "{name}: a hill under the tree at {middle:?}");
+                        }
+                    }
+                }
+                let foot = posed
+                    .blocks
+                    .iter()
+                    .filter(|b| b.rgb == trunk_rgb)
+                    .map(|b| extent(b).0[1])
+                    .fold(f32::MAX, f32::min);
+                assert!(
+                    (foot - floor).abs() < 1e-4,
+                    "{name}: the trunk stands on the ground"
+                );
+                maps.push(heights);
+            }
+            assert_ne!(maps[0], maps[1], "{name}: another seed, other hills");
+        }
+    }
+
+    /// Trees whose foot the ground must not hide: the app's years, a small one, and a year without
+    /// a green day, its trunk and star alone.
+    fn feet() -> Vec<(String, Scene)> {
+        let mut trees: Vec<(String, Scene)> = YEARS
+            .iter()
+            .map(|(name, text)| (name.to_string(), Scene::parse(text).unwrap()))
+            .collect();
+        trees.push((
+            "small".into(),
+            scene(&[
+                ".....", ".....", "..s..", "..l..", ".lll.", "lllll", "..t..",
+            ]),
+        ));
+        trees.push(("bare".into(), scene(&["..s..", "..t..", "..t..", "..t.."])));
+        trees
+    }
+
+    #[test]
+    fn no_hill_hides_the_trunk_or_the_lowest_leaves_from_the_3d_view() {
+        let [_, _, eye] = turn(YAW, PITCH);
+        for (name, scene) in feet() {
+            let floor = floor_of(&scene);
+            for seed in 1..=4 {
+                let world = World::new(&scene, seed);
+                let ground = world.ground.as_ref().unwrap();
+                let tallest = world
+                    .ground
+                    .as_ref()
+                    .map(|g| g.columns().map(|(_, h, _)| h).max().unwrap_or(0))
+                    .unwrap();
+                let mut looked = 0;
+                for p in world.pieces.iter().filter(|p| p.solid()) {
+                    let (c, h) = p.bounds();
+                    let bottom = c[1] - h[1];
+                    if bottom >= floor + f32::from(terrain::HIGHEST) {
+                        continue;
+                    }
+                    // Along the edges of its bottom that face the 3D view, the right and the front.
+                    for k in 0..=8 {
+                        let s = k as f32 / 4.0 - 1.0;
+                        for from in [
+                            [c[0] + h[0] + 1e-3, bottom + 1e-3, c[2] + s * h[2]],
+                            [c[0] + s * h[0], bottom + 1e-3, c[2] + h[2] + 1e-3],
+                        ] {
+                            looked += 1;
+                            let mut t = 0.0;
+                            while from[1] + t * eye[1] < floor + f32::from(terrain::HIGHEST) {
+                                let at: Vec3 = std::array::from_fn(|a| from[a] + t * eye[a]);
+                                assert!(
+                                    at[1] >= floor + ground.height(at[0], at[2]) - 1e-3,
+                                    "{name}, seed {seed}: the ground hides {from:?} at {at:?}"
+                                );
+                                t += 0.05;
+                            }
+                        }
+                    }
+                }
+                assert!(looked > 0 && tallest > 0, "{name}, seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_tap_on_the_ground_s_hills_or_its_cut_edge_snows_there_and_never_into_the_ground() {
+        let scene = scene(&[
+            ".....", ".....", ".....", "..l..", ".lll.", "lllll", "..t..",
+        ]);
+        let floor = floor_of(&scene);
+        // The edges toward the view, across and in depth, where the 3D view shows the cut edge.
+        let front = |g: &Terrain, [x, z]: [f32; 2]| {
+            let (_, hi) = g.bounds();
+            x > hi[0] - 1.0 || z > hi[1] - 1.0
+        };
+        // The first seed whose ground rises along them.
+        let world = (1..)
+            .map(|seed| World::new(&scene, seed))
+            .find(|w| {
+                let g = w.ground.as_ref().unwrap();
+                g.columns()
+                    .filter(|&(c, h, _)| h > 0 && front(g, c))
+                    .count()
+                    > 6
+            })
+            .unwrap();
+        let ground = world.ground.as_ref().unwrap();
+        let mut snow = world.snowfall();
+        let print = footprint(&snow);
+        let bounds = ground.bounds();
+        assert!(
+            (0..2).all(|a| (print.0[a] - bounds.0[a]).abs() < 1e-4
+                && (print.1[a] - bounds.1[a]).abs() < 1e-4),
+            "the ground is where snow can lie: {print:?}, {bounds:?}"
+        );
+        let (lo, hi) = print;
+        let view = world.camera(0.0);
+        // Each such column's top, and the middle of its cut side, wherever the view shows it.
+        // Debug builds, as `verify` runs the tests, tap every sixth column.
+        let every = if cfg!(debug_assertions) { 6 } else { 1 };
+        let tapped: Vec<([f32; 2], Vec3)> = cells_of(print)
+            .into_iter()
+            .filter(|&c| front(ground, c))
+            .step_by(every)
+            .flat_map(|[x, z]| {
+                let side = if x > hi[0] - 1.0 {
+                    [hi[0], floor - 0.5, z]
+                } else {
+                    [x, floor - 0.5, hi[1]]
+                };
+                [
+                    ([x, z], [x, floor + ground.height(x, z), z]),
+                    ([x, z], side),
+                ]
+            })
+            .filter(|(_, at)| view.project(*at).iter().all(|v| v.abs() < 1.0))
+            .collect();
+        assert!(tapped.len() * every > 20, "{} in view", tapped.len());
+        // A flake lets go where the press was, just clear of what it touched toward the eye, so it
+        // lands on that column or the next.
+        let near = |at: Vec3, x: f32, z: f32| (at[0] - x).abs() < 1.5 && (at[2] - z).abs() < 1.5;
+        for (n, &([x, z], at)) in tapped.iter().enumerate() {
+            let before = snow.grains(1.0).filter(|g| near(g.at, x, z)).count();
+            let clip = view.project(at);
+            for f in world.dropped(&snow, Some(clip), 0.0, n as u64, snow.seconds()) {
+                assert!(snow.clear(f.at), "a tap at {at:?} buried at {:?}", f.at);
+                assert!(snow.add(f));
+            }
+            snow.settle();
+            let after = snow.grains(1.0).filter(|g| near(g.at, x, z)).count();
+            assert!(
+                after > before,
+                "no snow by the column at {x},{z} that a tap at {at:?} touched"
+            );
+        }
+        let grains: Vec<snow::Piece> = snow.grains(1.0).collect();
+        let half = snow::GRAIN * snow.unit() / 2.0;
+        for g in &grains {
+            let [x, y, z] = g.at;
+            assert!(
+                lo[0] < x && x < hi[0] && lo[1] < z && z < hi[1],
+                "a grain beyond the ground at {:?}",
+                g.at
+            );
+            let top = floor + ground.height(x, z);
+            assert!(
+                y - half >= top - 1e-4,
+                "a grain in the ground at {:?}, under {top}",
+                g.at
+            );
+        }
+    }
+
+    #[test]
+    fn the_ground_rises_from_the_trunk_s_foot_as_the_tree_gathers_and_folds_away_flat() {
+        let world = year();
+        let scene = {
+            let mut text = String::from(HEAD);
+            text += "row .....\nrow .....\nrow .....\nrow ..l..\nrow .lml.\nrow ..t..\n";
+            Scene::parse(&text).unwrap()
+        };
+        let tl = world.timeline;
+        // The frame `s` seconds into the intro as the app shows it, in 3D or (`view` 1) flat.
+        let frame = |s: f32, view: f32| {
+            let t = tl.camera(s).unwrap_or(0.0);
+            world.pose(t + (1.0 - t) * view, s, view)
+        };
+        let whole = ground_in(&frame(DONE, 0.0), &scene);
+        assert!(!whole.is_empty(), "the ground shows once the tree stands");
+        let (lo, hi) = world.ground.as_ref().unwrap().bounds();
+        let (foot, corner) = ([0.0, 0.0], [hi[0] - 0.5, hi[1] - 0.5]);
+        let top = |blocks: &[Instance], [x, z]: [f32; 2]| ground_top(blocks, x, z);
+        let gathers = -tl.gathering(0.0);
+        let mut s = 0.0;
+        while s < gathers {
+            assert!(
+                ground_in(&frame(s, 0.0), &scene).is_empty(),
+                "none while the calendar lies face on, {s} s in"
+            );
+            s += 1.0 / 60.0;
+        }
+        let (mut rising, mut foot_first) = (0, 0);
+        loop {
+            let posed = frame(s, 0.0);
+            let ground = ground_in(&posed, &scene);
+            if posed.blocks.iter().any(|b| b.rgb == [0x88, 0x44, 0]) {
+                for c in [foot, corner, lo.map(|v| v + 0.5)] {
+                    assert_eq!(
+                        top(&ground, c),
+                        top(&whole, c),
+                        "whole by the time the trunk stands up on it, {s} s in"
+                    );
+                }
+                break;
+            }
+            if !ground.is_empty() && ground != whole {
+                rising += 1;
+                if top(&ground, foot).is_some() && top(&ground, corner).is_none() {
+                    foot_first += 1;
+                }
+            }
+            s += 1.0 / 60.0;
+        }
+        assert!(rising > 5, "it comes in over several frames");
+        assert!(foot_first > 0, "from the trunk's foot outward");
+
+        let extent_of = |g: &[Instance]| {
+            g.iter()
+                .map(extent)
+                .map(|(lo, hi)| hi[0] - lo[0])
+                .fold(0.0, f32::max)
+        };
+        let folding = ground_in(&world.pose(0.5, DONE, 0.5), &scene);
+        assert!(
+            !folding.is_empty() && extent_of(&folding) < extent_of(&whole),
+            "it folds away as the view turns flat"
+        );
+        assert!(
+            ground_in(&frame(DONE, 1.0), &scene).is_empty(),
+            "and is gone flat"
+        );
+
+        // The calendar alone, while GitHub answers, has none.
+        let mut text = HEAD.replace("axis 2\n", "");
+        text += "day 0 6 e\nday 1 0 e\n";
+        let waiting = World::new(&Scene::parse(&text).unwrap(), 1);
+        assert!(waiting.waiting);
+        for s in [0.0, 5.0, DONE] {
+            assert!(ground_in(&waiting.pose(1.0, s, 0.0), &scene).is_empty());
+            assert!(ground_in(&waiting.pose(0.0, s, 0.0), &scene).is_empty());
+        }
+    }
+
     /// Two weeks of three: a green day that becomes the top leaf, one that becomes a leaf below, an
     /// empty day that becomes a flake and one that does not.
     fn year() -> World {
@@ -1671,8 +2246,9 @@ mod tests {
 
     #[test]
     fn without_the_tree_the_calendar_lays_down_blank_and_waits_where_the_tree_will_lay_it() {
-        let mut text =
-            String::from("sky 000000\nsnow ffffff\nblank 333333\npaint e empty 333333\n");
+        let mut text = String::from(
+            "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\npaint e empty 333333\n",
+        );
         text += "day 1 5 e\nday 1 6 e\nday 2 0 e\nday 2 1 e\n";
         let waiting = World::under(&Scene::parse(&text).unwrap(), 1, 0.97);
         assert!(waiting.waiting);
@@ -1782,7 +2358,7 @@ mod tests {
         let (ground, most) = snow.ground_snow();
         let clock = std::time::Instant::now();
         let mut posed = Posed::default();
-        world.pose_snow(&snow, 0.5, &mut posed);
+        world.pose_snow(&snow, 0.5, 0.0, &mut posed);
         let drawing = clock.elapsed();
         println!(
             "{flakes} flakes into a box of {:?} steps: {} grains, {} of them unbaked (at most {} at once), \
@@ -2118,7 +2694,7 @@ mod tests {
                 .pose(t, s, 0.0)
                 .blocks
                 .into_iter()
-                .find(|b| b.thick > TILE && b.thick < 1.0)
+                .find(|b| b.thick > TILE && b.thick < 1.0 && b.rgb != GROUND && b.rgb != EARTH)
         };
         let start = -world.timeline.gathering(0.0);
         let mut paths: Vec<Vec<Instance>> = Vec::new();
@@ -2161,7 +2737,9 @@ mod tests {
             "the second leaf landed"
         );
         assert!(
-            done.blocks.iter().all(|b| b.thick == 1.0),
+            done.blocks
+                .iter()
+                .all(|b| b.thick == 1.0 || b.rgb == GROUND || b.rgb == EARTH),
             "the sky is gone"
         );
 
@@ -2267,5 +2845,304 @@ mod tests {
             "it hangs on its cell"
         );
         assert_eq!(done.boxed, 0.0, "round once the camera has turned");
+    }
+
+    /// The trees the lights wind round: the app's three years, and a crown of four cells in a
+    /// column under a star of one, as a year of four green days grows.
+    fn lit() -> Vec<(&'static str, Scene)> {
+        let tiny = format!(
+            "{HEAD}lights ffe2a0\nrow ..s..\nrow ..l..\nrow ..o..\nrow ..l..\nrow ..l..\nrow ..t..\n"
+        );
+        YEARS
+            .iter()
+            .map(|(name, text)| (*name, Scene::parse(text).unwrap()))
+            .chain([("tiny", Scene::parse(&tiny).unwrap())])
+            .collect()
+    }
+
+    /// The bulbs as a frame draws them in the 3D view, `s` seconds into the intro.
+    fn bulbs(world: &World, s: f32) -> Vec<Instance> {
+        let t = world.timeline.camera(s).unwrap_or(0.0);
+        world.pose(t, s, 0.0).lights
+    }
+
+    #[test]
+    fn the_lights_wind_down_round_the_crown_just_outside_it_from_under_the_star() {
+        for (name, scene) in lit() {
+            let world = World::new(&scene, 1);
+            let lit = bulbs(&world, DONE);
+            assert!(lit.len() >= 4, "{name}: a string of {}", lit.len());
+            let leafy = |r: usize| {
+                scene
+                    .row(r)
+                    .iter()
+                    .flatten()
+                    .any(|c| matches!(c.kind, Kind::Leaf | Kind::Ornament))
+            };
+            let row_y = |r: usize| world.rows / 2.0 - r as f32;
+            let top = row_y((0..scene.rows).find(|&r| leafy(r)).unwrap());
+            let bottom = row_y((0..scene.rows).rev().find(|&r| leafy(r)).unwrap() + 1);
+            let star = world.pieces.iter().find(|p| p.look == Look::Star).unwrap();
+            let axis = scene.axis as f32 + 0.5 - world.columns / 2.0;
+            let mut turned = 0.0;
+            for (k, b) in lit.iter().enumerate() {
+                let r = b.size / 2.0;
+                // How near the closest block or ball comes; negative inside one.
+                let near = world
+                    .pieces
+                    .iter()
+                    .filter(|p| p.fold == Fold::Both)
+                    .map(|p| {
+                        let (c, h) = p.bounds();
+                        match p.look {
+                            Look::Ball => {
+                                (0..3).map(|a| (b.at[a] - c[a]).powi(2)).sum::<f32>().sqrt() - h[0]
+                            }
+                            _ => {
+                                let out: Vec<f32> =
+                                    (0..3).map(|a| (b.at[a] - c[a]).abs() - h[a]).collect();
+                                let past = out.iter().map(|d| d.max(0.0).powi(2)).sum::<f32>();
+                                past.sqrt() + out.iter().cloned().fold(f32::MIN, f32::max).min(0.0)
+                            }
+                        }
+                    })
+                    .fold(f32::MAX, f32::min);
+                assert!(
+                    near >= r - 1e-3,
+                    "{name}: bulb {k} at {:?} lies {near} from the tree, inside it",
+                    b.at
+                );
+                assert!(
+                    near <= r + 0.5,
+                    "{name}: bulb {k} at {:?} hangs {near} off the tree",
+                    b.at
+                );
+                assert!(
+                    !star.touches(b.at, r),
+                    "{name}: bulb {k} at {:?} is in the star",
+                    b.at
+                );
+                assert!(
+                    b.at[1] <= top && b.at[1] >= bottom,
+                    "{name}: bulb {k} at {:?} is beyond the crown's rows, {top} to {bottom}",
+                    b.at
+                );
+                if k > 0 {
+                    let a = lit[k - 1].at;
+                    assert!(b.at[1] <= a[1] + 1e-5, "{name}: bulb {k} climbs");
+                    let step = (b.at[0] - axis).atan2(b.at[2]) - (a[0] - axis).atan2(a[2]);
+                    // A turn back shows as nearly a whole turn on; past a ball the string may skip
+                    // on by half a turn on a crown a cell wide.
+                    let step = step.rem_euclid(std::f32::consts::TAU);
+                    assert!(
+                        step > 0.0 && step < 1.5 * std::f32::consts::PI,
+                        "{name}: bulb {k} turns back by {}",
+                        std::f32::consts::TAU - step
+                    );
+                    turned += step;
+                    let apart = (0..3).map(|i| (b.at[i] - a[i]).powi(2)).sum::<f32>().sqrt();
+                    assert!(apart > 2.0 * r, "{name}: bulbs {k} and {} touch", k - 1);
+                }
+            }
+            let turns = turned / std::f32::consts::TAU;
+            println!("{name}: {} bulbs over {turns:.2} turns", lit.len());
+            // More than a turn to each tier of three or more, short of the string's ends.
+            assert!(
+                turns >= if name == "tiny" { 0.75 } else { 3.25 },
+                "{name}: it winds round only {turns} times"
+            );
+        }
+    }
+
+    #[test]
+    fn the_lights_come_on_one_by_one_from_the_top_once_the_star_has_spun_in_then_all_is_still() {
+        for (name, scene) in lit() {
+            let world = World::new(&scene, 1);
+            let tl = world.timeline;
+            let done = world.pose(0.0, DONE, 0.0);
+            let string = &done.lights;
+            let star = done.stars[0];
+            let (mut first, mut last, mut still, mut rest) = (None, None, None, None);
+            let mut s = 0.0;
+            while rest.is_none() || s < rest.unwrap() + 2.0 {
+                let posed = world.pose(tl.camera(s).unwrap_or(0.0), s, 0.0);
+                let shown = posed.lights.len();
+                if shown > 0 {
+                    let spun = posed.stars[0];
+                    assert!(
+                        spun.size == star.size && spun.spin == star.spin,
+                        "{name}: a bulb is on {s} s in, before the star has spun in"
+                    );
+                    first.get_or_insert(s);
+                }
+                assert!(
+                    posed.lights.iter().zip(string).all(|(a, b)| a.at == b.at),
+                    "{name}: {s} s in, the bulbs on are the string's first {shown}"
+                );
+                if shown == string.len() {
+                    last.get_or_insert(s);
+                }
+                if posed.lights == *string && still.is_none() {
+                    still = Some(s);
+                }
+                if let Some(at) = still {
+                    assert_eq!(posed.lights, *string, "{name}: still from {at} s on");
+                }
+                if world.moving(s) {
+                    assert!(rest.is_none(), "{name}: it moves again {s} s in");
+                } else {
+                    assert!(
+                        still.is_some(),
+                        "{name}: it rests {s} s in, its lights coming on"
+                    );
+                    rest.get_or_insert(s);
+                }
+                s += 1.0 / 120.0;
+            }
+            let star_in = -tl.gathering(0.0)
+                + world
+                    .pieces
+                    .iter()
+                    .find(|p| p.look == Look::Star)
+                    .unwrap()
+                    .enter
+                    .whole();
+            let [first, last, still, rest] = [first, last, still, rest].map(Option::unwrap);
+            println!(
+                "{name}: star in at {star_in:.2} s, tree stands at {:.2}, first bulb {first:.2}, last {last:.2}, still {still:.2}, rests {rest:.2}",
+                -tl.standing(0.0)
+            );
+            assert!(first >= star_in, "{name}");
+            assert!(
+                rest - still < 0.1,
+                "{name}: it rests soon after its lights are still"
+            );
+            assert!(
+                (1.0..=2.0).contains(&(still - first)) || string.len() < 20,
+                "{name}: the lights take {} s",
+                still - first
+            );
+        }
+    }
+
+    #[test]
+    fn seen_flat_the_bulbs_facing_the_viewer_stay_as_dots_on_the_tree_and_the_rest_fold_away() {
+        for (name, scene) in lit() {
+            let world = World::new(&scene, 1);
+            let deep = world.pose(0.0, DONE, 0.0).lights;
+            let half = world.pose(0.5, DONE, 0.5).lights;
+            let flat = world.pose(1.0, DONE, 1.0).lights;
+            // A crown a cell wide has no face for them to lie on.
+            assert!(
+                (!flat.is_empty() || name == "tiny") && flat.len() < deep.len(),
+                "{name}: {} of {} stay flat",
+                flat.len(),
+                deep.len()
+            );
+            for b in &flat {
+                let same = deep
+                    .iter()
+                    .find(|d| d.at == b.at)
+                    .expect("a bulb of the string");
+                assert_eq!(b.size, same.size, "{name}: as large as in 3D");
+                // Face on, its middle lies on a leaf's or an ornament's cell.
+                let on = (0..scene.rows).any(|row| {
+                    (0..scene.columns).any(|column| {
+                        let cell = scene.cell(Spot { column, row });
+                        let x = column as f32 + 0.5 - world.columns / 2.0;
+                        let y = world.rows / 2.0 - row as f32 - 0.5;
+                        cell.is_some_and(|c| matches!(c.kind, Kind::Leaf | Kind::Ornament))
+                            && (b.at[0] - x).abs() <= 0.5
+                            && (b.at[1] - y).abs() <= 0.5
+                    })
+                });
+                assert!(on, "{name}: a flat bulb at {:?} lies off the tree", b.at);
+            }
+            let folding = half
+                .iter()
+                .filter(|h| flat.iter().all(|f| f.at != h.at))
+                .collect::<Vec<_>>();
+            assert!(
+                !folding.is_empty() && folding.iter().all(|h| h.size < deep[0].size),
+                "{name}: the rest shrink away as the view turns"
+            );
+        }
+    }
+
+    /// The bulbs the finished tree shows in the 3D view, each side of its trunk: how many and how far
+    /// from the trunk they lie on the screen on average, in cells. A bulb shows if nothing of the
+    /// tree stands between it and the eye.
+    fn shown_each_side(world: &World) -> [(usize, f32); 2] {
+        let camera = world.camera(0.0);
+        let eye = turn(YAW, PITCH)[2];
+        let posed = world.pose(0.0, DONE, 0.0);
+        let solid: Vec<&Piece> = world
+            .pieces
+            .iter()
+            .filter(|p| p.fold == Fold::Both || p.look == Look::Star)
+            .collect();
+        let blocks: std::collections::HashSet<[i32; 3]> = solid
+            .iter()
+            .filter(|p| p.look == Look::Block)
+            .map(|p| p.at.map(|v| (v * 2.0).round() as i32))
+            .collect();
+        let shift = |v: f32| (v - 0.5).rem_euclid(1.0) + 0.5 - 1.0;
+        let (fx, fy) = (
+            shift(world.columns / 2.0 + 0.5),
+            shift(world.rows / 2.0 + 0.5),
+        );
+        let hidden = |b: &Instance| {
+            (1..400).any(|k| {
+                let p: Vec3 =
+                    std::array::from_fn(|a| b.at[a] + eye[a] * (b.size / 2.0 + 0.05 * k as f32));
+                let cell = [
+                    ((p[0] - fx).round() + fx) * 2.0,
+                    ((p[1] - fy).round() + fy) * 2.0,
+                    p[2].round() * 2.0,
+                ]
+                .map(|v| v.round() as i32);
+                blocks.contains(&cell)
+                    || solid
+                        .iter()
+                        .any(|q| q.look != Look::Block && q.touches(p, 0.0))
+            })
+        };
+        let axis = |y: f32| camera.project([0.0, y, 0.0])[0];
+        let mut sides = [(0, 0.0); 2];
+        for b in posed.lights.iter().filter(|b| !hidden(b)) {
+            let off = (camera.project(b.at)[0] - axis(b.at[1])) / camera.per_cell[0];
+            let side = &mut sides[usize::from(off > 0.0)];
+            side.0 += 1;
+            side.1 += off.abs();
+        }
+        sides.map(|(n, sum)| (n, sum / n.max(1) as f32))
+    }
+
+    #[test]
+    fn seen_in_3d_the_string_shows_as_much_on_either_side_of_the_trunk() {
+        for (name, scene) in lit().into_iter().filter(|(name, _)| *name != "tiny") {
+            let world = World::new(&scene, 1);
+            let [(left, l), (right, r)] = shown_each_side(&world);
+            // Each side weighs its bulbs by how far out they lie on the screen.
+            let (left_weight, right_weight) = (left as f32 * l, right as f32 * r);
+            let lean = (right_weight - left_weight) / (right_weight + left_weight);
+            println!(
+                "{name}: {left} shown left, {l:.2} out; {right} right, {r:.2} out; lean {lean:+.2}"
+            );
+            assert!(left > 0 && right > 0, "{name}: {left} left, {right} right");
+            assert!(
+                lean.abs() <= 0.15,
+                "{name}: the lights lean {lean:+.2} to the right"
+            );
+        }
+    }
+
+    #[test]
+    fn a_year_without_a_green_day_has_no_lights_and_rests_once_its_tree_stands() {
+        let bare = format!("{HEAD}lights ffe2a0\nrow ..s..\nrow ..t..\nrow ..t..\n");
+        let world = World::new(&Scene::parse(&bare).unwrap(), 1);
+        assert!(world.lights.bulbs.is_empty());
+        let stands = -world.timeline.standing(0.0);
+        assert!(world.moving(stands - 0.01) && !world.moving(stands));
     }
 }

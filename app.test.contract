@@ -13,7 +13,7 @@ test "home writes the title in green days on the night sky, above the form"
   expect state home.flakes.364.id == "f364"
 
 test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene, loader or toggle"
-  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#f1efe8","scene":"sky 232a44","gpu":false}
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#f1efe8","scene":"sky 1b2036 2a3256","gpu":false}
   clock data
   expect tree has "lettering"
   expect tree has "home-flake-f0"
@@ -112,7 +112,7 @@ test "with WebGPU the box grid and its snow never paint while the scene draws, o
   expect tree missing "tree-flake-f0"
 
 test "without WebGPU the calendar's boxes lay down, pop, then gather into the box tree"
-  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[],"snow":"#f1efe8","scene":"sky 232a44","gpu":false}
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[],"snow":"#f1efe8","scene":"sky 1b2036 2a3256","gpu":false}
   at "/tree?userName=octo"
   clock data
   expect state popping == false
@@ -289,6 +289,7 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.split == 13
   expect state drawn.grains == 1404
   expect state drawn.perched >= 1
+  expect state drawn.lights >= 20
   expect state drawn.view == "3d"
 
 test "the scene fills the tree screen under its bar, draws the tree where the box grid lies and its sky under the bar"
@@ -381,6 +382,7 @@ test "a year without a green day goes from its calendar straight to gathering"
   expect state drawn.ornaments == 0
   clock +5000
   expect state drawn.stage == "tree"
+  expect state drawn.lights == 0
 
 test "Reduce Motion opens on the finished tree with its snow down"
   prefer prefers-reduced-motion reduce
@@ -414,7 +416,7 @@ test "tapping the standing tree lets more snow fall on it, and the total stays"
   clock +100
   expect state drawn.dropped == 6
   expect state drawn.snow == "falling"
-  expect state told == "A tree of 6 blocks and 1 ornament; 367 snowflakes falling"
+  expect state told == "A tree of 6 blocks and 1 ornament, wound with lights; 367 snowflakes falling"
   clock +20000
   expect state drawn.snow == "settled"
   expect state drawn.grains == 4771

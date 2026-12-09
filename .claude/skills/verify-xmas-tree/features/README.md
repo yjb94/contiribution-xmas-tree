@@ -29,7 +29,7 @@
 ## Features
 
 - [Home page](./home-page.md)는 홈 렌더링, 사용자명 입력, 없는 사용자 제출을 다룬다.
-- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 바의 제목과 총합, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 3D 눈, 탭한 자리의 눈, 2D/3D 전환, 로드 실패를 다룬다.
+- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 바의 제목과 총합, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 땅의 블록 지형, 3D 눈, 탭한 자리의 눈, 2D/3D 전환, 로드 실패를 다룬다.
 - [Share and back](./share-and-back.md)는 공유 시트, 공유 시트가 없을 때의 복사, 바의 유리 Back으로 홈에 돌아가기를 다룬다.
 
 ## Not covered

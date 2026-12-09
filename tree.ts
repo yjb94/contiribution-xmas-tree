@@ -30,7 +30,7 @@ export const TRUNK = '#5b3528';
 const STAR = '#eac575';
 const ORNAMENTS = ['#a83a30', '#4f6a9a'];
 const LEVELS: Level[] = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
-// GitHub's calendar colours: an empty day, then a green day by tone, lightest first.
+// The calendar's colours, GitHub's steps muted into a fir on a snowy night: an empty day, then a green day by tone, lightest first.
 export const EMPTY = '#363e5c';
 export const GREENS = ['#a9c48a', '#6b9460', '#426648', '#22382c'];
 

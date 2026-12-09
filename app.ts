@@ -15,10 +15,23 @@ const FLAKE_WIDE = 2.5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const YEAR_MS = 365 * DAY_MS;
 
-const NIGHT = '#232a44';
+// The night, a little darker at the top of the screen than at its bottom. The scenes shade their sky between the two
+// by height, and the contract's night() paints the same gradient behind them.
+const NIGHT = ['#1b2036', '#2a3256'];
 const SNOW = '#f1efe8';
-// The home's 3D field: the mock's #2b3768 as its light drew it, a little lighter than the night it fades into.
-const GROUND = '#2b3354';
+const SKY = `sky ${NIGHT.map((c) => c.slice(1)).join(' ')}`;
+// The ground the tree stands on is blocks: frosted winter grass a notch lighter than the bottom of the night, so it
+// reads as ground and the snow shows on it, its tops in patches of these shades (the first the most), over earth that
+// shows on the blocks' sides and the ground's cut edge.
+const GROUND = ['#4a5f5a', '#435650', '#526861'];
+const EARTH = '#6b5444';
+const GROUND_RECORDS = [`ground ${GROUND.map((c) => c.slice(1)).join(' ')}`, `earth ${EARTH.slice(1)}`];
+// The home's field stays near the night: flat, the title lies on it as the 2D title lies on the night sky, and its
+// darkest green would hardly show on the tree's ground.
+const FIELD = '#2b3354';
+// The string of lights wound round the tree once it stands takes these colours in turn: warm lamplight, brighter than
+// anything else on the tree.
+const LIGHTS = ['#ffe2a0'];
 // The home's three lines of title stand this many cells apart in depth.
 const LINE_APART = 10;
 
@@ -167,7 +180,14 @@ function scene({ grid, roles, homes, stacks, columns, axis }: Planted, all: Day[
   const snowfall = flakes.map(
     (f, i) => `flake ${((f.left + FLAKE_WIDE / 2) / 100) * columns} ${f.depth} ${f.delay} ${f.duration}${i < unborn ? '' : ` ${born[i - unborn]}`}`,
   );
-  const header = [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${EMPTY.slice(1)}`, `axis ${axis}`];
+  const header = [
+    SKY,
+    ...GROUND_RECORDS,
+    `snow ${SNOW.slice(1)}`,
+    `lights ${LIGHTS.map((c) => c.slice(1)).join(' ')}`,
+    `blank ${EMPTY.slice(1)}`,
+    `axis ${axis}`,
+  ];
   return [...header, ...paints, ...cells, ...depth, ...days, ...snowfall].join('\n');
 }
 
@@ -182,7 +202,7 @@ function calendar(now: number): { scene: string; weeks: number; days: Square[] }
   const blank = EMPTY.slice(1);
   const weeks = Math.floor((from + count - 1) / WEEK) + 1;
   return {
-    scene: [`sky ${NIGHT.slice(1)}`, `snow ${SNOW.slice(1)}`, `blank ${blank}`, `paint e empty ${blank}`, ...days].join('\n'),
+    scene: [SKY, ...GROUND_RECORDS, `snow ${SNOW.slice(1)}`, `blank ${blank}`, `paint e empty ${blank}`, ...days].join('\n'),
     weeks,
     days: Array.from({ length: count }, (_, i) => laid(Math.floor((from + i) / WEEK), (from + i) % WEEK, weeks)),
   };
@@ -256,7 +276,7 @@ function homeScene(flat: (x: number, y: number) => string, next: () => number): 
       return [`letter ${depth} ${Math.max(...ys)}`, ...leaves].join('\n');
     });
   });
-  return [`sky ${NIGHT.slice(1)}`, `ground ${GROUND.slice(1)}`, `snow ${SNOW.slice(1)}`, `trunk ${TRUNK.slice(1)}`, ...letters].join('\n');
+  return [SKY, `ground ${FIELD.slice(1)}`, `snow ${SNOW.slice(1)}`, `trunk ${TRUNK.slice(1)}`, ...letters].join('\n');
 }
 
 // A native host draws the 3D scenes; the web asks its page whether the browser has WebGPU, and draws 2D if the page cannot say.
@@ -303,7 +323,8 @@ async function tree(userName: string, seed: number, now: number, native?: Native
     origin,
     path: `/tree?userName=${encodeURIComponent(userName)}`,
     total: all.reduce((sum, d) => sum + d.count, 0),
-    rows: rows(planted.grid.map((cells) => cells.map((c) => c?.color ?? NIGHT))),
+    // The night's gradient shows through the cells the tree leaves empty.
+    rows: rows(planted.grid.map((cells) => cells.map((c) => c?.color ?? 'transparent'))),
     scene: scene(planted, all, flakes),
     snow: SNOW,
     flakes,

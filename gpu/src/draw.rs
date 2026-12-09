@@ -1,5 +1,5 @@
-//! What both scenes draw with (`tree_scene.wgsl`): the sky, then blocks, balls and stars from one
-//! list of instances. The pipelines are built once for each device and target format and shared,
+//! What both scenes draw with (`tree_scene.wgsl`): the sky, then blocks, balls, stars and lights
+//! from one list of instances, and last the lights' glow over all of them. The pipelines are built once for each device and target format and shared,
 //! so the tree's scene finds them compiled when the home's scene has drawn first. Each canvas keeps
 //! its own uniforms, instances and targets.
 
@@ -8,13 +8,25 @@ use std::rc::Rc;
 
 use exact_gpu::{wgpu, Frame};
 
+use crate::scene::Rgb;
 use crate::world::Instance;
 
 const SAMPLES: u32 = 4;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const STRIDE: u64 = 44;
-/// The view: its matrix, then four vectors (`View` in the shader).
-pub const UNIFORMS: u64 = 128;
+/// The view: its matrix, then five vectors (`View` in the shader).
+pub const UNIFORMS: u64 = 144;
+
+/// The night at the top of `frame` and at its bottom, as the view's `sky_top` and `sky_bottom`: the
+/// shader shades the sky between them by height, as the page's gradient behind the canvas does, so it
+/// takes the canvas's height in device pixels too.
+pub fn sky(night: [Rgb; 2], frame: &Frame) -> [f32; 8] {
+    let [top, bottom] = night.map(|c| c.map(|v| v as f32 / 255.0));
+    let high = frame.pixels().1 as f32;
+    [
+        top[0], top[1], top[2], high, bottom[0], bottom[1], bottom[2], 1.0,
+    ]
+}
 
 struct Pipelines {
     layout: wgpu::BindGroupLayout,
@@ -22,6 +34,8 @@ struct Pipelines {
     blocks: wgpu::RenderPipeline,
     balls: wgpu::RenderPipeline,
     stars: wgpu::RenderPipeline,
+    bulbs: wgpu::RenderPipeline,
+    glows: wgpu::RenderPipeline,
 }
 
 thread_local! {
@@ -60,8 +74,8 @@ struct Targets {
     depth: wgpu::TextureView,
 }
 
-/// Draws the sky and the blocks, balls and stars in `lists` with the view in `uniforms` into
-/// `target`; with no view, the frame is cleared.
+/// Draws the sky and the blocks, balls, stars and lights in `lists` with the view in `uniforms`
+/// into `target`, then the lights' glow; with no view, the frame is cleared.
 #[allow(clippy::too_many_arguments)]
 pub fn paint(
     gpu: &mut Option<Gpu>,
@@ -72,7 +86,7 @@ pub fn paint(
     target: &wgpu::TextureView,
     format: wgpu::TextureFormat,
     uniforms: Option<&[u8]>,
-    lists: [&[Instance]; 3],
+    lists: [&[Instance]; 4],
 ) {
     if gpu.as_ref().map(|g| g.format) != Some(format) {
         *gpu = Some(Gpu::new(device, format));
@@ -140,6 +154,7 @@ pub fn paint(
         (&p.blocks, 36, lists[0]),
         (&p.balls, 6, lists[1]),
         (&p.stars, 60, lists[2]),
+        (&p.bulbs, 6, lists[3]),
     ] {
         let count = list.len() as u32;
         if count > 0 {
@@ -147,6 +162,12 @@ pub fn paint(
             pass.draw(0..vertices, first..first + count);
         }
         first += count;
+    }
+    // The glow adds to whatever the lights stand in front of, so it comes once all of that is drawn.
+    let lights = lists[3].len() as u32;
+    if lights > 0 {
+        pass.set_pipeline(&p.glows);
+        pass.draw(0..6, first - lights..first);
     }
 }
 
@@ -248,51 +269,74 @@ fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelines {
         step_mode: wgpu::VertexStepMode::Instance,
         attributes: &attributes,
     })];
-    let pipeline =
-        |entry: &str, buffers: &[Option<wgpu::VertexBufferLayout>], cull, depth: bool| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(&format!("{entry}_vs")),
-                    buffers,
-                    compilation_options: Default::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(&format!("{entry}_fs")),
-                    targets: &[Some(format.into())],
-                    compilation_options: Default::default(),
+    // Opaque pieces test and write depth; the sky does neither, and the glow tests it only, adding
+    // its light to what it lies in front of.
+    let add = wgpu::BlendState {
+        color: wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        },
+        alpha: wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Add,
+        },
+    };
+    let pipeline = |entry: &str,
+                    buffers: &[Option<wgpu::VertexBufferLayout>],
+                    cull,
+                    depth: bool,
+                    glow: bool| {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(entry),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some(&format!("{entry}_vs")),
+                buffers,
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some(&format!("{entry}_fs")),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: glow.then_some(add),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                cull_mode: cull,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(depth),
+                depth_compare: Some(if depth || glow {
+                    wgpu::CompareFunction::Less
+                } else {
+                    wgpu::CompareFunction::Always
                 }),
-                primitive: wgpu::PrimitiveState {
-                    cull_mode: cull,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(depth),
-                    depth_compare: Some(if depth {
-                        wgpu::CompareFunction::Less
-                    } else {
-                        wgpu::CompareFunction::Always
-                    }),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: SAMPLES,
-                    ..Default::default()
-                },
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: SAMPLES,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        })
+    };
     Pipelines {
-        sky: pipeline("sky", &[], None, false),
-        blocks: pipeline("block", &instances, Some(wgpu::Face::Back), true),
-        balls: pipeline("ball", &instances, None, true),
-        stars: pipeline("star", &instances, Some(wgpu::Face::Back), true),
+        sky: pipeline("sky", &[], None, false, false),
+        blocks: pipeline("block", &instances, Some(wgpu::Face::Back), true, false),
+        balls: pipeline("ball", &instances, None, true, false),
+        stars: pipeline("star", &instances, Some(wgpu::Face::Back), true, false),
+        bulbs: pipeline("bulb", &instances, None, true, false),
+        glows: pipeline("glow", &instances, None, false, true),
         layout,
     }
 }

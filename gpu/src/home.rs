@@ -5,8 +5,9 @@
 //! `homeScene()` in `app.ts` writes, one record per line:
 //!
 //! ```text
-//! sky 232a44              the night, which the far field fades into
-//! ground 2b3768           the field
+//! sky 1b2036 2a3256       the night at the top of the canvas and at its bottom, which the far
+//!                         field fades into
+//! ground 2b3354           the field
 //! snow f1efe8             a snowflake's colour
 //! trunk 5b3528            the trunks' colour
 //! letter -10 14           a letter tree this many cells toward the viewer, its row 14 lowest
@@ -21,7 +22,7 @@ use std::f32::consts::FRAC_PI_2;
 use crate::scene::{number, rgb, Rgb};
 use crate::snow::{self, Flake, Snowfall, TICK};
 use crate::view::{smoothstep, turn, Vec3};
-use crate::world::{between, mix_rgb, noise, Instance, FLAKE_SIZES, TERMINAL};
+use crate::world::{between, mix_rgb, noise, slab, Instance, FLAKE_SIZES, TERMINAL};
 
 /// A letter's lowest row stands this high on its trunk, a whole number of the snow's steps.
 const LIFT: f32 = 1.4;
@@ -76,7 +77,7 @@ const AIRBORNE: usize = 35;
 type RawLeaf = (f32, f32, [Rgb; 2]);
 
 pub struct Home {
-    pub sky: Rgb,
+    pub sky: [Rgb; 2],
     ground: Rgb,
     snow: Rgb,
     trunk: Rgb,
@@ -116,7 +117,7 @@ impl Home {
         for line in text.lines().filter(|l| !l.trim().is_empty()) {
             let words: Vec<&str> = line.split_whitespace().collect();
             match words.as_slice() {
-                ["sky", hex] => sky = Some(rgb(hex)?),
+                ["sky", top, bottom] => sky = Some([rgb(top)?, rgb(bottom)?]),
                 ["ground", hex] => ground = Some(rgb(hex)?),
                 ["snow", hex] => snow = Some(rgb(hex)?),
                 ["trunk", hex] => trunk = Some(rgb(hex)?),
@@ -259,6 +260,7 @@ impl Home {
             terminal: between(TERMINAL, terminal),
             held: 0.0,
             size: between(FLAKE_SIZES, size),
+            drift: [0.0; 2],
         }
     }
 
@@ -276,11 +278,7 @@ impl Home {
             thick: 1.0,
             snow: false,
         };
-        let mut out = vec![Instance {
-            tilt: [0.0, -FRAC_PI_2],
-            thick: FIELD_THICK / FIELD,
-            ..block([0.0, -FIELD_THICK / 2.0, 0.0], FIELD, self.ground)
-        }];
+        let mut out = vec![slab([0.0; 3], FIELD, FIELD_THICK, self.ground)];
         for letter in &self.letters {
             let t = letter.tipped(progress);
             let a = t * FRAC_PI_2;
@@ -408,7 +406,7 @@ mod tests {
     use super::*;
 
     /// Two letters on two lines: an L, and an i with its dot apart from its stem.
-    const TEXT: &str = "sky 000000\nground 111111\nsnow ffffff\ntrunk 884400\n\
+    const TEXT: &str = "sky 000000 000000\nground 111111\nsnow ffffff\ntrunk 884400\n\
         letter -10 4\nleaf 0 2 00ff00 00aa00\nleaf 0 3 00ff00 00aa00\nleaf 0 4 00ff00 00aa00\nleaf 1 4 00ff00 00aa00\n\
         letter 10 8\nleaf 3 6 00ff00 00aa00\nleaf 3 7 00ff00 00aa00\nleaf 3 8 00ff00 00aa00\n";
 
@@ -507,6 +505,7 @@ mod tests {
                 terminal: 4.0,
                 held: 0.0,
                 size: 1.0,
+                drift: [0.0; 2],
             });
         }
         snow.settle();
