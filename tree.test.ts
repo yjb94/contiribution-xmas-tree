@@ -232,7 +232,7 @@ describe('a year of only light days', () => {
 describe('a year of even levels', () => {
   test('gives its depth the dark tones toward the back and right', () => {
     const t = plant(year(365), generator(1));
-    const darkness = (colour: string) => ['#94ad7c', '#63875a', '#476a4c', '#30493a'].indexOf(colour);
+    const darkness = (colour: string) => ['#a9c48a', '#6b9460', '#426648', '#22382c'].indexOf(colour);
     const front: number[] = [];
     const back: number[] = [];
     for (const [k, blocks] of t.stacks) {

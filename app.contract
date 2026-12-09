@@ -131,7 +131,7 @@ keyframes share-in
 keyframes share-out
   to scale=0.5 opacity=0
 keyframes lit
-  0% background-color="#63875a"
+  0% background-color="#6b9460"
   33% background-color="#363e5c"
 keyframes fade
   to opacity=0

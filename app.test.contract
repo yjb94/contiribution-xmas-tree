@@ -7,13 +7,13 @@ test "home writes the title in green days on the night sky, above the form"
   expect tree has "submit"
   expect tree missing "tree"
   expect name "lettering" == "Github Christmas Tree"
-  expect state home.rows.0.cells.0 in "#94ad7c" "#63875a" "#476a4c"
+  expect state home.rows.0.cells.0 in "#a9c48a" "#6b9460" "#426648"
   expect state home.rows.1.cells.1 == "transparent"
   expect state home.rows.17.cells.31 == "transparent"
   expect state home.flakes.364.id == "f364"
 
 test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene, loader or toggle"
-  answer source loadHome with {"rows":[{"id":"r0","cells":["#63875a","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#f1efe8","scene":"sky 232a44","gpu":false}
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#f1efe8","scene":"sky 232a44","gpu":false}
   clock data
   expect tree has "lettering"
   expect tree has "home-flake-f0"
@@ -112,7 +112,7 @@ test "with WebGPU the box grid and its snow never paint while the scene draws, o
   expect tree missing "tree-flake-f0"
 
 test "without WebGPU the calendar's boxes lay down, pop, then gather into the box tree"
-  answer source loadHome with {"rows":[{"id":"r0","cells":["#63875a","transparent"]}],"flakes":[],"snow":"#f1efe8","scene":"sky 232a44","gpu":false}
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[],"snow":"#f1efe8","scene":"sky 232a44","gpu":false}
   at "/tree?userName=octo"
   clock data
   expect state popping == false

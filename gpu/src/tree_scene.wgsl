@@ -48,7 +48,7 @@ const CORNERS = array<vec2f, 6>(
 // The light comes from the upper left and a little behind, as it does for the leaves' shades: the top and
 // left faces catch it nearly alike, the front only the night's light, the right the least of those in view
 // (+x, -x, +y, -y, +z, -z). The flat view shows the front face at full colour.
-const SHADES = array<f32, 6>(0.5, 0.95, 1.0, 0.4, 0.6, 0.5);
+const SHADES = array<f32, 6>(0.38, 0.9, 1.0, 0.3, 0.5, 0.38);
 // The night's light, #b8c2ff, that the faces out of the light take on, scaled to keep their brightness.
 const NIGHT_LIGHT = vec3f(0.722, 0.761, 1.0) / 0.770;
 
@@ -95,7 +95,7 @@ fn shade(normal: vec3f) -> vec3f {
 
 // Snow scatters the light: its faces keep the blocks' order but stay within SNOW_DARKEST of the top, untinted, so it
 // reads white from every side.
-const SNOW_DARKEST = 0.85;
+const SNOW_DARKEST = 0.78;
 fn snow_shade(normal: vec3f) -> vec3f {
   return vec3f(mix(SNOW_DARKEST, 1.0, (light(normal) - SHADES[3]) / (1.0 - SHADES[3])));
 }
