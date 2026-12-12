@@ -869,32 +869,36 @@ impl World {
     }
 
     /// The snow's grains and the crystals still in the air, `between` (0 to 1) of the way to the
-    /// snow's next tick, with the camera at `t` (0 the 3D view, 1 flat). The flat trunk ends at the
-    /// grid's bottom edge, above the floor it stands on in 3D, and the ground comes up there with
-    /// its foot as the view turns, the snow on it with it: a grain by how near the ground under
-    /// its column it lies, a crystal in the air the ground smoothly under it, so it moves on
-    /// without a jump. What lies `LOW` cells over the ground or higher, as the snow on the tree,
-    /// stays.
+    /// snow's next tick, with the camera at `t` (0 the 3D view, 1 flat). As the ground's hills sink
+    /// level into the flat view, the snow on them comes down with them to the floor: a grain as
+    /// far as its column, a crystal in the air as far as the ground smoothly under it, so it moves
+    /// on without a jump.
     pub fn pose_snow(&self, snow: &Snowfall, between: f32, t: f32, posed: &mut Posed) {
-        const LOW: f32 = 3.0;
-        let edge = -self.rows / 2.0;
-        let ground = self.ground.as_ref();
-        let floor = ground.map_or(edge, Terrain::floor);
-        let (up, reach) = (t * (edge - floor), edge - floor + LOW);
-        let raised = move |y: f32, high: f32| {
-            let over = y - floor - high;
-            y + up * ((reach - over) / reach).clamp(0.0, 1.0)
-        };
+        let flat = smoothstep(0.2, 0.8, t);
+        let ground = self.ground.as_ref().filter(|_| flat > 0.0);
         let grains = snow
             .grains(between)
-            .map(|p| (p, ground.map_or(0.0, |g| g.height(p.at[0], p.at[2]))));
-        let falling = snow
-            .falling(between)
-            .map(|p| (p, ground.map_or(0.0, |g| g.smooth_height(p.at[0], p.at[2]))));
+            .map(|p| (p, ground.map_or(0.0, |g| flat * g.height(p.at[0], p.at[2]))));
+        let falling = snow.falling(between).map(|p| {
+            (
+                p,
+                ground.map_or(0.0, |g| flat * g.smooth_height(p.at[0], p.at[2])),
+            )
+        });
+        // The flat trunk ends at the grid's bottom edge, above the floor it stands on in 3D, and
+        // the ground comes up there with its foot as the view turns: the snow below `LOW` cells
+        // over that edge closes up from the floor to it, what lies on the floor the most.
+        const LOW: f32 = 3.0;
+        let edge = -self.rows / 2.0;
+        let floor = self.ground.as_ref().map_or(edge, Terrain::floor);
+        let raised = move |y: f32| {
+            let under = ((edge + LOW - y) / (edge + LOW - floor)).clamp(0.0, 1.0);
+            y + t * (edge - floor) * under
+        };
         posed
             .blocks
-            .extend(grains.chain(falling).map(|(p, high)| Instance {
-                at: [p.at[0], raised(p.at[1], high), p.at[2]],
+            .extend(grains.chain(falling).map(|(p, sink)| Instance {
+                at: [p.at[0], raised(p.at[1] - sink), p.at[2]],
                 size: p.size,
                 below: 0.0,
                 spin: p.spin,
@@ -2092,30 +2096,24 @@ mod tests {
         let turning = ground_in(&world.pose(0.5, DONE, 0.5), &scene);
         assert_eq!(extent_of(&turning), extent_of(&whole), "whole half way");
         assert!(turning.iter().any(|b| b.boxed == 0.5), "cells on its face");
-        // Flat, the tree still stands on ground, its hills as they stood: whole cells on the
-        // faces it shows the front, the floor at the grid's bottom edge, where the flat trunk
-        // ends. Each column across shows grass on top of what stands highest there, and the front
-        // one earth below, past the canvas's bottom edge.
+        // Flat, the tree still stands on ground: whole cells on its front face alone, grass right
+        // under the grid's bottom edge, where the flat trunk ends, and earth below it.
         let cut = ground_in(&frame(DONE, 1.0), &scene);
         let edge = -world.rows / 2.0;
         assert!(!cut.is_empty(), "the flat view has its ground");
-        let ground = world.ground.as_ref().unwrap();
-        let mut x = lo[0] + 0.5;
-        while x < hi[0] {
-            let here: Vec<&Instance> = cut.iter().filter(|b| b.at[0] == x).collect();
-            let highest = (0..(hi[1] - lo[1]) as usize)
-                .map(|k| ground.height(x, lo[1] + k as f32 + 0.5))
-                .fold(0.0, f32::max);
-            let top = here.iter().map(|b| b.at[1]).fold(f32::MIN, f32::max);
-            assert!((top - (edge + highest - 0.5)).abs() < 1e-4, "{x}: {top}");
-            let lowest = here.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min);
-            assert!(lowest < edge - 28.0, "{x}: earth down to {lowest}");
-            assert!(here.iter().all(|b| b.size == 1.0 && b.boxed == 1.0));
-            assert!(here
-                .iter()
-                .any(|b| b.at[1] == top && scene.ground.contains(&b.rgb)));
-            x += 1.0;
+        for b in &cut {
+            assert!(b.size == 1.0 && b.at[2] > hi[1] && b.at[1] < edge, "{b:?}");
+            let top = (b.at[1] - (edge - 0.5)).abs() < 1e-4;
+            assert_eq!(
+                top,
+                scene.ground.contains(&b.rgb),
+                "grass on top only: {b:?}"
+            );
         }
+        assert!(
+            cut.iter().any(|b| b.at[0] == 0.0 && b.rgb != scene.earth),
+            "under the trunk's foot"
+        );
 
         // The calendar alone, while GitHub answers, has none.
         let mut text = HEAD.replace("axis 2\n", "");

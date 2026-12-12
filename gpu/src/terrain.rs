@@ -201,13 +201,12 @@ impl Terrain {
     /// elsewhere a column is one block of its grass, its sides hidden.
     ///
     /// A finger lays the view `lay` of the way flat, and the ground turns into its own cut, seen
-    /// from the front, without leaving, its hills as they stand (those nearer than the tree stand
-    /// before the foot of its trunk): it comes up with the trunk's foot so its floor lies at
-    /// `edge`, where the flat trunk ends, its grass thickens to a cell and its earth deepens past
-    /// the canvas's bottom edge. The faces it shows the front take on cells, a row of grass over
-    /// rows of earth, `boxed` as the tree's cells are: the front columns' as far down as the
-    /// earth has come, and of a column behind what stands over those nearer. Nearly flat, the
-    /// columns draw in, each where it stands, and the cells are the ground.
+    /// from the front, without leaving: it comes up with the trunk's foot to `edge`, where the
+    /// flat trunk ends, its hills sink level (from the front they would stand before the trunk and
+    /// the lowest leaves), its grass thickens to a cell and its earth deepens past the canvas's
+    /// bottom edge. Its front face takes on cells, a row of grass and rows of earth as far down
+    /// as the earth has come, `boxed` as the tree's cells are; nearly flat, the columns behind
+    /// them draw in, each where it stands, and the cells are the ground.
     pub fn pose(
         &self,
         rise: impl Fn(f32) -> f32,
@@ -218,6 +217,7 @@ impl Terrain {
         if whole <= 0.0 {
             return;
         }
+        let level = 1.0 - smoothstep(0.2, 0.8, lay);
         let up = lay * (edge - self.floor);
         let fringe = FRINGE + (1.0 - FRINGE) * smoothstep(0.0, 0.4, lay);
         let bottom = self.floor - 1.0 - BASE - FLAT_ROWS as f32 * lay * lay;
@@ -231,7 +231,7 @@ impl Terrain {
             if risen <= 0.0 {
                 continue;
             }
-            let tall = (self.floor + f32::from(high) - bottom) * risen;
+            let tall = (self.floor + f32::from(high) * level - bottom) * risen;
             let (i, k) = (n % across, n / across);
             if side > 0.0 {
                 let shows = risen < 1.0
@@ -255,17 +255,10 @@ impl Terrain {
                     ));
                 }
             }
-            // From the front a column shows down to the highest column before it: all of the
-            // front one, and of the rest what stands over those nearer.
-            if lay > 0.0 {
-                let ahead = (k + 1..deep).map(|k| self.heights[k * across + i]).max();
-                let rows = match ahead {
-                    None => FLAT_ROWS + 1,
-                    Some(ahead) => high.saturating_sub(ahead) as usize,
-                };
+            if lay > 0.0 && k + 1 == deep {
                 let shown = smoothstep(0.0, 0.4, lay);
                 let front = z + 0.5 + PLATE / 2.0;
-                for row in 0..rows {
+                for row in 0..=FLAT_ROWS {
                     let size = (tall - row as f32).clamp(0.0, 1.0) * shown;
                     if size <= 0.0 {
                         break;
