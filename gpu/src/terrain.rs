@@ -200,7 +200,7 @@ impl Terrain {
     /// it stands over the next column that way, on the ground's edges, or while the ground rises;
     /// elsewhere a column is one block of its grass, its sides hidden.
     ///
-    /// A finger lays the view `lay` of the way flat, and the ground turns into its own cut, seen
+    /// The toggle turns the view `lay` of the way flat, and the ground turns into its own cut, seen
     /// from the front, without leaving: it comes up with the trunk's foot to `edge`, where the
     /// flat trunk ends, its hills sink level (from the front they would stand before the trunk and
     /// the lowest leaves), its grass thickens to a cell and its earth deepens past the canvas's

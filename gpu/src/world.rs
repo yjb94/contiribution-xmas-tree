@@ -1084,8 +1084,8 @@ impl World {
         self.lights
             .pose(self.timeline.standing(s), flat, &mut posed.lights);
         // The ground is depth. Face on in the intro it is folded away into the trunk's foot, and
-        // unfolds as the camera turns; once a finger lays the view flat it turns into its own cut
-        // instead (`Terrain::pose`), `t` being the finger's `view` then.
+        // unfolds as the camera turns; once the toggle turns the view flat it turns into its own cut
+        // instead (`Terrain::pose`), `t` being the toggle's `view` then.
         if let Some(ground) = &self.ground {
             let (lo, hi) = ground.bounds();
             let far = lo[0].abs().max(hi[0]).hypot(lo[1].abs().max(hi[1]));
@@ -2091,7 +2091,7 @@ mod tests {
                 .map(|(lo, hi)| hi[0] - lo[0])
                 .fold(0.0, f32::max)
         };
-        // A finger laying the view flat never takes the ground away: its columns stay whole past
+        // The view turning flat never takes the ground away: its columns stay whole past
         // half way, as its front face takes on the cells of its cut.
         let turning = ground_in(&world.pose(0.5, DONE, 0.5), &scene);
         assert_eq!(extent_of(&turning), extent_of(&whole), "whole half way");

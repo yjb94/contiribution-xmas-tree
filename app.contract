@@ -697,7 +697,7 @@ component GlassField
           :focus-visible
             box-shadow = "0px 0px 0px 3px rgba(241,239,232,0.5), inset 0px 0px 0px 1px rgba(241,239,232,0.9), 0px 6px 18px rgba(0,0,0,0.16)"
 
-// Each cell a GitHub square: 10 of every 13 across, its corners a fifth of its side, as the scene's flat look.
+// Each cell a GitHub square: 10 of every 13 across, its corners a fifth of its side, as the scene's calendar.
 component Pixels
   props
     rows: Row[]
