@@ -2,11 +2,9 @@
 
 Turn your github contribution to a chrismas tree 🎄
 
-<img width="280" alt="The whole flow: the title rises, a name is sent, the year's calendar becomes the tree, and the toggle turns it flat and back" src="docs/readme/demo.gif" />
+<img width="446" alt="Screenshot 2024-12-20 at 12 44 41 AM" src="https://github.com/user-attachments/assets/a30352f3-4efb-4f1a-bc9f-b27c5c6236a1" />
 
-| Home | Tree | Tree in 2D |
-| --- | --- | --- |
-| <img width="240" alt="The home: the title as a tree for each letter under falling snow, above the name field" src="docs/readme/home.png" /> | <img width="240" alt="A year of contributions as a 3D tree with ornaments, lights and a star on a snowy block of ground" src="docs/readme/tree.png" /> | <img width="240" alt="The same tree turned flat, a cell for each day" src="docs/readme/tree-2d.png" /> |
+https://github.com/user-attachments/assets/20581cb6-849a-49cc-97f6-b228b6d28ff5
 
 ### Development
 
