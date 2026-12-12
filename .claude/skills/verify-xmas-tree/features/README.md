@@ -11,7 +11,7 @@
 ## Driving conventions
 
 - 증명은 `bun exact.mjs verify web --shots <dir>`(테스트 전체와 끝 화면)와 `bun test`(트리 알고리즘)다. 손으로 하는 구동은 `bun exact.mjs agent web "<op>" ...`다.
-- 핸들은 `testId`다. 캔버스의 한 점을 누르거나 누른 채 끌 때만 `tap scene down at <x> <y>`로 좌표를 쓴다.
+- 핸들은 `testId`다. 캔버스의 한 점을 탭할 때만 `tap scene down at <x> <y>`로 좌표를 쓴다.
 - 시간은 `clock data`, `clock settle`, `clock +<ms>`로만 진행시킨다. `clock until state`는 시계를 멈춘 채 기다리므로 장면을 기다리는 데 쓰지 않는다.
 - 테스트는 파일 첫 줄의 `answer fetch`로 GitHub 응답을 가짜로 넣는다. 실제 GitHub는 agent의 live 구동만 부른다.
 - 3D 캔버스의 그림은 `verify --shots`의 끝 화면과 agent의 `screenshot … over … every …` 프레임을 직접 읽어 확인한다.
@@ -29,7 +29,7 @@
 ## Features
 
 - [Home page](./home-page.md)는 홈 렌더링, 사용자명 입력, 없는 사용자 제출을 다룬다.
-- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 바의 제목과 총합, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 땅의 블록 지형, 3D 눈, 누르거나 누른 채 끈 자리의 눈, 구석의 2D/3D 토글, 로드 실패를 다룬다.
+- [Contribution tree](./contribution-tree.md)는 버튼 제출, Enter 제출, 딥링크, 바의 제목과 총합, 트리 모양과 명암, 등장 연출, 3D 장면, 오너먼트와 별, 땅의 블록 지형, 3D 눈, 탭한 자리의 눈, 2D/3D 전환, 로드 실패를 다룬다.
 - [Share and back](./share-and-back.md)는 공유 시트, 공유 시트가 없을 때의 복사, 바의 유리 Back으로 홈에 돌아가기를 다룬다.
 
 ## Not covered

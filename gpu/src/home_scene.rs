@@ -1,15 +1,12 @@
 //! The home's GPU surface: the field of letter trees (`home.rs`) under snow that never stops.
-//! Its inputs are the scene, whether it still lies flat as it opens, and whether the home is on
-//! top. It opens on the flat title and rises once the app says. A drag on the home (`gesture.rs`),
-//! which the app posts as messages, tips the letters back into the flat title as the camera turns
-//! to look straight down, as far as the finger goes, and stands them up again; the snow on them
-//! falls off as they tip. While the home is covered the surface draws nothing and its snow waits.
-//! It takes no taps.
+//! Its inputs are the scene, whether to show the title flat, and whether the home is on top. Asked
+//! for the flat view, the letters tip back into the flat title as the camera turns to look straight
+//! down, and stand up again; the snow on them falls off as they tip. While the home is covered the
+//! surface draws nothing and its snow waits. It takes no taps.
 
-use exact_gpu::{wgpu, Frame, InputEvent, Surface, SurfaceError, Value};
+use exact_gpu::{wgpu, Frame, Surface, SurfaceError, Value};
 
 use crate::draw::{self, Gpu};
-use crate::gesture::{End, Tilt, TRAVEL};
 use crate::home::{Home, CATCH_UP, INSET, MOST_GRAINS, RADIUS, RATE, TURN};
 use crate::snow::{Snowfall, TICK};
 use crate::view::smoothstep;
@@ -25,13 +22,12 @@ pub struct HomeScene {
     /// Which letters stand in the snow's way.
     standing: Vec<bool>,
     reduce: bool,
-    /// Whether the app still has it lie flat as it opens; how flat the title is, which a finger
-    /// moves once it has risen, and where it stood at the last frame (0 standing, 1 flat); the
-    /// canvas's height, which a drag's points are a share of.
-    lying: bool,
-    tilt: Tilt,
+    /// Whether the app asks for the flat title, and the turn toward it: where the title stood at
+    /// the last frame (0 standing, 1 flat), where the turn began and when, on the frame clock.
+    flat: bool,
     progress: f32,
-    height: f32,
+    turn_from: f32,
+    turn_at: Option<f64>,
     shown: bool,
     /// The snow's clock in seconds, the frame it last moved on, and when the next flake of the
     /// endless snow lets go and how many have.
@@ -53,10 +49,10 @@ impl HomeScene {
             snow: None,
             standing: Vec::new(),
             reduce: false,
-            lying: false,
-            tilt: Tilt::resting(End::Deep, TURN),
+            flat: false,
             progress: 0.0,
-            height: 0.0,
+            turn_from: 0.0,
+            turn_at: None,
             shown: true,
             snowing: 0.0,
             last: None,
@@ -73,17 +69,34 @@ impl HomeScene {
         self.seed = text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
             (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
         });
-        let flat = self.progress >= 0.5;
-        let snow = home.snowfall(flat, self.seed);
+        let snow = home.snowfall(self.flat, self.seed);
         // The snow's clock goes on from where the flakes already down came to rest.
         self.snowing = snow.seconds();
         self.next = self.snowing;
         self.snow = Some(snow);
-        self.standing = vec![!flat; home.letters.len()];
+        self.standing = vec![!self.flat; home.letters.len()];
         self.home = Some(home);
         self.flakes = 0;
         self.text = text;
         Ok(())
+    }
+
+    /// The title's turn at `now`, moving at a steady pace from where the last change found it; at
+    /// once for a person who would rather not watch it.
+    fn progress_at(&mut self, now: f64) -> f32 {
+        let to = if self.flat { 1.0 } else { 0.0 };
+        let at = *self.turn_at.get_or_insert(now);
+        let gone = if self.reduce {
+            1.0
+        } else {
+            ((now - at) / 1000.0) as f32 / TURN
+        };
+        self.progress = if to > self.turn_from {
+            (self.turn_from + gone).min(to)
+        } else {
+            (self.turn_from - gone).max(to)
+        };
+        self.progress
     }
 
     /// Runs the snow to the frame at `now`: the letters that tipped past half way stand or lie in
@@ -150,53 +163,30 @@ impl Surface for HomeScene {
         self.published.take()
     }
 
-    /// The app's drag on the home, as it posts it: `drag <dy>` for each move, `release <vy>` as
-    /// the finger lets go, in points and points a second down the screen.
-    fn input(&mut self, event: &InputEvent) {
-        let InputEvent::Message { text, at_ms } = event else {
-            return;
-        };
-        let mut words = text.split(' ');
-        let (Some(what), Some(Ok(points))) = (words.next(), words.next().map(str::parse::<f32>))
-        else {
-            return;
-        };
-        if self.lying || self.height <= 0.0 {
-            return;
-        }
-        let travel = TRAVEL * self.height;
-        match what {
-            "drag" => {
-                if !self.tilt.held() {
-                    self.tilt.grab(*at_ms);
-                }
-                self.tilt.drag(points / travel);
-            }
-            "release" => self
-                .tilt
-                .release(points / travel, Some(*at_ms), self.reduce),
-            _ => {}
-        }
-    }
-
     fn bind(&mut self, inputs: &[Value], at_ms: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene, lying, shown] = inputs else {
+        let [scene, flat, shown] = inputs else {
             return Err(SurfaceError(format!(
-                "expected the scene, whether it still lies flat and whether it shows, not {} inputs",
+                "expected the scene, whether to lay it flat and whether it shows, not {} inputs",
                 inputs.len()
             )));
         };
-        let (&Value::Bool(lying), &Value::Bool(shown)) = (lying, shown) else {
-            return Err(SurfaceError("lying and shown: expected bools".into()));
+        let (&Value::Bool(flat), &Value::Bool(shown)) = (flat, shown) else {
+            return Err(SurfaceError("flat and shown: expected bools".into()));
         };
-        let end = if lying { End::Flat } else { End::Deep };
-        if self.text.is_empty() {
-            self.tilt = Tilt::resting(end, TURN);
-            self.progress = if lying { 1.0 } else { 0.0 };
-        } else if lying != self.lying {
-            self.tilt.settle(end, at_ms, self.reduce);
+        let opening = self.text.is_empty();
+        if flat != self.flat || opening {
+            self.flat = flat;
+            self.turn_from = if opening {
+                if flat {
+                    1.0
+                } else {
+                    0.0
+                }
+            } else {
+                self.progress
+            };
+            self.turn_at = at_ms;
         }
-        self.lying = lying;
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
             self.set_scene(scene)?;
@@ -217,10 +207,8 @@ impl Surface for HomeScene {
         target: &wgpu::TextureView,
         format: wgpu::TextureFormat,
     ) -> bool {
-        let progress = self.tilt.at(frame.now_ms);
-        self.progress = progress;
-        self.height = frame.height;
-        let turning = self.tilt.moving();
+        let progress = self.progress_at(frame.now_ms);
+        let turning = progress != if self.flat { 1.0 } else { 0.0 };
         let camera = smoothstep(0.0, 1.0, progress);
         let eye = Home::eye(camera, frame.width.max(1.0) / frame.height.max(1.0));
         if self.shown {
@@ -273,76 +261,35 @@ mod tests {
     const TEXT: &str = "sky 000000 000000\nground 111111\nsnow ffffff\ntrunk 884400\n\
         letter 0 4\nleaf 0 2 00ff00 00aa00\nleaf 0 3 00ff00 00aa00\nleaf 0 4 00ff00 00aa00\n";
 
-    fn bind(scene: &mut HomeScene, lying: bool, shown: bool, at: f64) {
+    fn bind(scene: &mut HomeScene, flat: bool, shown: bool, at: f64) {
         scene
             .bind(
-                &[Value::str(TEXT), Value::Bool(lying), Value::Bool(shown)],
+                &[Value::str(TEXT), Value::Bool(flat), Value::Bool(shown)],
                 Some(at),
             )
-            .unwrap()
-    }
-
-    /// The app posts a drag on the home of a canvas 800 points high: 320 points a whole turn.
-    fn post(scene: &mut HomeScene, text: &str, at_ms: f64) {
-        scene.height = 800.0;
-        scene.input(&InputEvent::Message {
-            text: text.into(),
-            at_ms,
-        });
+            .unwrap();
     }
 
     #[test]
-    fn the_title_opens_flat_and_rises_once_the_app_says() {
+    fn the_title_opens_flat_rises_at_a_steady_pace_and_lies_down_again() {
         let mut scene = HomeScene::new();
         bind(&mut scene, true, true, 0.0);
-        assert_eq!(scene.tilt.at(0.0), 1.0, "it opens flat without a turn");
+        assert_eq!(scene.progress_at(0.0), 1.0, "it opens flat without a turn");
         assert!(
             scene.standing.iter().all(|s| !s),
             "the flat letters are not in the snow's way"
         );
-        post(&mut scene, "drag -100", 100.0);
-        assert_eq!(scene.tilt.at(100.0), 1.0, "no drag before it rises");
         bind(&mut scene, false, true, 1000.0);
-        let half = scene.tilt.at(1000.0 + 500.0 * TURN as f64);
+        let half = scene.progress_at(1000.0 + 500.0 * TURN as f64);
         assert!((half - 0.5).abs() < 1e-3, "{half}");
-        assert_eq!(scene.tilt.at(1000.0 + 1000.0 * TURN as f64), 0.0);
+        assert_eq!(scene.progress_at(1000.0 + 1000.0 * TURN as f64), 0.0);
+        bind(&mut scene, true, true, 5000.0);
+        assert_eq!(scene.progress_at(5000.0 + 1000.0 * TURN as f64), 1.0);
         let mut still = HomeScene::new();
         still.reduced_motion(true);
         bind(&mut still, true, true, 0.0);
         bind(&mut still, false, true, 100.0);
-        assert_eq!(still.tilt.at(100.0), 0.0, "no turn under Reduce Motion");
-    }
-
-    #[test]
-    fn a_drag_lays_the_title_as_far_as_the_finger_goes_and_letting_go_carries_it_to_an_end() {
-        let mut scene = HomeScene::new();
-        bind(&mut scene, false, true, 0.0);
-        post(&mut scene, "drag 160", 5000.0);
-        assert!(
-            (scene.tilt.at(5000.0) - 0.5).abs() < 1e-5,
-            "half the travel"
-        );
-        post(&mut scene, "drag 64", 5100.0);
-        assert!((scene.tilt.at(9000.0) - 0.7).abs() < 1e-5, "held there");
-        post(&mut scene, "release 0", 9000.0);
-        assert!(scene.tilt.moving());
-        assert_eq!(scene.tilt.at(11_000.0), 1.0, "on to the flat title");
-        // A short flick up stands it up again.
-        post(&mut scene, "drag -40", 12_000.0);
-        post(&mut scene, "release -600", 12_050.0);
-        assert_eq!(scene.tilt.at(14_000.0), 0.0);
-        assert!(!scene.tilt.moving());
-
-        let mut still = HomeScene::new();
-        still.reduced_motion(true);
-        bind(&mut still, false, true, 0.0);
-        post(&mut still, "drag 200", 100.0);
-        assert!(
-            (still.tilt.at(100.0) - 0.625).abs() < 1e-5,
-            "it still follows the finger"
-        );
-        post(&mut still, "release 0", 200.0);
-        assert_eq!(still.tilt.at(200.0), 1.0, "and lands at once");
+        assert_eq!(still.progress_at(100.0), 0.0, "no turn under Reduce Motion");
     }
 
     #[test]

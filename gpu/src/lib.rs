@@ -1,5 +1,4 @@
 mod draw;
-mod gesture;
 mod home;
 mod home_scene;
 mod intro;
