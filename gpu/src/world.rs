@@ -869,10 +869,10 @@ impl World {
     }
 
     /// The snow's grains and the crystals still in the air, `between` (0 to 1) of the way to the
-    /// snow's next tick, with the camera at `t` (0 the 3D view, 1 flat). As the ground folds away
-    /// into the flat view, the snow on its hills comes down with them to where the floor was: a
-    /// grain as far as its column, a crystal in the air as far as the ground smoothly under it, so
-    /// it moves on without a jump.
+    /// snow's next tick, with the camera at `t` (0 the 3D view, 1 flat). As the ground's hills sink
+    /// level into the flat view, the snow on them comes down with them to the floor: a grain as
+    /// far as its column, a crystal in the air as far as the ground smoothly under it, so it moves
+    /// on without a jump.
     pub fn pose_snow(&self, snow: &Snowfall, between: f32, t: f32, posed: &mut Posed) {
         let flat = smoothstep(0.2, 0.8, t);
         let ground = self.ground.as_ref().filter(|_| flat > 0.0);
@@ -886,14 +886,14 @@ impl World {
             )
         });
         // The flat trunk ends at the grid's bottom edge, above the floor it stands on in 3D, and
-        // the flat ground lies under it there: the snow below `LOW` cells over that edge closes
-        // up from the floor to it, what lies on the floor the most.
+        // the ground comes up there with its foot as the view turns: the snow below `LOW` cells
+        // over that edge closes up from the floor to it, what lies on the floor the most.
         const LOW: f32 = 3.0;
         let edge = -self.rows / 2.0;
-        let floor = ground.map_or(edge, Terrain::floor);
+        let floor = self.ground.as_ref().map_or(edge, Terrain::floor);
         let raised = move |y: f32| {
             let under = ((edge + LOW - y) / (edge + LOW - floor)).clamp(0.0, 1.0);
-            y + flat * (edge - floor) * under
+            y + t * (edge - floor) * under
         };
         posed
             .blocks
@@ -1083,21 +1083,21 @@ impl World {
         }
         self.lights
             .pose(self.timeline.standing(s), flat, &mut posed.lights);
-        // The ground is depth, so it folds away with the flat view, into the trunk's foot, as its
-        // flat cut grows in under the floor.
+        // The ground is depth. Face on in the intro it is folded away into the trunk's foot, and
+        // unfolds as the camera turns; once a finger lays the view flat it turns into its own cut
+        // instead (`Terrain::pose`), `t` being the finger's `view` then.
         if let Some(ground) = &self.ground {
             let (lo, hi) = ground.bounds();
             let far = lo[0].abs().max(hi[0]).hypot(lo[1].abs().max(hi[1]));
+            let (whole, lay) = if view > 0.0 {
+                (1.0, view)
+            } else {
+                (1.0 - flat, 0.0)
+            };
             ground.pose(
                 |r| intro::grown(g, GROUND_FROM + RIPPLE * (r / far).min(1.0), GROW),
-                1.0 - flat,
-                &mut posed.blocks,
-            );
-            // Only a finger lays it flat: the intro's calendar, face on, has no ground under it.
-            ground.pose_flat(
-                -self.rows / 2.0,
-                smoothstep(0.2, 0.8, view),
-                t,
+                whole,
+                [lay, -self.rows / 2.0],
                 &mut posed.blocks,
             );
         }
@@ -2091,18 +2091,18 @@ mod tests {
                 .map(|(lo, hi)| hi[0] - lo[0])
                 .fold(0.0, f32::max)
         };
-        let folding = ground_in(&world.pose(0.5, DONE, 0.5), &scene);
-        assert!(
-            !folding.is_empty() && extent_of(&folding) < extent_of(&whole),
-            "it folds away as the view turns flat"
-        );
-        // Flat, the tree still stands on ground: whole cells in the axis's plane, grass right
+        // A finger laying the view flat never takes the ground away: its columns stay whole past
+        // half way, as its front face takes on the cells of its cut.
+        let turning = ground_in(&world.pose(0.5, DONE, 0.5), &scene);
+        assert_eq!(extent_of(&turning), extent_of(&whole), "whole half way");
+        assert!(turning.iter().any(|b| b.boxed == 0.5), "cells on its face");
+        // Flat, the tree still stands on ground: whole cells on its front face alone, grass right
         // under the grid's bottom edge, where the flat trunk ends, and earth below it.
         let cut = ground_in(&frame(DONE, 1.0), &scene);
         let edge = -world.rows / 2.0;
         assert!(!cut.is_empty(), "the flat view has its ground");
         for b in &cut {
-            assert!(b.size == 1.0 && b.at[2] == 0.0 && b.at[1] < edge, "{b:?}");
+            assert!(b.size == 1.0 && b.at[2] > hi[1] && b.at[1] < edge, "{b:?}");
             let top = (b.at[1] - (edge - 0.5)).abs() < 1e-4;
             assert_eq!(
                 top,

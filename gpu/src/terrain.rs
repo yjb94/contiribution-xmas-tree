@@ -32,6 +32,8 @@ const BASE: f32 = 1.0;
 /// How far down a grass block's side its grass reaches, over the earth.
 const FRINGE: f32 = 0.3;
 
+/// A cell of the ground's cut is a plate this thick on its front face, as a share of its side.
+const PLATE: f32 = 0.1;
 /// Rows of earth the flat view shows under the grass.
 // ponytail: a fixed count that outreaches any phone's canvas below the grid; ask the canvas for
 // its bottom edge if a taller one ever shows the cut's end.
@@ -186,17 +188,40 @@ impl Terrain {
         near + (far - near) * t
     }
 
+    /// The top of a column of no height.
+    pub fn floor(&self) -> f32 {
+        self.floor
+    }
+
     /// The columns as blocks, each risen `rise` of its way (0 to a little over 1) given how far its
     /// middle lies from the axis, and the whole `whole` of its size (1, or less as it folds away into
     /// the foot of the trunk). A column rises from the bottom of the ground, earth under a fringe of
     /// grass, as a grass block's side shows. The 3D view sees a column's sides toward it only where
     /// it stands over the next column that way, on the ground's edges, or while the ground rises;
     /// elsewhere a column is one block of its grass, its sides hidden.
-    pub fn pose(&self, rise: impl Fn(f32) -> f32, whole: f32, out: &mut Vec<Instance>) {
+    ///
+    /// A finger lays the view `lay` of the way flat, and the ground turns into its own cut, seen
+    /// from the front, without leaving: it comes up with the trunk's foot to `edge`, where the
+    /// flat trunk ends, its hills sink level (from the front they would stand before the trunk and
+    /// the lowest leaves), its grass thickens to a cell and its earth deepens past the canvas's
+    /// bottom edge. Its front face takes on cells, a row of grass and rows of earth as far down
+    /// as the earth has come, `boxed` as the tree's cells are; nearly flat, the columns behind
+    /// them draw in, each where it stands, and the cells are the ground.
+    pub fn pose(
+        &self,
+        rise: impl Fn(f32) -> f32,
+        whole: f32,
+        [lay, edge]: [f32; 2],
+        out: &mut Vec<Instance>,
+    ) {
         if whole <= 0.0 {
             return;
         }
-        let bottom = self.floor - 1.0 - BASE;
+        let level = 1.0 - smoothstep(0.2, 0.8, lay);
+        let up = lay * (edge - self.floor);
+        let fringe = FRINGE + (1.0 - FRINGE) * smoothstep(0.0, 0.4, lay);
+        let bottom = self.floor - 1.0 - BASE - FLAT_ROWS as f32 * lay * lay;
+        let side = whole * (1.0 - smoothstep(0.75, 1.0, lay));
         let foot = [0.0, self.floor, 0.0];
         let fold =
             |p: Vec3| -> Vec3 { std::array::from_fn(|a| foot[a] + (p[a] - foot[a]) * whole) };
@@ -206,57 +231,50 @@ impl Terrain {
             if risen <= 0.0 {
                 continue;
             }
-            let tall = (self.floor + f32::from(high) - bottom) * risen;
+            let tall = (self.floor + f32::from(high) * level - bottom) * risen;
             let (i, k) = (n % across, n / across);
-            let shows = risen < 1.0
-                || i + 1 == across
-                || k + 1 == deep
-                || self.heights[n + 1] < high
-                || self.heights[n + across] < high;
-            let top = if shows { tall.min(FRINGE) } else { tall };
-            out.push(slab(fold([x, bottom + tall, z]), whole, top * whole, grass));
-            if top < tall {
-                out.push(slab(
-                    fold([x, bottom + tall - top, z]),
-                    whole,
-                    (tall - top) * whole,
-                    self.earth,
-                ));
+            if side > 0.0 {
+                let shows = risen < 1.0
+                    || lay > 0.0
+                    || i + 1 == across
+                    || k + 1 == deep
+                    || self.heights[n + 1] < high
+                    || self.heights[n + across] < high;
+                let top = if shows { tall.min(fringe) } else { tall };
+                let at = |y: f32| {
+                    let [x, y, z] = fold([x, y, z]);
+                    [x, y + up, z]
+                };
+                out.push(slab(at(bottom + tall), side, top * whole, grass));
+                if top < tall {
+                    out.push(slab(
+                        at(bottom + tall - top),
+                        side,
+                        (tall - top) * whole,
+                        self.earth,
+                    ));
+                }
             }
-        }
-    }
-
-    /// The top of a column of no height.
-    pub fn floor(&self) -> f32 {
-        self.floor
-    }
-
-    /// The ground as the flat view shows it, cut through under `top`, where the flat trunk ends: a
-    /// row of cells of the front columns' grass and rows of earth below it, past the canvas's
-    /// bottom edge, each cell the `whole` of its size and `boxed` as the tree's cells are.
-    pub fn pose_flat(&self, top: f32, whole: f32, boxed: f32, out: &mut Vec<Instance>) {
-        if whole <= 0.0 {
-            return;
-        }
-        let [across, deep] = self.size;
-        for i in 0..across {
-            let x = self.corner[0] + i as f32 + 0.5;
-            for row in 0..=FLAT_ROWS {
-                out.push(Instance {
-                    at: [x, top - 0.5 - row as f32, 0.0],
-                    size: whole,
-                    below: 0.0,
-                    spin: 0.0,
-                    boxed,
-                    rgb: if row == 0 {
-                        self.tops[(deep - 1) * across + i]
-                    } else {
-                        self.earth
-                    },
-                    tilt: [0.0; 2],
-                    thick: 1.0,
-                    snow: false,
-                });
+            if lay > 0.0 && k + 1 == deep {
+                let shown = smoothstep(0.0, 0.4, lay);
+                let front = z + 0.5 + PLATE / 2.0;
+                for row in 0..=FLAT_ROWS {
+                    let size = (tall - row as f32).clamp(0.0, 1.0) * shown;
+                    if size <= 0.0 {
+                        break;
+                    }
+                    out.push(Instance {
+                        at: [x, bottom + tall + up - 0.5 - row as f32, front],
+                        size,
+                        below: 0.0,
+                        spin: 0.0,
+                        boxed: lay,
+                        rgb: if row == 0 { grass } else { self.earth },
+                        tilt: [0.0; 2],
+                        thick: PLATE,
+                        snow: false,
+                    });
+                }
             }
         }
     }
