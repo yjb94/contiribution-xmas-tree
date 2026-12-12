@@ -54,7 +54,7 @@ pub const GROW: f32 = 0.4;
 /// The calendar keeps this share of the grid's width clear at each side, 13 pt on a 390 pt phone,
 /// so it lies in the same place on the canvas whatever the tree, which the scene does not know
 /// before GitHub answers. It draws a day's square as GitHub does: 10 of every 13 of the distance
-/// between days, its corners rounded by a fifth of its side (`crate::home::RADIUS` of the pitch).
+/// between days, its corners rounded by a fifth of its side (`crate::world::RADIUS`).
 const EDGE: f32 = 1.0 / 30.0;
 pub const SQUARE: f32 = 10.0 / 13.0;
 

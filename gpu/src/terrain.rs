@@ -32,6 +32,11 @@ const BASE: f32 = 1.0;
 /// How far down a grass block's side its grass reaches, over the earth.
 const FRINGE: f32 = 0.3;
 
+/// Rows of earth the flat view shows under the grass.
+// ponytail: a fixed count that outreaches any phone's canvas below the grid; ask the canvas for
+// its bottom edge if a taller one ever shows the cut's end.
+const FLAT_ROWS: usize = 32;
+
 /// The noise's uses, apart from those of the rest of the world.
 const USE: u64 = 7 << 40;
 
@@ -217,6 +222,41 @@ impl Terrain {
                     (tall - top) * whole,
                     self.earth,
                 ));
+            }
+        }
+    }
+
+    /// The top of a column of no height.
+    pub fn floor(&self) -> f32 {
+        self.floor
+    }
+
+    /// The ground as the flat view shows it, cut through under `top`, where the flat trunk ends: a
+    /// row of cells of the front columns' grass and rows of earth below it, past the canvas's
+    /// bottom edge, each cell the `whole` of its size and `boxed` as the tree's cells are.
+    pub fn pose_flat(&self, top: f32, whole: f32, boxed: f32, out: &mut Vec<Instance>) {
+        if whole <= 0.0 {
+            return;
+        }
+        let [across, deep] = self.size;
+        for i in 0..across {
+            let x = self.corner[0] + i as f32 + 0.5;
+            for row in 0..=FLAT_ROWS {
+                out.push(Instance {
+                    at: [x, top - 0.5 - row as f32, 0.0],
+                    size: whole,
+                    below: 0.0,
+                    spin: 0.0,
+                    boxed,
+                    rgb: if row == 0 {
+                        self.tops[(deep - 1) * across + i]
+                    } else {
+                        self.earth
+                    },
+                    tilt: [0.0; 2],
+                    thick: 1.0,
+                    snow: false,
+                });
             }
         }
     }

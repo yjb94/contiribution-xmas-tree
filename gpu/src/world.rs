@@ -15,7 +15,6 @@
 
 use std::f32::consts::FRAC_PI_2;
 
-use crate::home::INSET;
 use crate::intro::{self, wave, Calendar, Pixels, Timeline, FALL, GROW, LIFT, SPREAD, STAGGER};
 use crate::lights::Lights;
 use crate::scene::{Cell, Kind, Rgb, Scene, Spot};
@@ -100,6 +99,13 @@ const RELEASE_FROM: f32 = 0.3;
 const RELEASE_PER: f32 = 2.5;
 const WHITEN: f32 = 0.3;
 const CRACK: f32 = 0.15;
+
+/// The flat view draws a block of the tree inset by this share of its side at each edge, a thin gap
+/// between cells, and rounds its corners by `RADIUS` of its side. A day's square in the calendar is
+/// drawn that much larger (`World::tile`), so it keeps GitHub's own gap, and its corners a fifth of
+/// its side.
+pub const INSET: f32 = 1.0 / 24.0;
+pub const RADIUS: f32 = 0.2 * (1.0 - 2.0 * INSET);
 
 /// What the shader draws for a piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -879,10 +885,20 @@ impl World {
                 ground.map_or(0.0, |g| flat * g.smooth_height(p.at[0], p.at[2])),
             )
         });
+        // The flat trunk ends at the grid's bottom edge, above the floor it stands on in 3D, and
+        // the flat ground lies under it there: the snow below `LOW` cells over that edge closes
+        // up from the floor to it, what lies on the floor the most.
+        const LOW: f32 = 3.0;
+        let edge = -self.rows / 2.0;
+        let floor = ground.map_or(edge, Terrain::floor);
+        let raised = move |y: f32| {
+            let under = ((edge + LOW - y) / (edge + LOW - floor)).clamp(0.0, 1.0);
+            y + flat * (edge - floor) * under
+        };
         posed
             .blocks
             .extend(grains.chain(falling).map(|(p, sink)| Instance {
-                at: [p.at[0], p.at[1] - sink, p.at[2]],
+                at: [p.at[0], raised(p.at[1] - sink), p.at[2]],
                 size: p.size,
                 below: 0.0,
                 spin: p.spin,
@@ -1067,13 +1083,21 @@ impl World {
         }
         self.lights
             .pose(self.timeline.standing(s), flat, &mut posed.lights);
-        // The ground is depth, so it folds away with the flat view, into the trunk's foot.
+        // The ground is depth, so it folds away with the flat view, into the trunk's foot, as its
+        // flat cut grows in under the floor.
         if let Some(ground) = &self.ground {
             let (lo, hi) = ground.bounds();
             let far = lo[0].abs().max(hi[0]).hypot(lo[1].abs().max(hi[1]));
             ground.pose(
                 |r| intro::grown(g, GROUND_FROM + RIPPLE * (r / far).min(1.0), GROW),
                 1.0 - flat,
+                &mut posed.blocks,
+            );
+            // Only a finger lays it flat: the intro's calendar, face on, has no ground under it.
+            ground.pose_flat(
+                -self.rows / 2.0,
+                smoothstep(0.2, 0.8, view),
+                t,
                 &mut posed.blocks,
             );
         }
@@ -2009,7 +2033,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ground_rises_from_the_trunk_s_foot_as_the_tree_gathers_and_folds_away_flat() {
+    fn the_ground_rises_from_the_trunk_s_foot_as_the_tree_gathers_and_flat_shows_its_cut() {
         let world = year();
         let scene = {
             let mut text = String::from(HEAD);
@@ -2072,9 +2096,23 @@ mod tests {
             !folding.is_empty() && extent_of(&folding) < extent_of(&whole),
             "it folds away as the view turns flat"
         );
+        // Flat, the tree still stands on ground: whole cells in the axis's plane, grass right
+        // under the grid's bottom edge, where the flat trunk ends, and earth below it.
+        let cut = ground_in(&frame(DONE, 1.0), &scene);
+        let edge = -world.rows / 2.0;
+        assert!(!cut.is_empty(), "the flat view has its ground");
+        for b in &cut {
+            assert!(b.size == 1.0 && b.at[2] == 0.0 && b.at[1] < edge, "{b:?}");
+            let top = (b.at[1] - (edge - 0.5)).abs() < 1e-4;
+            assert_eq!(
+                top,
+                scene.ground.contains(&b.rgb),
+                "grass on top only: {b:?}"
+            );
+        }
         assert!(
-            ground_in(&frame(DONE, 1.0), &scene).is_empty(),
-            "and is gone flat"
+            cut.iter().any(|b| b.at[0] == 0.0 && b.rgb != scene.earth),
+            "under the trunk's foot"
         );
 
         // The calendar alone, while GitHub answers, has none.

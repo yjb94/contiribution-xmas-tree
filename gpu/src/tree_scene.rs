@@ -13,12 +13,11 @@ use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Va
 
 use crate::draw::{self, Gpu};
 use crate::gesture::{End, Finger, Snow, Tilt, TRAVEL};
-use crate::home::{INSET, RADIUS};
 use crate::intro::{Pixels, Stage};
 use crate::scene::{Rgb, Scene};
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
 use crate::view::Camera;
-use crate::world::{Look, Posed, World, DROPS, DROP_EVERY};
+use crate::world::{Look, Posed, World, DROPS, DROP_EVERY, INSET, RADIUS};
 
 /// The tree has no fog: it starts past anything the orthographic view puts in depth.
 const NO_FOG: [f32; 4] = [1e9, 2e9, 0.0, 0.0];
