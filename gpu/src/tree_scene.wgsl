@@ -1,10 +1,14 @@
 struct View {
   matrix: mat4x4f,
-  // x: progress to flat, y: the flat view's inset per side and z: its corner radius, both in cells, w: 1 when the target encodes sRGB
+  // x: progress to flat, y: the flat view's inset per side and z: its corner radius, both as shares of a block's side, w: 1 when the target encodes sRGB
   look: vec4f,
-  sky: vec4f,
+  // The night at the top of the canvas and at its bottom; w of the top: the canvas's height in pixels.
+  sky_top: vec4f,
+  sky_bottom: vec4f,
   // clip units per cell across, up and toward the eye
   cell: vec4f,
+  // x and y: the distance from the eye where blocks start to fade into the night and where they are gone
+  fog: vec4f,
 }
 @group(0) @binding(0) var<uniform> view: View;
 
@@ -15,6 +19,12 @@ fn encoded(rgb: vec3f) -> vec3f {
   let low = rgb / 12.92;
   let high = pow((rgb + 0.055) / 1.055, vec3f(2.4));
   return select(high, low, rgb <= vec3f(0.04045));
+}
+
+// The night at a fragment's height on the canvas, between the ends in sRGB as the page's gradient behind
+// the canvas is, so the two meet without a seam.
+fn night(at: vec4f) -> vec3f {
+  return mix(view.sky_top.rgb, view.sky_bottom.rgb, clamp(at.y / view.sky_top.w, 0.0, 1.0));
 }
 
 // Distance from a point to a rounded square centred on the origin; negative inside.
@@ -43,9 +53,12 @@ const CORNERS = array<vec2f, 6>(
   vec2f(-0.5, -0.5), vec2f(0.5, -0.5), vec2f(0.5, 0.5),
   vec2f(-0.5, -0.5), vec2f(0.5, 0.5), vec2f(-0.5, 0.5),
 );
-// The light comes from the upper left, as it does for the leaves' shades: top faces catch the most, the
-// right ones the least of those in view. The flat view shows the front face at full colour.
-const SHADES = array<f32, 6>(0.62, 0.8, 1.0, 0.5, 0.86, 0.6);
+// The light comes from the upper left and a little behind, as it does for the leaves' shades: the top and
+// left faces catch it nearly alike, the front only the night's light, the right the least of those in view
+// (+x, -x, +y, -y, +z, -z). The flat view shows the front face at full colour.
+const SHADES = array<f32, 6>(0.38, 0.9, 1.0, 0.3, 0.5, 0.38);
+// The night's light, #b8c2ff, that the faces out of the light take on, scaled to keep their brightness.
+const NIGHT_LIGHT = vec3f(0.722, 0.761, 1.0) / 0.770;
 
 struct Instance {
   @location(0) centre: vec3f,
@@ -54,6 +67,7 @@ struct Instance {
   @location(3) spin: f32,
   // how far it takes on the calendar's flat look: a block inset and rounded as a day's square, a ball flattened into a disc
   @location(4) boxed: f32,
+  // a: 0 for snow, 1 for anything else
   @location(5) rgb: vec4f,
   // a block tipped, after its spin, by y radians about the level axis x radians round from across: a grain of snow tumbling
   @location(6) tilt: vec2f,
@@ -72,12 +86,26 @@ fn turning(spin: f32, tilt: vec2f) -> mat3x3f {
   return tip * yaw;
 }
 
-// The light on a face turned toward `normal`: each face's shade where it faces along an axis, between them by how far it does.
-fn shade(normal: vec3f) -> f32 {
+// The light on a face turned toward `normal`: each face's shade where it faces along an axis, between them by how far it
+// does.
+fn light(normal: vec3f) -> f32 {
   let n2 = normal * normal;
   return n2.x * select(SHADES[1], SHADES[0], normal.x > 0.0)
     + n2.y * select(SHADES[3], SHADES[2], normal.y > 0.0)
     + n2.z * select(SHADES[5], SHADES[4], normal.z > 0.0);
+}
+
+// A block's face, bluer the further it is out of the light, wholly the night's at half the top's.
+fn shade(normal: vec3f) -> vec3f {
+  let s = light(normal);
+  return s * mix(vec3f(1.0), NIGHT_LIGHT, clamp((1.0 - s) * 2.0, 0.0, 1.0));
+}
+
+// Snow scatters the light: its faces keep the blocks' order but stay within SNOW_DARKEST of the top, untinted, so it
+// reads white from every side.
+const SNOW_DARKEST = 0.78;
+fn snow_shade(normal: vec3f) -> vec3f {
+  return vec3f(mix(SNOW_DARKEST, 1.0, (light(normal) - SHADES[3]) / (1.0 - SHADES[3])));
 }
 
 struct Block {
@@ -86,6 +114,7 @@ struct Block {
   @location(1) face: vec2f,
   // x: 1 on the front face, y: half its side, z: its corner radius
   @location(2) @interpolate(flat) front: vec3f,
+  @location(3) fog: f32,
 }
 
 @vertex
@@ -102,9 +131,12 @@ fn block_vs(@builtin(vertex_index) i: u32, b: Instance) -> Block {
   let turn = turning(b.spin, b.tilt);
   var out: Block;
   out.at = view.matrix * vec4f(b.centre + turn * offset, 1.0);
-  out.color = b.rgb.rgb * mix(shade(turn * NORMALS[face]), 1.0, progress);
+  let normal = turn * NORMALS[face];
+  let lit = select(snow_shade(normal), shade(normal), b.rgb.a > 0.5);
+  out.color = b.rgb.rgb * mix(lit, vec3f(1.0), progress);
   out.face = corner * side;
-  out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed);
+  out.front = vec3f(select(0.0, 1.0, face == 4u), side / 2.0, view.look.z * b.boxed * b.size);
+  out.fog = clamp((out.at.w - view.fog.x) / (view.fog.y - view.fog.x), 0.0, 1.0);
   return out;
 }
 
@@ -113,7 +145,7 @@ fn block_fs(in: Block) -> @location(0) vec4f {
   if (in.front.x > 0.5 && rounded(in.face, in.front.y, in.front.z) > 0.0) {
     discard;
   }
-  return vec4f(encoded(in.color), 1.0);
+  return vec4f(encoded(mix(in.color, night(in.at), in.fog)), 1.0);
 }
 
 struct Ball {
@@ -157,6 +189,61 @@ fn ball_fs(in: Ball) -> Shaded {
   out.color = vec4f(encoded(mix(round, in.color, in.boxed)), 1.0);
   out.depth = in.at.z - view.cell.z * mix(rise, in.radius, in.boxed);
   return out;
+}
+
+struct Light {
+  @builtin(position) at: vec4f,
+  @location(0) color: vec3f,
+  @location(1) spot: vec2f,
+  @location(2) @interpolate(flat) radius: f32,
+}
+
+// A quad facing the eye round a light, `across` times as wide as the light.
+fn light_quad(i: u32, b: Instance, across: f32) -> Light {
+  let corner = CORNERS[i];
+  var out: Light;
+  out.spot = corner * b.size * across;
+  out.at = view.matrix * vec4f(b.centre, 1.0) + vec4f(out.spot * view.cell.xy, 0.0, 0.0);
+  out.color = b.rgb.rgb;
+  out.radius = b.size * across / 2.0;
+  return out;
+}
+
+@vertex
+fn bulb_vs(@builtin(vertex_index) i: u32, b: Instance) -> Light {
+  return light_quad(i, b, 1.0);
+}
+
+// A bulb lights itself, so no face's shade falls on it: a disc of its colour, whiter at its heart.
+const HEART = 0.45;
+@fragment
+fn bulb_fs(in: Light) -> Shaded {
+  let d = length(in.spot);
+  if (d > in.radius) {
+    discard;
+  }
+  var out: Shaded;
+  out.color = vec4f(encoded(mix(in.color, vec3f(1.0), select(0.0, 0.5, d < HEART * in.radius))), 1.0);
+  out.depth = in.at.z - view.cell.z * sqrt(max(in.radius * in.radius - d * d, 0.0));
+  return out;
+}
+
+// Its glow is a disc GLOW times as wide that adds the bulb's light to what lies behind it, in two flat steps
+// rather than a blur, as the cells would draw it. The light it adds is the bulb's colour squared, deeper and warmer
+// than the bulb, so on the blue night it stays lamplight rather than greying.
+const GLOW = 3.0;
+@vertex
+fn glow_vs(@builtin(vertex_index) i: u32, b: Instance) -> Light {
+  return light_quad(i, b, GLOW);
+}
+
+@fragment
+fn glow_fs(in: Light) -> @location(0) vec4f {
+  let d = length(in.spot) / in.radius;
+  if (d > 1.0) {
+    discard;
+  }
+  return vec4f(encoded(in.color * in.color * select(0.14, 0.32, d < 0.6)), 1.0);
 }
 
 struct Star {
@@ -207,6 +294,6 @@ fn sky_vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 }
 
 @fragment
-fn sky_fs() -> @location(0) vec4f {
-  return vec4f(encoded(view.sky.rgb), 1.0);
+fn sky_fs(@builtin(position) at: vec4f) -> @location(0) vec4f {
+  return vec4f(encoded(night(at)), 1.0);
 }

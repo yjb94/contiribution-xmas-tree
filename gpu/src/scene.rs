@@ -3,19 +3,28 @@
 //! record per line, its first word naming it:
 //!
 //! ```text
-//! sky 25305d                  the night behind the tree
-//! snow ebedf0                 a snowflake's colour
+//! sky 1b2036 2a3256           the night behind the tree, at the top of the canvas and at its bottom
+//! ground 4a5f5a 435650        the grass on the ground's blocks the tree stands on in the 3D view: the
+//!                             shades its tops take in patches, the first the most
+//! earth 6b5444                the earth under the grass, on the blocks' sides and the ground's cut edge
+//! snow f1efe8                 a snowflake's colour
+//! lights ffe2a0               the colours the string of lights round the tree takes in turn, from its top;
+//!                             a scene without it has no lights
+//! blank 363e5c                a day's square before its contributions show
 //! axis 20                     the column the rows and the trunk centre on
-//! paint a leaf 9be9a8         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
+//! paint a leaf a9c48a         a key for a kind and colour: leaf, ornament, star, trunk, or empty (a day's only)
 //! row ..aab..                 a row of cells from the top, `.` for the sky
 //! stack 21 40 aacaa           a cell's (column, row) blocks in the 3D view, back to front: leaves, or trunk
 //!                             for a trunk cell. A leaf's or trunk's front block is the cell's own colour;
 //!                             an ornament's are leaves behind its ball. A cell without one is one block.
 //! day 3 0 a ornament 21 40    week, weekday, paint (leaf or empty), and for a green day what it became, a
 //!                             leaf or an ornament, at which cell (column, row)
-//! flake 12.5 -0.3 1200 6400 7 centre column, depth from -1 (back) to 1 (front), delay and fall in ms,
-//!                             and the empty day (counted from 0) it falls from, if any
+//! flake 12.5 -0.3 1200 6400 7 centre column, depth from -1 (back) to 1 (front) that it lands at, delay
+//!                             and fall in ms, and the empty day (counted from 0) it falls from, if any
 //! ```
+//!
+//! A scene without rows, axis or flakes is the calendar alone, every day empty: the scene lays it
+//! down while GitHub answers.
 
 pub type Rgb = [u8; 3];
 
@@ -74,8 +83,14 @@ pub struct Flake {
 
 #[derive(Debug, PartialEq)]
 pub struct Scene {
-    pub sky: Rgb,
+    pub sky: [Rgb; 2],
+    /// The grass's shades, at least one.
+    pub ground: Vec<Rgb>,
+    pub earth: Rgb,
     pub snow: Rgb,
+    /// The string of lights' colours in turn; none without a string.
+    pub lights: Vec<Rgb>,
+    pub blank: Rgb,
     pub axis: usize,
     pub columns: usize,
     pub rows: usize,
@@ -104,6 +119,11 @@ impl Scene {
         }
     }
 
+    /// Whether it is the calendar alone, before the tree is known.
+    pub fn waiting(&self) -> bool {
+        self.columns == 0
+    }
+
     /// The calendar's columns.
     pub fn weeks(&self) -> usize {
         self.days.iter().map(|d| d.week + 1).max().unwrap_or(0)
@@ -117,7 +137,8 @@ impl Scene {
                 .map_err(|e| format!("scene line {}: {e}: {line:?}", n + 1))?;
         }
         let columns = read.grid.first().map_or(0, Vec::len);
-        if columns == 0 || read.grid.iter().any(|r| r.len() != columns) {
+        let waiting = read.grid.is_empty() && read.axis.is_none() && read.flakes.is_empty();
+        if (columns == 0 && !waiting) || read.grid.iter().any(|r| r.len() != columns) {
             return Err("scene: rows of different lengths, or none".into());
         }
         let rows = read.grid.len();
@@ -158,11 +179,19 @@ impl Scene {
         }
         let scene = Scene {
             sky: read.sky.ok_or("scene: no sky")?,
+            ground: Some(read.ground)
+                .filter(|g| !g.is_empty())
+                .ok_or("scene: no ground")?,
+            earth: read.earth.ok_or("scene: no earth")?,
             snow: read.snow.ok_or("scene: no snow")?,
-            axis: read
-                .axis
-                .filter(|&a| a < columns)
-                .ok_or("scene: no axis in the grid")?,
+            lights: read.lights,
+            blank: read.blank.ok_or("scene: no blank")?,
+            axis: match read.axis {
+                None if waiting => 0,
+                axis => axis
+                    .filter(|&a| a < columns)
+                    .ok_or("scene: no axis in the grid")?,
+            },
             columns,
             rows,
             cells,
@@ -204,8 +233,12 @@ impl Scene {
 
 #[derive(Default)]
 struct Reader {
-    sky: Option<Rgb>,
+    sky: Option<[Rgb; 2]>,
+    ground: Vec<Rgb>,
+    earth: Option<Rgb>,
     snow: Option<Rgb>,
+    lights: Vec<Rgb>,
+    blank: Option<Rgb>,
     axis: Option<usize>,
     /// A paint without a kind colours days only.
     paints: Vec<(char, Option<Kind>, Rgb)>,
@@ -227,8 +260,16 @@ impl Reader {
     fn record(&mut self, words: &[&str]) -> Result<(), String> {
         match words {
             [] => {}
-            ["sky", hex] => self.sky = Some(rgb(hex)?),
+            ["sky", top, bottom] => self.sky = Some([rgb(top)?, rgb(bottom)?]),
+            ["ground", hexes @ ..] if !hexes.is_empty() => {
+                self.ground = hexes.iter().map(|h| rgb(h)).collect::<Result<_, _>>()?;
+            }
+            ["earth", hex] => self.earth = Some(rgb(hex)?),
             ["snow", hex] => self.snow = Some(rgb(hex)?),
+            ["lights", hexes @ ..] if !hexes.is_empty() => {
+                self.lights = hexes.iter().map(|h| rgb(h)).collect::<Result<_, _>>()?;
+            }
+            ["blank", hex] => self.blank = Some(rgb(hex)?),
             ["axis", column] => self.axis = Some(number(column)?),
             ["paint", key, kind, hex] => {
                 let key = one(key)?;
@@ -330,12 +371,12 @@ fn one(word: &str) -> Result<char, String> {
     }
 }
 
-fn number<T: std::str::FromStr>(word: &str) -> Result<T, String> {
+pub(crate) fn number<T: std::str::FromStr>(word: &str) -> Result<T, String> {
     word.parse()
         .map_err(|_| format!("{word:?} is not a number"))
 }
 
-fn rgb(hex: &str) -> Result<Rgb, String> {
+pub(crate) fn rgb(hex: &str) -> Result<Rgb, String> {
     let v = u32::from_str_radix(hex, 16)
         .ok()
         .filter(|_| hex.len() == 6)
@@ -347,17 +388,33 @@ fn rgb(hex: &str) -> Result<Rgb, String> {
 mod tests {
     use super::*;
 
-    const TEXT: &str = "sky 25305d\nsnow ebedf0\naxis 1\npaint a leaf 9be9a8\npaint b trunk 795548\npaint c empty 3a4675\npaint d leaf 216e39\npaint o ornament e53935\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
+    const TEXT: &str = "sky 1b2036 2a3256\nground 4a5f5a 435650\nearth 4a3f3a\nsnow f1efe8\nlights ffe2a0 a83a30\nblank 363e5c\naxis 1\npaint a leaf a9c48a\npaint b trunk 5b3528\npaint c empty 363e5c\npaint d leaf 22382c\npaint o ornament a83a30\nrow .ao\nrow .b.\nstack 1 0 dda\nday 0 6 c\nday 1 0 a leaf 1 0\nday 1 1 d ornament 2 0\nflake 2.5 -0.5 100 5000 0";
 
     #[test]
     fn reads_every_record() {
         let s = Scene::parse(TEXT).unwrap();
         assert_eq!((s.columns, s.rows, s.axis), (3, 2, 1));
         assert_eq!(
+            (s.sky, s.ground.as_slice(), s.earth),
+            (
+                [[0x1b, 0x20, 0x36], [0x2a, 0x32, 0x56]],
+                [[0x4a, 0x5f, 0x5a], [0x43, 0x56, 0x50]].as_slice(),
+                [0x4a, 0x3f, 0x3a]
+            )
+        );
+        assert_eq!(s.lights, vec![[0xff, 0xe2, 0xa0], [0xa8, 0x3a, 0x30]]);
+        assert!(
+            Scene::parse(&TEXT.replace("lights ffe2a0 a83a30\n", ""))
+                .unwrap()
+                .lights
+                .is_empty(),
+            "a scene without the record has no lights"
+        );
+        assert_eq!(
             s.cell(Spot { column: 1, row: 1 }),
             Some(Cell {
                 kind: Kind::Trunk,
-                rgb: [0x79, 0x55, 0x48]
+                rgb: [0x5b, 0x35, 0x28]
             })
         );
         assert_eq!(s.cell(Spot { column: 0, row: 0 }), None);
@@ -366,7 +423,7 @@ mod tests {
             Day {
                 week: 0,
                 weekday: 6,
-                rgb: [0x3a, 0x46, 0x75],
+                rgb: [0x36, 0x3e, 0x5c],
                 home: None
             }
         );
@@ -386,11 +443,11 @@ mod tests {
         );
         assert_eq!(
             s.blocks(Spot { column: 1, row: 0 }),
-            vec![[0x21, 0x6e, 0x39], [0x21, 0x6e, 0x39], [0x9b, 0xe9, 0xa8]]
+            vec![[0x22, 0x38, 0x2c], [0x22, 0x38, 0x2c], [0xa9, 0xc4, 0x8a]]
         );
         assert_eq!(
             s.blocks(Spot { column: 1, row: 1 }),
-            vec![[0x79, 0x55, 0x48]]
+            vec![[0x5b, 0x35, 0x28]]
         );
         assert_eq!(s.weeks(), 2);
         assert_eq!(
@@ -444,6 +501,13 @@ mod tests {
             (format!("{TEXT}\nflake 1 0 0 1000 0"), "no empty day"),
             (TEXT.replace("day 0 6 c", "day 0 6 b"), "a leaf or empty"),
             (TEXT.replace("axis 1", "axis 3"), "no axis"),
+            (TEXT.replace(" 2a3256", ""), "not a record"),
+            (TEXT.replace("ground 4a5f5a 435650\n", ""), "no ground"),
+            (
+                TEXT.replace("ground 4a5f5a 435650", "ground"),
+                "not a record",
+            ),
+            (TEXT.replace("earth 4a3f3a\n", ""), "no earth"),
             (
                 TEXT.replace("stack 1 0 dda", "stack 0 0 dda"),
                 "stands on no",
@@ -462,6 +526,11 @@ mod tests {
             ),
             (format!("{TEXT}\nstack 1 0 a"), "does not fit"),
             (format!("{TEXT}\ncloud 1"), "not a record"),
+            (
+                TEXT.replace("lights ffe2a0 a83a30", "lights"),
+                "not a record",
+            ),
+            (TEXT.replace("lights ffe2a0", "lights fff"), "not a colour"),
         ] {
             let error = Scene::parse(&bad).unwrap_err();
             assert!(error.contains(why), "{error}");

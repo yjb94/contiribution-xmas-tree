@@ -26,13 +26,13 @@ export type Planted = {
   stacks: Map<number, string[]>;
 };
 
-export const TRUNK = '#795548';
-const STAR = '#FFD700';
-const ORNAMENTS = ['#E53935', '#2979FF'];
+export const TRUNK = '#5b3528';
+const STAR = '#eac575';
+const ORNAMENTS = ['#a83a30', '#4f6a9a'];
 const LEVELS: Level[] = ['NONE', 'FIRST_QUARTILE', 'SECOND_QUARTILE', 'THIRD_QUARTILE', 'FOURTH_QUARTILE'];
-// GitHub's calendar colours: an empty day, then a green day by tone, lightest first.
-const EMPTY = '#3a4675';
-const GREENS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
+// The calendar's colours, GitHub's steps muted into a fir on a snowy night: an empty day, then a green day by tone, lightest first.
+export const EMPTY = '#363e5c';
+export const GREENS = ['#a9c48a', '#6b9460', '#426648', '#22382c'];
 
 // A green day's tone, 1 (lightest) to 4; a day with contributions is green even when GitHub ranks it NONE.
 const tone = (d: Day) => Math.max(1, LEVELS.indexOf(d.level));
@@ -61,9 +61,9 @@ const UNEVEN = 0.7;
 const UNEVEN_FROM = [12, 36];
 // A year's worth of snow: one flake for each of this many days less the green ones.
 export const YEAR = 365;
-// Ornaments per green day, rounded down, and at least one on a tree with leaves. They keep off the crown's
-// top rows, under the star.
-const DECORATION = 0.05;
+// One ornament for this many green days, rounded down, and at least one on a tree with leaves. They keep off
+// the crown's top rows, under the star.
+const ORNAMENT_EVERY = 9;
 const UNDER_STAR = 2;
 // Light comes from the upper left and a little in front: x right, y up, z toward the viewer.
 const LIGHT = unit([-0.55, 0.7, 0.45]);
@@ -267,18 +267,22 @@ function tierOf(p: Plot, edge: number): number {
   return i >= 0 ? i : p.within.indexOf(p.depth);
 }
 
-// What each day becomes. The green days with the most contributions are the ornaments, the most recent
-// first among equals; the other green days are leaves. The year's last days without a contribution are the
-// snow, as many as a year's worth of flakes allows.
-export function roles(days: Day[]): Map<Day, Role> {
+// What each day becomes. The green days fall in as many equal stretches of the year as there are ornaments,
+// and `next` picks one day in each to be an ornament, so they light up all through the year; the other green
+// days are leaves. The year's last days without a contribution are the snow, as many as a year's worth of
+// flakes allows.
+export function roles(days: Day[], next: () => number): Map<Day, Role> {
   const green = days.filter((d) => d.count > 0);
-  const balls = green.length ? Math.max(1, Math.floor(green.length * DECORATION)) : 0;
-  const biggest = days.map((d, i) => ({ d, i })).filter(({ d }) => d.count > 0)
-    .sort((a, b) => b.d.count - a.d.count || b.i - a.i).slice(0, balls).map(({ d }) => d);
+  const balls = green.length ? Math.max(1, Math.floor(green.length / ORNAMENT_EVERY)) : 0;
+  const picked = Array.from({ length: balls }, (_, j) => {
+    const from = Math.floor((j * green.length) / balls);
+    const to = Math.floor(((j + 1) * green.length) / balls);
+    return green[from + Math.floor(next() * (to - from))];
+  });
   const empty = days.filter((d) => d.count === 0);
   const snow = empty.slice(Math.max(0, empty.length - Math.max(0, YEAR - green.length)));
   const roles = new Map<Day, Role>(green.map((d) => [d, 'leaf']));
-  for (const d of biggest) roles.set(d, 'ornament');
+  for (const d of picked) roles.set(d, 'ornament');
   for (const d of snow) roles.set(d, 'snow');
   return roles;
 }
@@ -407,7 +411,7 @@ function shading(deep: number[][]) {
 }
 
 export function plant(days: Day[], next: () => number): Planted {
-  const role = roles(days);
+  const role = roles(days, next);
   const green = days.filter((d) => d.count > 0);
   const ornaments = green.filter((d) => role.get(d) === 'ornament');
   const { plots, height, edge } = green.length ? crown(green.length, next) : { plots: [] as Plot[], height: 0, edge: 0 };

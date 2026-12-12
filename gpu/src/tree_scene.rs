@@ -1,80 +1,101 @@
 //! The contribution tree's GPU surface: the world (`world.rs`) seen through the camera
-//! (`view.rs`). It opens on the intro (`intro.rs`), which turns the camera from the flat calendar
+//! (`view.rs`). It opens on the intro (`intro.rs`): the calendar lays itself down while the app
+//! waits for GitHub, its days pop once the answer comes, and the camera turns from the flat calendar
 //! to the 3D view as the calendar rises into the sky, where it stays while the snow (`snow.rs`)
-//! falls from the sky and settles; then it draws no more frames. Once the tree stands, a tap, or
-//! Enter or Space, drops more snow from the sky.
+//! falls from the sky and settles. Once the star is in, the string of lights round the tree
+//! (`lights.rs`) comes on bulb by bulb; when the lights and the snow are still it draws no more
+//! frames. Once the tree stands, a tap, or
+//! Enter or Space, drops more snow from the sky. Asked for the flat view, the camera turns to it
+//! and back over `TURN`, the world and its snow going on as they were.
 
 use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
 
-use crate::intro::Stage;
-use crate::scene::Scene;
+use crate::draw::{self, Gpu};
+use crate::intro::{Pixels, Stage};
+use crate::scene::{Rgb, Scene};
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
-use crate::view::Camera;
-use crate::world::{Instance, Look, Posed, World};
+use crate::view::{ease_in_out_cubic, Camera};
+use crate::world::{Look, Posed, World, DROPS, DROP_EVERY, INSET, RADIUS};
 
-/// The calendar's half gap and corner radius, in CSS pixels.
-const GAP: f32 = 0.5;
-const RADIUS: f32 = 2.0;
-const SAMPLES: u32 = 4;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
-const STRIDE: u64 = 44;
-const UNIFORMS: u64 = 112;
+/// The tree has no fog: it starts past anything the orthographic view puts in depth.
+const NO_FOG: [f32; 4] = [1e9, 2e9, 0.0, 0.0];
+/// Seconds the camera takes to turn between the 3D view and the flat one the app asks for. Back
+/// from flat it waits `SHOWN`, while the app fades the canvas in over its boxes, so the turn
+/// starts from the face that lies on them.
+const TURN: f32 = 0.8;
+const SHOWN: f32 = 0.3;
+/// How far the bar ends above the grid's centre, in grid widths, until the app says.
+const UNDER_BAR: f64 = 0.67;
 
 pub struct TreeScene {
     text: String,
-    sky: [f32; 3],
+    sky: [Rgb; 2],
     world: Option<World>,
     snow: Option<Snowfall>,
     /// What lay at rest when the snow last stopped: grains, and those on the tree.
     rested: (usize, usize),
     reduce: bool,
-    /// When the intro began, on the frame clock.
+    /// When the intro began, on the frame clock, and when GitHub answered, if the world waits to
+    /// hear it: then, or at the next frame.
     intro_from: Option<f64>,
-    /// The stage and canvas size of the last frame, for the taps that come between frames.
+    answered: Option<Option<f64>>,
+    /// Whether the app asks for the flat view, and the turn toward it: where the last frame's view
+    /// stood (0 the 3D view, 1 flat), where the turn began and when, on the frame clock.
+    flat: bool,
+    view: f32,
+    turn_from: f32,
+    turn_at: Option<f64>,
+    /// Where the grid lies on the canvas, which reaches past it: its centre across and down and its
+    /// width, as shares of the canvas's; the whole canvas until the app says.
+    grid: [f32; 3],
+    /// How far the app's bar ends above the grid's centre, in grid widths: the sky lies right under it.
+    /// The app measures it again as the bar settles, so the sky follows the latest until it lifts, and
+    /// the record says which it was laid under.
+    under_bar: f64,
+    sky_under: f64,
+    /// Where the grid lies on the canvas in device pixels as the last frame found it, which lays the
+    /// calendar on whole pixels; the world was laid on `laid_on`.
+    pixels: Option<Pixels>,
+    laid_on: Option<Pixels>,
+    /// The stage, canvas size and placement of the last frame, for the taps that come between frames.
     stage: Stage,
     canvas: [f32; 2],
-    /// Taps waiting for the next frame to drop their snow: where on the canvas, in clip units, or
-    /// None from the keyboard; how many have dropped; whether the last input asked for a frame.
-    taps: Vec<Option<[f32; 2]>>,
-    tapped: u64,
+    placed: Placement,
+    /// The presses letting snow fall or about to, how many there have been, and whether the last
+    /// input asked for a frame.
+    presses: Vec<Press>,
+    pressed: u64,
     changed: bool,
     record: String,
     published: Option<String>,
     gpu: Option<Gpu>,
 }
 
-struct Gpu {
-    format: wgpu::TextureFormat,
-    sky: wgpu::RenderPipeline,
-    blocks: wgpu::RenderPipeline,
-    balls: wgpu::RenderPipeline,
-    stars: wgpu::RenderPipeline,
-    uniform: wgpu::Buffer,
-    group: wgpu::BindGroup,
-    instances: Option<wgpu::Buffer>,
-    targets: Option<Targets>,
-}
-
-struct Targets {
-    size: (u32, u32),
-    color: wgpu::TextureView,
-    depth: wgpu::TextureView,
-}
-
 impl TreeScene {
     pub fn new() -> Self {
         TreeScene {
             text: String::new(),
-            sky: [0.0; 3],
+            sky: [[0; 3]; 2],
             world: None,
             snow: None,
             rested: (0, 0),
             reduce: false,
             intro_from: None,
+            answered: None,
+            flat: false,
+            view: 0.0,
+            turn_from: 0.0,
+            turn_at: None,
+            grid: [0.5, 0.5, 1.0],
+            under_bar: UNDER_BAR,
+            sky_under: UNDER_BAR,
+            pixels: None,
+            laid_on: None,
             stage: Stage::Calendar,
             canvas: [0.0; 2],
-            taps: Vec::new(),
-            tapped: 0,
+            placed: Placement::WHOLE,
+            presses: Vec::new(),
+            pressed: 0,
             changed: false,
             record: String::new(),
             published: None,
@@ -82,24 +103,78 @@ impl TreeScene {
         }
     }
 
-    fn set_scene(&mut self, text: String) -> Result<(), SurfaceError> {
+    /// The scene the app drew, which came `at_ms` on the frame clock if it says. A tree that the
+    /// calendar was waiting for goes on with the intro from there; any other scene starts it over.
+    fn set_scene(&mut self, text: String, at_ms: Option<f64>) -> Result<(), SurfaceError> {
         let scene = Scene::parse(&text).map_err(SurfaceError)?;
-        self.sky = scene.sky.map(|v| v as f32 / 255.0);
-        let world = World::new(&scene, seed(&text));
+        self.sky = scene.sky;
+        // The grid is as many cells down as across times this, on the canvas as in the world.
+        let tall = scene.rows as f32 / scene.columns.max(1) as f32;
+        let world = World::laid(
+            &scene,
+            seed(&text),
+            2.0 * self.under_bar as f32 / tall,
+            self.pixels,
+        );
+        self.sky_under = self.under_bar;
+        self.laid_on = self.pixels;
+        let waited = self.world.as_ref().is_some_and(|w| w.waiting);
+        if !waited {
+            self.intro_from = None;
+            self.stage = Stage::Calendar;
+        }
+        self.answered = (!world.waiting).then_some(if waited { at_ms } else { None });
         self.snow = Some(world.snowfall());
         self.world = Some(world);
         self.rested = (0, 0);
-        self.intro_from = None;
-        self.stage = Stage::Calendar;
-        self.taps.clear();
-        self.tapped = 0;
+        self.presses.clear();
+        self.pressed = 0;
         self.text = text;
         Ok(())
     }
 
-    /// Seconds into the intro; it is over already for someone who'd rather not watch it.
+    /// The calendar and the sky laid again on the canvas as it is now and under the bar where it
+    /// ends now, with the intro where it was: only before the calendar lifts, as no snow has fallen
+    /// and no tap has come yet.
+    fn relay(&mut self) -> Result<(), SurfaceError> {
+        let Some(old) = self.world.as_ref() else {
+            return Ok(());
+        };
+        if !old.waiting && !matches!(self.stage, Stage::Calendar | Stage::Highlight) {
+            return Ok(());
+        }
+        let scene = Scene::parse(&self.text).map_err(SurfaceError)?;
+        let tall = scene.rows as f32 / scene.columns.max(1) as f32;
+        let mut world = World::laid(
+            &scene,
+            seed(&self.text),
+            2.0 * self.under_bar as f32 / tall,
+            self.pixels,
+        );
+        world.timeline = old.timeline;
+        self.snow = Some(world.snowfall());
+        self.world = Some(world);
+        self.sky_under = self.under_bar;
+        self.laid_on = self.pixels;
+        self.changed = true;
+        Ok(())
+    }
+
+    /// The bar's place the sky was laid under, in thousandths of the grid's width, as the record says.
+    fn record_sky(&self) -> f64 {
+        (self.sky_under * 1000.0).round()
+    }
+
+    /// Seconds into the intro; it is over already for someone who'd rather not watch it. The world
+    /// hears GitHub's answer here, at the seconds it came.
     fn seconds(&mut self, now: f64) -> f32 {
         let from = *self.intro_from.get_or_insert(now);
+        if let Some(at) = self.answered.take() {
+            let answered = ((at.unwrap_or(now) - from) / 1000.0) as f32;
+            if let Some(world) = self.world.as_mut() {
+                world.timeline.answer(answered);
+            }
+        }
         if self.reduce {
             f32::INFINITY
         } else {
@@ -107,10 +182,29 @@ impl TreeScene {
         }
     }
 
-    /// Brings the snow to `snowing` seconds on its clock and lets the taps since the last frame drop
-    /// theirs there; whether it has stopped. No frame comes while the snow rests, so its clock is
-    /// caught up first: a tap's flakes start when it came, not when the snow last moved.
-    fn snow_to(&mut self, snowing: f32) -> bool {
+    /// The view at `now`, turning from where the last change of view found it; a person who would
+    /// rather not watch it turn sees it there at once, as does a scene that opens flat.
+    fn view_at(&mut self, now: f64) -> f32 {
+        let to = if self.flat { 1.0 } else { 0.0 };
+        let at = *self.turn_at.get_or_insert(now);
+        let wait = if self.flat { 0.0 } else { SHOWN };
+        let k = if self.reduce {
+            1.0
+        } else {
+            ((((now - at) / 1000.0) as f32 - wait) / TURN).clamp(0.0, 1.0)
+        };
+        self.view = self.turn_from + (to - self.turn_from) * ease_in_out_cubic(k);
+        self.view
+    }
+
+    /// Brings the snow to `snowing` seconds on its clock, `now` on the frame clock, and lets the
+    /// presses drop theirs there; whether it has stopped. No frame comes while the snow rests, so
+    /// its clock is caught up first: a press's flakes start when it came, not when the snow last
+    /// moved. A press lets its first `DROPS` go from its first frame, `DROP_EVERY` apart, and one
+    /// more as often while it is held, where it is held then. Once the snow is full, a held press
+    /// lets no more go and is over.
+    fn snow_to(&mut self, now: f64, snowing: f32) -> bool {
+        let view = self.view;
         let Some(snow) = self.snow.as_mut() else {
             return true;
         };
@@ -118,12 +212,25 @@ impl TreeScene {
             snow.advance((snowing / TICK) as u32);
         }
         if let Some(world) = self.world.as_ref() {
-            for tap in self.taps.drain(..) {
-                for flake in world.dropped(snow, tap, self.tapped, snow.seconds()) {
-                    snow.add(flake);
+            for press in &mut self.presses {
+                let (began, from) = *press.began.get_or_insert((now, snow.seconds()));
+                let due = if press.held {
+                    let every = f64::from(DROP_EVERY) * 1000.0;
+                    DROPS.max(((now - began) / every) as usize + 1)
+                } else {
+                    DROPS
+                };
+                while press.sent < due {
+                    let k = press.sent;
+                    let at = (from + k as f32 * DROP_EVERY).max(snow.seconds());
+                    press.sent += 1;
+                    if !snow.add(world.drop(snow, press.clip, view, press.n, k, at)) {
+                        press.held = false;
+                        break;
+                    }
                 }
-                self.tapped += 1;
             }
+            self.presses.retain(|p| p.held);
         }
         if self.reduce {
             snow.settle();
@@ -139,13 +246,28 @@ impl TreeScene {
 
     /// The record the app reads as `exactSurface("tree_scene")`, kept for when it changes. The
     /// grains are counted when the snow stops, so the record does not change every frame.
-    fn publish(&mut self, world: &World, stage: Stage, snow: &str) {
+    fn publish(&mut self, world: &World, stage: Stage, snow: &str, view: &str) {
         let count = |look| world.pieces.iter().filter(|p| p.look == look).count();
+        // The calendar's first square's top left corner, as shares of the canvas's width and
+        // height, in ten-thousandths: the app's caption stands on it.
+        let [x, y, w] = self.grid;
+        let cell = w / world.columns;
+        let tall = if self.canvas[1] > 0.0 {
+            self.canvas[0] / self.canvas[1]
+        } else {
+            1.0
+        };
+        let left = ((x + world.corner[0] * cell) * 10000.0).round();
+        let top = ((y - world.corner[1] * cell * tall) * 10000.0).round();
         let record = format!(
-            "{{\"stage\":\"{}\",\"blocks\":{},\"ornaments\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\"}}",
+            "{{\"stage\":\"{}\",\"sky\":{},\"left\":{},\"top\":{},\"blocks\":{},\"ornaments\":{},\"lights\":{},\"days\":{},\"flakes\":{},\"dropped\":{},\"grains\":{},\"perched\":{},\"split\":{},\"snow\":\"{snow}\",\"view\":\"{view}\"}}",
             stage.name(),
+            self.record_sky(),
+            left,
+            top,
             count(Look::Block),
             count(Look::Ball),
+            world.lights.bulbs.len(),
             world.days,
             world.snow.len(),
             self.snow.as_ref().map_or(0, |s| s.flake_count() - world.snow.len()),
@@ -159,19 +281,105 @@ impl TreeScene {
         }
     }
 
-    fn uniforms(&self, world: &World, frame: &Frame, t: f32, srgb: bool) -> Vec<u8> {
-        let camera = Camera::at(world.framing, world.columns, world.rows, t);
-        let cell = frame.width / world.columns;
+    /// A press begins: by a pointer at `clip` in the grid's clip units, or by the keyboard.
+    fn press(&mut self, by: Option<u32>, clip: Option<[f32; 2]>) {
+        self.presses.push(Press {
+            by,
+            clip,
+            held: true,
+            n: self.pressed,
+            sent: 0,
+            began: None,
+        });
+        self.pressed += 1;
+        self.changed = true;
+    }
+
+    /// The presses by `by` let go; all of them for None from a blur.
+    fn release(&mut self, by: Option<Option<u32>>) {
+        for p in &mut self.presses {
+            if by.is_none_or(|by| p.by == by) {
+                p.held = false;
+            }
+        }
+    }
+
+    fn uniforms(&self, world: &World, t: f32, srgb: bool, frame: &Frame) -> Vec<u8> {
+        let camera = self
+            .placed
+            .apply(Camera::at(world.framing, world.columns, world.rows, t));
         let mut out: Vec<f32> = camera.matrix.concat();
-        out.extend([t, GAP / cell, RADIUS / cell, if srgb { 1.0 } else { 0.0 }]);
-        out.extend([self.sky[0], self.sky[1], self.sky[2], 1.0]);
+        out.extend([t, INSET, RADIUS, if srgb { 1.0 } else { 0.0 }]);
+        out.extend(draw::sky(self.sky, frame));
         out.extend([
             camera.per_cell[0],
             camera.per_cell[1],
             camera.per_cell[2],
             0.0,
         ]);
+        out.extend(NO_FOG);
         out.iter().flat_map(|v| v.to_le_bytes()).collect()
+    }
+}
+
+/// A press that lets snow fall where it is: a pointer's or a key's, from its down to its up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Press {
+    /// The pointer holding it, or None for Enter or Space.
+    by: Option<u32>,
+    /// Where it is, in the grid's clip units; None from the keyboard, over the top of the tree.
+    clip: Option<[f32; 2]>,
+    held: bool,
+    /// Which press it is, how many flakes it has let go, and when on the frame clock and the
+    /// snow's it began: at its first frame.
+    n: u64,
+    sent: usize,
+    began: Option<(f64, f32)>,
+}
+
+/// Where the grid's square of clip space, which the camera fills, lies on a canvas that reaches past
+/// it: its centre and half size, in the canvas's clip units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placement {
+    centre: [f32; 2],
+    scale: [f32; 2],
+}
+
+impl Placement {
+    const WHOLE: Placement = Placement {
+        centre: [0.0; 2],
+        scale: [1.0; 2],
+    };
+
+    /// The grid `[x, y, w]` (its centre across and down and its width, as shares of the canvas) of
+    /// `columns` by `rows` square cells on a canvas `size` pixels across and down.
+    fn new([x, y, w]: [f32; 3], size: [f32; 2], columns: f32, rows: f32) -> Placement {
+        if w <= 0.0 || size[0] <= 0.0 || size[1] <= 0.0 {
+            return Placement::WHOLE;
+        }
+        Placement {
+            centre: [2.0 * x - 1.0, 1.0 - 2.0 * y],
+            scale: [w, w * size[0] / size[1] * rows / columns],
+        }
+    }
+
+    /// The camera, drawing into the grid's place on the canvas.
+    fn apply(&self, mut camera: Camera) -> Camera {
+        for column in &mut camera.matrix {
+            for a in 0..2 {
+                column[a] *= self.scale[a];
+            }
+        }
+        for a in 0..2 {
+            camera.matrix[3][a] += self.centre[a];
+            camera.per_cell[a] *= self.scale[a];
+        }
+        camera
+    }
+
+    /// The point in the grid's clip units that the canvas shows at `clip`.
+    fn to_grid(self, clip: [f32; 2]) -> [f32; 2] {
+        [0, 1].map(|a| (clip[a] - self.centre[a]) / self.scale[a])
     }
 }
 
@@ -180,18 +388,6 @@ fn seed(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
     })
-}
-
-fn bytes(instances: &[Instance], out: &mut Vec<u8>) {
-    for i in instances {
-        for v in [i.at[0], i.at[1], i.at[2], i.size, i.below, i.spin, i.boxed] {
-            out.extend(v.to_le_bytes());
-        }
-        out.extend([i.rgb[0], i.rgb[1], i.rgb[2], 255]);
-        for v in [i.tilt[0], i.tilt[1], i.thick] {
-            out.extend(v.to_le_bytes());
-        }
-    }
 }
 
 impl Surface for TreeScene {
@@ -207,30 +403,50 @@ impl Surface for TreeScene {
         true
     }
 
-    /// A tap or Enter or Space once the tree stands drops snow at the next frame; during the intro
-    /// it does nothing and asks for no frame.
+    /// Once the tree stands, a pointer pressed on it, or Enter or Space, lets snow fall from the next
+    /// frame for as long as it is held, following the pointer; during the intro a press does nothing
+    /// and asks for no frame.
     fn input(&mut self, event: &InputEvent) {
-        let tap = match event {
+        let ready = self.stage == Stage::Tree && self.snow.is_some();
+        self.changed = false;
+        match event {
             InputEvent::Pointer {
-                phase: PointerPhase::Down,
-                x,
-                y,
-                ..
-            } if self.canvas[0] > 0.0 => Some(Some([
-                2.0 * x / self.canvas[0] - 1.0,
-                1.0 - 2.0 * y / self.canvas[1],
-            ])),
+                id, phase, x, y, ..
+            } if self.canvas[0] > 0.0 => {
+                let clip = self.placed.to_grid([
+                    2.0 * x / self.canvas[0] - 1.0,
+                    1.0 - 2.0 * y / self.canvas[1],
+                ]);
+                match phase {
+                    PointerPhase::Down if ready => self.press(Some(*id), Some(clip)),
+                    PointerPhase::Move => {
+                        let held = self
+                            .presses
+                            .iter_mut()
+                            .find(|p| p.held && p.by == Some(*id));
+                        if let Some(p) = held {
+                            p.clip = Some(clip);
+                            self.changed = true;
+                        }
+                    }
+                    PointerPhase::Up | PointerPhase::Cancel => self.release(Some(Some(*id))),
+                    PointerPhase::Down => {}
+                }
+            }
             InputEvent::Key {
                 code,
-                down: true,
+                down,
                 repeat: false,
                 ..
-            } if matches!(code.as_str(), "Enter" | "NumpadEnter" | "Space") => Some(None),
-            _ => None,
-        };
-        self.changed = tap.is_some() && self.stage == Stage::Tree && self.snow.is_some();
-        if let Some(tap) = tap.filter(|_| self.changed) {
-            self.taps.push(tap);
+            } if matches!(code.as_str(), "Enter" | "NumpadEnter" | "Space") => {
+                if !down {
+                    self.release(Some(None));
+                } else if ready {
+                    self.press(None, None);
+                }
+            }
+            InputEvent::Blur { .. } => self.release(None),
+            _ => {}
         }
     }
 
@@ -242,16 +458,40 @@ impl Surface for TreeScene {
         self.published.take()
     }
 
-    fn bind(&mut self, inputs: &[Value], _: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene] = inputs else {
+    fn bind(&mut self, inputs: &[Value], at_ms: Option<f64>) -> Result<(), SurfaceError> {
+        let [scene, flat, grid @ .., under_bar] = inputs else {
             return Err(SurfaceError(format!(
-                "expected the scene, not {} inputs",
+                "expected the scene, whether to view it flat, where the grid lies and where the bar ends, not {} inputs",
                 inputs.len()
             )));
         };
+        let Value::Bool(flat) = *flat else {
+            return Err(SurfaceError("flat: expected a bool".into()));
+        };
+        let [x, y, w] = grid else {
+            return Err(SurfaceError(
+                "grid: expected its centre across and down and its width".into(),
+            ));
+        };
+        let share = |v, what| exact_gpu::json::number(v, what).map(|n| n as f32);
+        self.grid = [
+            share(x, "grid x")?,
+            share(y, "grid y")?,
+            share(w, "grid width")?,
+        ];
+        // The sky is laid where the bar ends when the tree comes; it is gone once the tree stands.
+        self.under_bar = exact_gpu::json::number(under_bar, "under the bar")?;
+        let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
-            self.set_scene(scene)?;
+            self.set_scene(scene, at_ms)?;
+        } else if self.under_bar != self.sky_under {
+            self.relay()?;
+        }
+        if flat != self.flat || opening {
+            self.flat = flat;
+            self.turn_from = if opening && flat { 1.0 } else { self.view };
+            self.turn_at = at_ms;
         }
         Ok(())
     }
@@ -268,238 +508,74 @@ impl Surface for TreeScene {
         let s = self.seconds(frame.now_ms);
         let timeline = self.world.as_ref().map(|w| w.timeline);
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
+        let view = self.view_at(frame.now_ms);
+        let turning = view != if self.flat { 1.0 } else { 0.0 };
         let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
+        let t = t + (1.0 - t) * view;
         let snowing = timeline.map_or(0.0, |tl| tl.snowing(s));
         self.stage = stage;
         self.canvas = [frame.width, frame.height];
-        let settled = self.snow_to(snowing);
+        let dots = frame.scale.max(1.0);
+        let pixels = Pixels {
+            wide: frame.width * dots * self.grid[2],
+            centre: [
+                frame.width * dots * self.grid[0],
+                frame.height * dots * self.grid[1],
+            ],
+        };
+        if self.pixels != Some(pixels) {
+            self.pixels = Some(pixels);
+            if self.laid_on != self.pixels {
+                // A scene that cannot be read was refused at bind; this one was read there.
+                let _ = self.relay();
+            }
+        }
+        self.placed = self.world.as_ref().map_or(Placement::WHOLE, |w| {
+            Placement::new(self.grid, self.canvas, w.columns, w.rows)
+        });
+        let settled = self.snow_to(frame.now_ms, snowing);
         if let Some(world) = self.world.take() {
             let snow = match stage {
                 Stage::Calendar | Stage::Highlight => "waiting",
                 _ if settled => "settled",
                 _ => "falling",
             };
-            self.publish(&world, stage, snow);
+            let view = match view {
+                0.0 => "3d",
+                1.0 => "flat",
+                _ => "turning",
+            };
+            self.publish(&world, stage, snow, view);
             self.world = Some(world);
         }
 
-        let mut drawn = [0u32; 3];
-        let mut data = Vec::new();
+        let mut posed = Posed::default();
         let uniforms = self.world.as_ref().map(|world| {
-            let mut posed: Posed = world.pose(t, s);
+            posed = world.pose(t, s, view);
             if let Some(snow) = self.snow.as_ref().filter(|_| snowing >= 0.0) {
                 let between = if self.reduce {
                     1.0
                 } else {
                     (snowing / TICK).fract()
                 };
-                world.pose_snow(snow, between, &mut posed);
+                world.pose_snow(snow, between, t, &mut posed);
             }
-            for (n, list) in [&posed.blocks, &posed.balls, &posed.stars]
-                .into_iter()
-                .enumerate()
-            {
-                bytes(list, &mut data);
-                drawn[n] = list.len() as u32;
-            }
-            self.uniforms(world, frame, t, format.is_srgb())
+            self.uniforms(world, t, format.is_srgb(), frame)
         });
+        draw::paint(
+            &mut self.gpu,
+            frame,
+            device,
+            queue,
+            encoder,
+            target,
+            format,
+            uniforms.as_deref(),
+            [&posed.blocks, &posed.balls, &posed.stars, &posed.lights],
+        );
 
-        if self.gpu.as_ref().map(|g| g.format) != Some(format) {
-            self.gpu = Some(build(device, format));
-        }
-        let size = frame.pixels();
-        let gpu = self.gpu.as_mut().unwrap();
-        if gpu.targets.as_ref().map(|t| t.size) != Some(size) {
-            gpu.targets = Some(targets(device, format, size));
-        }
-        if gpu.instances.as_ref().map_or(0, |b| b.size()) < data.len() as u64 {
-            gpu.instances = Some(device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("tree pieces"),
-                size: data.len() as u64,
-                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
-        }
-        if let Some(buffer) = gpu.instances.as_ref().filter(|_| !data.is_empty()) {
-            queue.write_buffer(buffer, 0, &data);
-        }
-        if let Some(uniforms) = &uniforms {
-            queue.write_buffer(&gpu.uniform, 0, uniforms);
-        }
-        let gpu = self.gpu.as_ref().unwrap();
-        let targets = gpu.targets.as_ref().unwrap();
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("tree scene"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &targets.color,
-                depth_slice: None,
-                resolve_target: Some(target),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Discard,
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &targets.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(1.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        if uniforms.is_some() {
-            pass.set_bind_group(0, &gpu.group, &[]);
-            pass.set_pipeline(&gpu.sky);
-            pass.draw(0..3, 0..1);
-            if let Some(instances) = &gpu.instances {
-                pass.set_vertex_buffer(0, instances.slice(..));
-                let mut first = 0;
-                for (pipeline, vertices, count) in [
-                    (&gpu.blocks, 36, drawn[0]),
-                    (&gpu.balls, 6, drawn[1]),
-                    (&gpu.stars, 60, drawn[2]),
-                ] {
-                    if count > 0 {
-                        pass.set_pipeline(pipeline);
-                        pass.draw(0..vertices, first..first + count);
-                    }
-                    first += count;
-                }
-            }
-        }
-        drop(pass);
-
-        stage != Stage::Tree || !settled
-    }
-}
-
-fn targets(device: &wgpu::Device, format: wgpu::TextureFormat, size: (u32, u32)) -> Targets {
-    let texture = |label, format| {
-        device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some(label),
-                size: wgpu::Extent3d {
-                    width: size.0,
-                    height: size.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: SAMPLES,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            })
-            .create_view(&Default::default())
-    };
-    Targets {
-        size,
-        color: texture("tree scene colour", format),
-        depth: texture("tree scene depth", DEPTH),
-    }
-}
-
-fn build(device: &wgpu::Device, format: wgpu::TextureFormat) -> Gpu {
-    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("tree scene"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("tree_scene.wgsl").into()),
-    });
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("tree scene"),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-            ty: wgpu::BindingType::Buffer {
-                ty: wgpu::BufferBindingType::Uniform,
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        }],
-    });
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some("tree scene"),
-        bind_group_layouts: &[Some(&layout)],
-        immediate_size: 0,
-    });
-    let attributes = wgpu::vertex_attr_array![
-        0 => Float32x3, 1 => Float32, 2 => Float32, 3 => Float32, 4 => Float32, 5 => Unorm8x4,
-        6 => Float32x2, 7 => Float32
-    ];
-    let instances = [Some(wgpu::VertexBufferLayout {
-        array_stride: STRIDE,
-        step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &attributes,
-    })];
-    let pipeline =
-        |entry: &str, buffers: &[Option<wgpu::VertexBufferLayout>], cull, depth: bool| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(&format!("{entry}_vs")),
-                    buffers,
-                    compilation_options: Default::default(),
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(&format!("{entry}_fs")),
-                    targets: &[Some(format.into())],
-                    compilation_options: Default::default(),
-                }),
-                primitive: wgpu::PrimitiveState {
-                    cull_mode: cull,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(depth),
-                    depth_compare: Some(if depth {
-                        wgpu::CompareFunction::Less
-                    } else {
-                        wgpu::CompareFunction::Always
-                    }),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState {
-                    count: SAMPLES,
-                    ..Default::default()
-                },
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-    let uniform = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("tree scene view"),
-        size: UNIFORMS,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("tree scene"),
-        layout: &layout,
-        entries: &[wgpu::BindGroupEntry {
-            binding: 0,
-            resource: uniform.as_entire_binding(),
-        }],
-    });
-    Gpu {
-        format,
-        sky: pipeline("sky", &[], None, false),
-        blocks: pipeline("block", &instances, Some(wgpu::Face::Back), true),
-        balls: pipeline("ball", &instances, None, true),
-        stars: pipeline("star", &instances, Some(wgpu::Face::Back), true),
-        uniform,
-        group,
-        instances: None,
-        targets: None,
+        let moving = self.world.as_ref().is_some_and(|w| w.moving(s));
+        moving || !settled || turning || !self.presses.is_empty()
     }
 }
 
@@ -509,36 +585,228 @@ mod tests {
     use crate::snow;
 
     #[test]
-    fn the_shader_is_valid_wgsl() {
-        use exact_gpu::wgpu::naga;
-        let module = naga::front::wgsl::parse_str(include_str!("tree_scene.wgsl"))
-            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(include_str!("tree_scene.wgsl"))));
-        naga::valid::Validator::new(
-            naga::valid::ValidationFlags::all(),
-            naga::valid::Capabilities::empty(),
-        )
-        .validate(&module)
-        .unwrap();
+    fn asked_for_the_flat_view_the_camera_turns_there_and_back_and_the_world_goes_on() {
+        let text = "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
+        let bind = |scene: &mut TreeScene, flat: bool, at: f64| {
+            scene
+                .bind(
+                    &[
+                        Value::str(text),
+                        Value::Bool(flat),
+                        Value::Number(0.5),
+                        Value::Number(0.5),
+                        Value::Number(1.0),
+                        Value::Number(UNDER_BAR),
+                    ],
+                    Some(at),
+                )
+                .unwrap()
+        };
+        let mut scene = TreeScene::new();
+        bind(&mut scene, false, 0.0);
+        let world = scene.world.as_ref().map(|w| w.days);
+        assert_eq!(scene.view_at(5000.0), 0.0, "it opens on the 3D view");
+        bind(&mut scene, true, 5000.0);
+        let half = scene.view_at(5400.0);
+        assert!(
+            half > 0.0 && half < 1.0,
+            "half way through the turn, {half}"
+        );
+        assert_eq!(scene.view_at(5800.0), 1.0, "flat once the turn is done");
+        assert_eq!(scene.world.as_ref().map(|w| w.days), world);
+        bind(&mut scene, false, 6000.0);
+        assert_eq!(
+            scene.view_at(6300.0),
+            1.0,
+            "the turn back waits for the canvas to show"
+        );
+        assert_eq!(scene.view_at(7100.0), 0.0);
+
+        let mut opened_flat = TreeScene::new();
+        bind(&mut opened_flat, true, 0.0);
+        assert_eq!(
+            opened_flat.view_at(0.0),
+            1.0,
+            "a scene that opens flat does not turn"
+        );
+        let mut still = TreeScene::new();
+        still.reduced_motion(true);
+        bind(&mut still, false, 0.0);
+        bind(&mut still, true, 100.0);
+        assert_eq!(still.view_at(100.0), 1.0, "no turn under Reduce Motion");
     }
+
+    #[test]
+    fn the_sky_follows_the_bar_until_the_calendar_lifts_then_stays() {
+        let text = include_str!("../fixtures/sparse.scene");
+        let bind = |scene: &mut TreeScene, under: f64| {
+            scene
+                .bind(
+                    &[
+                        Value::str(text),
+                        Value::Bool(false),
+                        Value::Number(0.5),
+                        Value::Number(0.5),
+                        Value::Number(1.0),
+                        Value::Number(under),
+                    ],
+                    Some(0.0),
+                )
+                .unwrap()
+        };
+        let first = |scene: &TreeScene| scene.world.as_ref().unwrap().snow[0].start;
+        let mut scene = TreeScene::new();
+        bind(&mut scene, 0.67);
+        let early = first(&scene);
+        assert!(scene.record_sky() == 670.0);
+        bind(&mut scene, 0.9);
+        assert!(
+            scene.record_sky() == 900.0,
+            "laid again under the bar as measured now"
+        );
+        assert!(
+            first(&scene)[1] > early[1],
+            "the bar ends higher above the grid, and the flakes wait in the higher sky"
+        );
+        let late = first(&scene);
+        scene.stage = Stage::Gathering;
+        bind(&mut scene, 0.5);
+        assert!(
+            scene.record_sky() == 900.0,
+            "once it lifts the sky stays where it was"
+        );
+        assert_eq!(first(&scene), late);
+    }
+
+    #[test]
+    fn the_grid_lies_where_the_app_placed_it_on_a_canvas_that_reaches_past_it() {
+        // A grid 40 cells by 55 as wide as a canvas 400 px by 900, its centre 405 px down: 550 px
+        // high, from 130 px down to 680.
+        let placed = Placement::new([0.5, 0.45, 1.0], [400.0, 900.0], 40.0, 55.0);
+        let framing = crate::view::Framing {
+            centre: [0.0; 2],
+            zoom: 1.0,
+        };
+        let face = Camera::at(framing, 40.0, 55.0, 1.0);
+        let camera = placed.apply(Camera::at(framing, 40.0, 55.0, 1.0));
+        let px = |p| {
+            let [x, y] = camera.project(p);
+            [(x + 1.0) * 200.0, (1.0 - y) * 450.0]
+        };
+        for (corner, at) in [
+            ([-20.0, 27.5, 0.0], [0.0, 130.0]),
+            ([20.0, -27.5, 0.0], [400.0, 680.0]),
+        ] {
+            let [x, y] = px(corner);
+            assert!(
+                (x - at[0]).abs() < 1e-2 && (y - at[1]).abs() < 1e-2,
+                "{corner:?} at {x}, {y}"
+            );
+            let back = placed.to_grid(camera.project(corner));
+            let own = face.project(corner);
+            assert!(
+                (0..2).all(|a| (back[a] - own[a]).abs() < 1e-5),
+                "a tap there"
+            );
+        }
+        assert!(
+            (camera.per_cell[1] * 450.0 - 10.0).abs() < 1e-3,
+            "a cell is 10 px high"
+        );
+        assert_eq!(
+            Placement::new([0.0, 0.0, 0.0], [400.0, 900.0], 40.0, 55.0),
+            Placement::WHOLE,
+            "the whole canvas until the app says"
+        );
+    }
+
+    /// The app measures where its bar ends; the sky's far edge lies right there on the screen, as
+    /// on a phone 390 px by 844 whose bar ends 70 px down, above a grid centred 457 px down.
+    #[test]
+    fn the_sky_lies_right_under_the_bar_where_the_app_measured_it() {
+        let (size, bar, centre) = ([390.0, 844.0], 70.0, 457.0);
+        let grid = [0.5, centre / size[1], 1.0];
+        let mut scene = TreeScene::new();
+        scene
+            .bind(
+                &[
+                    Value::str(include_str!("../fixtures/half.scene")),
+                    Value::Bool(false),
+                    Value::Number(grid[0] as f64),
+                    Value::Number(grid[1] as f64),
+                    Value::Number(grid[2] as f64),
+                    Value::Number(((centre - bar) / size[0]) as f64),
+                ],
+                Some(0.0),
+            )
+            .unwrap();
+        let world = scene.world.as_ref().unwrap();
+        let camera = Placement::new(grid, size, world.columns, world.rows).apply(world.camera(0.0));
+        let highest = world
+            .snow
+            .iter()
+            .map(|f| (1.0 - camera.project(f.start)[1]) * size[1] / 2.0)
+            .fold(f32::MAX, f32::min);
+        let square = world.square * camera.per_cell[1] * size[1] / 2.0;
+        assert!(
+            highest >= bar && highest < bar + square,
+            "the highest flake starts {highest} px down, under the bar at {bar}"
+        );
+    }
+
+    #[test]
+    fn under_reduce_motion_every_bulb_is_on_from_the_first_frame_and_the_record_counts_them() {
+        let mut scene = TreeScene::new();
+        scene.reduced_motion(true);
+        scene
+            .bind(
+                &[
+                    Value::str(include_str!("../fixtures/half.scene")),
+                    Value::Bool(false),
+                    Value::Number(0.5),
+                    Value::Number(0.5),
+                    Value::Number(1.0),
+                    Value::Number(UNDER_BAR),
+                ],
+                Some(0.0),
+            )
+            .unwrap();
+        let s = scene.seconds(0.0);
+        let world = scene.world.take().unwrap();
+        let bulbs = world.lights.bulbs.len();
+        assert!(bulbs > 0);
+        assert_eq!(world.pose(0.0, s, 0.0).lights.len(), bulbs);
+        assert!(!world.moving(s), "nothing of the intro moves");
+        scene.publish(&world, Stage::Tree, "settled", "3d");
+        let record = scene.published().unwrap();
+        assert!(record.contains(&format!("\"lights\":{bulbs},")), "{record}");
+    }
+
+    const TREE: &str =
+        "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
+                        row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
 
     #[test]
     fn a_tap_after_the_snow_has_rested_a_while_drops_its_flakes_where_it_came() {
         let mut scene = TreeScene::new();
-        let text = "sky 000000\nsnow ffffff\naxis 2\npaint l leaf 00ff00\npaint t trunk 884400\n\
-                    row .....\nrow .....\nrow ..l..\nrow .lll.\nrow lllll\nrow ..t..\n";
-        scene.set_scene(text.to_string()).unwrap();
-        assert!(scene.snow_to(30.0), "the year's snow is down");
+        scene.set_scene(TREE.to_string(), None).unwrap();
+        assert!(scene.snow_to(0.0, 30.0), "the year's snow is down");
         let rested = scene.snow.as_ref().unwrap().seconds();
         // Nothing draws while it rests; then a tap comes in the open sky ten seconds on.
-        scene.taps.push(Some([-0.8, 0.6]));
-        assert!(!scene.snow_to(40.0), "it falls again");
+        scene.press(Some(1), Some([-0.8, 0.6]));
+        scene.release(Some(Some(1)));
+        assert!(!scene.snow_to(10_000.0, 40.0), "it falls again");
+        assert!(
+            scene.presses.is_empty(),
+            "a tap is over once its flakes are out"
+        );
         let snow = scene.snow.as_ref().unwrap();
         assert!(snow.seconds() >= 40.0 - TICK && rested < 31.0);
         let tapped = scene
             .world
             .as_ref()
             .unwrap()
-            .dropped(snow, Some([-0.8, 0.6]), 0, 40.0);
+            .dropped(snow, Some([-0.8, 0.6]), 0.0, 0, 40.0);
         let first: Vec<_> = snow.falling(1.0).collect();
         assert!(!first.is_empty(), "the first of them is in the air");
         let top = |at: [f32; 3], f: &snow::Flake| (at[1] - f.at[1]).abs() < 1.5;
@@ -546,5 +814,102 @@ mod tests {
             first.iter().all(|p| tapped.iter().any(|f| top(p.at, f))),
             "where the tap was, not fallen ten seconds"
         );
+    }
+
+    fn pointer(phase: PointerPhase, x: f32) -> InputEvent {
+        InputEvent::Pointer {
+            id: 7,
+            phase,
+            x,
+            y: 20.0,
+            dx: 0.0,
+            dy: 0.0,
+            kind: exact_gpu::PointerKind::Mouse,
+            buttons: 1,
+            shift_key: false,
+            ctrl_key: false,
+            alt_key: false,
+            meta_key: false,
+            at_ms: 0.0,
+        }
+    }
+
+    #[test]
+    fn a_press_held_keeps_snow_falling_where_the_pointer_is_until_it_lets_go() {
+        let mut scene = TreeScene::new();
+        scene.set_scene(TREE.to_string(), None).unwrap();
+        scene.snow_to(0.0, 30.0);
+        let dropped = |s: &TreeScene| {
+            s.snow.as_ref().unwrap().flake_count() - s.world.as_ref().unwrap().snow.len()
+        };
+        scene.canvas = [100.0, 100.0];
+        scene.input(&pointer(PointerPhase::Down, 10.0));
+        assert!(
+            !scene.input_changed() && dropped(&scene) == 0,
+            "not before the tree stands"
+        );
+        scene.stage = Stage::Tree;
+        scene.input(&pointer(PointerPhase::Down, 10.0));
+        assert!(scene.input_changed());
+        let frame = |scene: &mut TreeScene, ms: f64| scene.snow_to(ms, 30.0 + ms as f32 / 1000.0);
+        frame(&mut scene, 1000.0);
+        assert_eq!(dropped(&scene), DROPS, "a tap's worth at once");
+        // Held, one more every DROP_EVERY; dragged across the canvas, they follow.
+        frame(&mut scene, 1500.0);
+        assert_eq!(dropped(&scene), 7);
+        scene.input(&pointer(PointerPhase::Move, 90.0));
+        frame(&mut scene, 1600.0);
+        assert_eq!(dropped(&scene), 8);
+        let x: Vec<f32> = scene
+            .snow
+            .as_ref()
+            .unwrap()
+            .in_air()
+            .map(|at| at[0])
+            .collect();
+        assert!(
+            x[0] < -1.0 && x[x.len() - 1] > 1.0,
+            "from the left, then the right: {x:?}"
+        );
+        scene.input(&pointer(PointerPhase::Up, 90.0));
+        frame(&mut scene, 1700.0);
+        assert!(scene.presses.is_empty());
+        frame(&mut scene, 3000.0);
+        assert_eq!(dropped(&scene), 8, "none once it lets go");
+
+        // Held on and on, it snows on: the snow keeps no more grains than it can, as the deep
+        // snow bakes, so it is never full.
+        scene.input(&pointer(PointerPhase::Down, 50.0));
+        for ms in (4000..=24_000).step_by(100) {
+            frame(&mut scene, ms as f64);
+        }
+        assert_eq!(dropped(&scene), 8 + 251);
+        assert_eq!(scene.presses.len(), 1, "still held");
+        scene.input(&pointer(PointerPhase::Up, 50.0));
+        assert!(scene.snow_to(24_100.0, 400.0), "and the snow settles");
+    }
+
+    #[test]
+    fn enter_held_keeps_snow_falling_over_the_top_of_the_tree() {
+        let mut scene = TreeScene::new();
+        scene.set_scene(TREE.to_string(), None).unwrap();
+        scene.snow_to(0.0, 30.0);
+        scene.stage = Stage::Tree;
+        let key = |down, repeat| InputEvent::Key {
+            code: "Enter".into(),
+            key: "Enter".into(),
+            down,
+            repeat,
+            at_ms: 0.0,
+        };
+        scene.input(&key(true, false));
+        scene.input(&key(true, true));
+        scene.snow_to(1000.0, 31.0);
+        scene.snow_to(2000.0, 32.0);
+        let count = |s: &TreeScene| s.snow.as_ref().unwrap().flake_count();
+        assert_eq!(count(&scene), 13, "a repeat is the same press");
+        scene.input(&key(false, false));
+        scene.snow_to(3000.0, 33.0);
+        assert_eq!(count(&scene), 13);
     }
 }

@@ -1,70 +1,289 @@
-answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"THIRD_QUARTILE"}]}]}}}}}
+answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"THIRD_QUARTILE"}]}]}}}}}
 
-test "home shows the username form"
+test "home writes the title in green days on the night sky, above the form"
+  clock data
   expect tree has "username"
+  expect name "username" == "GitHub username"
   expect tree has "submit"
   expect tree missing "tree"
-  expect state home.rows.4.cells.2 == "#795548"
-  expect state home.rows.4.cells.5 == "#dddddd"
-  expect tree has "home-flake-f0"
-  expect tree has "home-flake-f364"
+  expect name "lettering" == "Github Christmas Tree"
+  expect state home.rows.0.cells.0 in "#a9c48a" "#6b9460" "#426648"
+  expect state home.rows.1.cells.1 == "transparent"
+  expect state home.rows.17.cells.31 == "transparent"
+  expect state home.flakes.364.id == "f364"
 
-test "the button opens the tree with stats computed from GitHub's reply"
+test "without WebGPU the home is the 2D title under DOM snow, with no 3D scene, loader or toggle"
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[{"id":"f0","left":10,"delay":0,"duration":6,"depth":1}],"snow":"#f1efe8","scene":"sky 1b2036 2a3256","gpu":false}
+  clock data
+  expect tree has "lettering"
+  expect tree has "home-flake-f0"
+  expect tree has "username"
+  clock +6000
+  expect tree missing "home-scene"
+  expect tree missing "loader"
+  expect tree missing "mode-toggle"
+
+test "with WebGPU the home's flat title rises into a tree for each letter as soon as it draws, then offers the toggle"
+  clock data
+  clock +300
+  expect state homeDrawn.presented == true
+  expect state homeDrawn.letters == 19
+  expect state homeDrawn.snow == "falling"
+  expect tree missing "loader"
+  expect tree missing "mode-toggle"
+  expect tree missing "home-flake-f0"
+  expect name "lettering" == "Github Christmas Tree"
+  clock +300
+  expect state homeDrawn.view == "turning"
+  expect tree missing "mode-toggle"
+  clock +1000
+  expect state homeDrawn.view == "3d"
+  expect name "mode-toggle" == "Show 2D"
+
+test "on a window wider than a phone the app is an iPhone in its frame, laid out as on the phone; on a phone it is the screen"
+  clock data
+  expect tree missing "device"
+  expect layout "submit" left == layout "home" left + 13
+  expect layout "submit" right == layout "home" right - 13
+  expect layout "username" right == layout "submit" right
+  resize 1280x900
+  clock +2500
+  expect tree has "device"
+  expect layout "home" width <= 420
+  expect layout "home" left >= layout "device" left
+  expect layout "home" right <= layout "device" right
+  expect layout "mode-toggle" right <= layout "home" right - 10
+  expect layout "submit" bottom <= layout "home" bottom - 60
   type "username" "octo"
   tap "submit"
+  clock +1
+  clock data
+  clock +600
+  expect layout "tree" right <= layout "device" right
+  expect layout "back" top >= layout "tree" top + 60
+
+test "the button opens the tree under the user's name at once, then their year's total"
+  type "username" "octo"
+  tap "submit"
+  clock +10
+  expect tree has "tree"
+  expect text "title" == "@octo"
   clock data
   clock settle
   expect tree has "tree"
-  expect text "total" == "Total Contributions: 11"
-  expect text "green" == "Green days: 4"
-  expect text "snowy" == "Snowy days: 361"
+  expect text "title" == "@octo"
   expect state draft == ""
+  clock +5000
+  expect text "total" == "11 contributions"
 
 test "Enter submits too"
   type "username" "octo"
   type "username" key "Enter"
   clock data
-  clock settle
-  expect text "green" == "Green days: 4"
+  clock +5000
+  expect text "total" == "11 contributions"
 
 test "a tree link opens on its own"
   at "/tree?userName=octo"
   clock data
-  expect text "total" == "Total Contributions: 11"
-  expect text "snowy" == "Snowy days: 361"
+  expect text "title" == "@octo"
+  clock +5000
+  expect text "total" == "11 contributions"
 
-test "Share Link shares only the user name, confirms for a second, and Go back returns home"
+test "with WebGPU the box grid and its snow never paint while the scene draws, on a link and on a second visit"
+  at "/tree?userName=octo"
+  clock data
+  expect tree missing "boxes"
+  expect tree missing "tree-flake-f0"
+  clock +100
+  expect tree missing "boxes"
+  clock +6000
+  expect state drawn.presented == true
+  expect tree missing "boxes"
+  expect tree missing "tree-flake-f0"
+  tap "back"
+  clock settle
+  type "username" "octo"
+  tap "submit"
+  clock +1
+  expect tree missing "boxes"
+  clock +100
+  expect tree missing "boxes"
+  expect tree missing "tree-flake-f0"
+
+test "without WebGPU the calendar's boxes lay down, pop, then gather into the box tree"
+  answer source loadHome with {"rows":[{"id":"r0","cells":["#6b9460","transparent"]}],"flakes":[],"snow":"#f1efe8","scene":"sky 1b2036 2a3256","gpu":false}
+  at "/tree?userName=octo"
+  clock data
+  expect state popping == false
+  clock +300
+  expect tree missing "scene"
+  expect tree has "days"
+  expect tree has "caption"
+  clock +700
+  expect state popping == true
+  expect state gathered == false
+  expect tree missing "total"
+  clock +1000
+  expect state gathered == true
+  expect text "total" == "11 contributions"
+  expect state treeBoxes == false
+  clock +2500
+  expect state treeBoxes == true
+  expect tree missing "caption"
+
+test "a caption on the calendar says it is loading, then counts the year, and its count flies into the bar as the calendar lifts"
+  hold fetch "https://api.github.com/graphql"
+  at "/tree?userName=octo"
+  clock data
+  clock +300
+  expect tree has "caption"
+  expect text "caption-status" == "Loading contributions"
+  expect tree missing "total"
+  release fetch "https://api.github.com/graphql"
+  clock data
+  clock +100
+  expect text "caption-status" == "11 contributions in the last year"
+  expect text "caption-count" == "11 contributions"
+  expect tree missing "total"
+  // The subtitle's line is held from the start, so the title sits above Back's middle before the total comes.
+  expect layout "title" centerY <= layout "back" centerY - 4
+  clock +2000
+  expect state drawn.stage == "gathering"
+  expect text "total" == "11 contributions"
+  expect tree missing "caption-count"
+  expect text "caption-status" == ""
+  // The total landed under the title, which did not move, and hugs its text, so its flight is not stretched across
+  // the bar.
+  expect layout "title" centerY <= layout "back" centerY - 4
+  expect layout "total" left == layout "title" left within 1
+  expect layout "total" width <= 160
+
+test "going to the tree, the toggle holds its corner until Share grows in and slides it left, and Back slides it home"
+  clock data
+  clock +2500
+  expect layout "mode-toggle" right >= layout "corner" right - 1
+  type "username" "octo"
+  tap "submit"
+  clock +1
+  clock data
+  expect tree missing "share"
+  expect tree has "mode-toggle"
+  clock +500
+  expect tree has "share"
+  clock +600
+  expect layout "share" right >= layout "corner" right - 1
+  expect layout "mode-toggle" right <= layout "share" left - 7
+  tap "back"
+  clock +600
+  expect tree missing "share"
+  expect tree has "mode-toggle"
+  expect layout "mode-toggle" right >= layout "corner" right - 1
+
+test "Share hands the platform's share sheet a link with only the user name, and Back returns home"
   at "/tree?userName=octo&__EXPO_ROUTER_key=abc"
   clock data
   expect state tree.path == "/tree?userName=octo"
   expect state tree.origin != ""
   expect state tree.origin != "http://127.0.0.1:8765"
   tap "share"
-  expect text "share-label" == "Successfully Copied!"
-  clock +1000
-  expect text "share-label" == "Share Link"
+  tap "@share" shared
+  clock data
+  expect name "share" == "Share"
+  expect name "back" == "Back"
   tap "back"
+  clock settle
+  expect tree missing "tree"
+  expect tree missing "share"
+  expect tree has "username"
+
+test "without a share sheet, Share copies the link and turns into a check for a second"
+  prefer can-share false
+  at "/tree?userName=octo"
+  clock data
+  // The agent refuses a tap while a GPU module has yet to start loading, which a tap right after the data may meet.
+  clock settle
+  tap "share"
+  expect name "share" == "Copied"
+  clock +1000
+  expect name "share" == "Share"
+
+test "a tree that fails to load says so in the scene's place and goes back from there"
+  fail source loadTree "GitHub answered 502."
+  at "/tree?userName=octo"
+  clock data
+  expect tree missing "scene"
+  expect tree missing "mode-toggle"
+  expect disabled "share"
+  tap "tree-error-back"
   clock settle
   expect tree missing "tree"
   expect tree has "username"
 
-test "an unknown name stays on the home screen"
+test "sending the form without a name shakes it where it is"
+  clock data
+  type "username" "   "
+  tap "submit"
+  expect state refused == true
+  expect tree has "home"
+  expect tree missing "tree"
+  clock +500
+  expect state refused == false
+  expect state draft == "   "
+
+test "an unknown name goes to the tree, then back into the home's input, which shakes"
   answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":null}}
   type "username" "no--such--user"
   tap "submit"
+  clock +1
   clock data
-  clock settle
+  expect refusal "tree"
+  expect tree has "tree"
+  clock +500
+  expect tree has "tree"
+  expect tree missing "share"
+  // The calendar fades from around the name, then the route pops and the name flies back.
+  clock +200
+  expect tree has "tree"
+  expect state leaving == true
+  clock +300
   expect tree missing "tree"
+  expect state draft == ""
+  clock +600
   expect state draft == "no--such--user"
+  expect state refused == true
+  clock +500
+  expect state refused == false
+  expect enabled "submit"
+
+test "Back fades the tree from around the name, which flies back into the input and stays there without a shake"
+  type "username" "octo"
+  tap "submit"
+  clock +1
+  clock data
+  clock +8600
+  expect state drawn.stage == "tree"
+  tap "back"
+  clock +10
+  expect state leaving == true
+  expect tree has "tree"
+  expect text "title" == "@octo"
+  clock +300
+  expect tree missing "tree"
+  expect state landing == "octo"
+  clock +600
+  expect state landing == ""
+  expect state draft == "octo"
+  expect state refused == false
+  type "username" "cat"
+  expect state draft == "cat"
 
 test "a full year draws a tree and one snowflake per day without a contribution"
   answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":16,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":1,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"}]},{"contributionDays":[{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":3,"contributionLevel":"SECOND_QUARTILE"},{"contributionCount":2,"contributionLevel":"FIRST_QUARTILE"},{"contributionCount":18,"contributionLevel":"FOURTH_QUARTILE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":5,"contributionLevel":"THIRD_QUARTILE"}]},{"contributionDays":[{"contributionCount":4,"contributionLevel":"SECOND_QUARTILE"}]}]}}}}}
   at "/tree?userName=busy"
   clock data
   clock +40000
-  expect text "total" == "Total Contributions: 1573"
-  expect text "green" == "Green days: 257"
-  expect text "snowy" == "Snowy days: 108"
+  expect text "total" == "1,573 contributions"
   expect state tree.flakes.107.id == "f107"
   expect state drawn.days == 365
   expect state drawn.flakes == 108
@@ -72,13 +291,50 @@ test "a full year draws a tree and one snowflake per day without a contribution"
   expect state drawn.split == 13
   expect state drawn.grains == 1404
   expect state drawn.perched >= 1
-  expect tree missing "tree-flake-f0"
+  expect state drawn.lights >= 20
+  expect state drawn.view == "3d"
+
+test "the scene fills the tree screen under its bar, draws the tree where the box grid lies and its sky under the bar"
+  at "/tree?userName=octo"
+  clock data
+  clock settle
+  expect layout "scene" top == layout "tree" top
+  expect layout "scene" bottom == layout "tree" bottom
+  expect layout "scene" left == layout "tree" left
+  expect layout "scene" right == layout "tree" right
+  expect layout "grid" top >= layout "back" bottom
+  expect state gridW == 1
+  expect state gridY >= 0.4
+  expect state gridY <= 0.6
+  expect state underBar >= 0.68
+  clock +1000
+  expect state drawn.presented == true
+
+test "after a submit, with the name's and the count's flights, the sky lies under the bar as last measured"
+  type "username" "octo"
+  tap "submit"
+  clock +1
+  clock data
+  clock +700
+  expect state drawn.presented == true
+  expect state drawn.sky == state underBarMilli
+  // The bar's place changes while the calendar still lies face on: the scene lays its sky under it again.
+  resize 390x760
+  clock +100
+  expect state drawn.stage in "calendar" "highlight"
+  expect state drawn.sky == state underBarMilli
+  clock +3000
+  expect state drawn.stage in "gathering" "tree"
+  expect text "total" == "11 contributions"
+  expect state drawn.sky == state underBarMilli
+  expect state underBarMilli >= 600
 
 test "the tree opens on the year's calendar and gathers into a tree"
   at "/tree?userName=octo"
   clock data
+  clock +120
   expect state drawn.stage == "calendar"
-  expect state drawn.days == 7
+  expect state drawn.days == 365
   expect state drawn.snow == "waiting"
   clock +2700
   expect state drawn.stage == "gathering"
@@ -86,27 +342,49 @@ test "the tree opens on the year's calendar and gathers into a tree"
   expect state drawn.stage == "tree"
   expect state drawn.snow == "falling"
 
-test "the busiest day lights up as an ornament between the calendar and the gathering"
+test "while GitHub answers, the scene lays the year's calendar down and waits, and the answer pops its days from there"
+  hold fetch "https://api.github.com/graphql"
   at "/tree?userName=octo"
   clock data
+  clock +120
+  expect state drawn.stage == "calendar"
+  expect state drawn.days == 366
+  expect state drawn.blocks == 0
+  clock +3000
+  expect state drawn.stage == "calendar"
+  release fetch "https://api.github.com/graphql"
+  clock data
+  clock +100
+  expect state drawn.days == 365
+  expect state drawn.stage == "highlight"
+  clock +1500
+  expect state drawn.stage == "gathering"
+
+test "a green day lights up as an ornament between the calendar and the gathering"
+  at "/tree?userName=octo"
+  clock data
+  clock +120
   expect state drawn.stage == "calendar"
   clock +1500
   expect state drawn.stage == "highlight"
   expect state drawn.ornaments == 1
+  expect state told == "The green days light up, then 1 becomes an ornament"
   expect state drawn.snow == "waiting"
   clock +1200
   expect state drawn.stage == "gathering"
 
 test "a year without a green day goes from its calendar straight to gathering"
-  answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]}]}}}}}
+  answer fetch "https://api.github.com/graphql" with 200 {"data":{"user":{"contributionsCollection":{"contributionCalendar":{"weeks":[{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]},{"contributionDays":[{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"},{"contributionCount":0,"contributionLevel":"NONE"}]}]}}}}}
   at "/tree?userName=idle"
   clock data
+  clock +120
   expect state drawn.stage == "calendar"
   clock +1500
   expect state drawn.stage == "gathering"
   expect state drawn.ornaments == 0
   clock +5000
   expect state drawn.stage == "tree"
+  expect state drawn.lights == 0
 
 test "Reduce Motion opens on the finished tree with its snow down"
   prefer prefers-reduced-motion reduce
@@ -122,8 +400,11 @@ test "Reduce Motion opens on the finished tree with its snow down"
   expect state drawn.dropped == 6
   expect state drawn.snow == "settled"
   expect state drawn.grains == 4771
+  tap "mode-toggle"
+  clock +100
+  expect state drawn.view == "flat"
 
-test "tapping the standing tree lets more snow fall on it, and the stats stay"
+test "tapping the standing tree lets more snow fall on it, and the total stays"
   at "/tree?userName=octo"
   clock data
   clock +500
@@ -137,16 +418,27 @@ test "tapping the standing tree lets more snow fall on it, and the stats stay"
   clock +100
   expect state drawn.dropped == 6
   expect state drawn.snow == "falling"
-  expect state told == "A tree of 6 blocks and 1 ornament; 367 snowflakes falling"
+  expect state told == "A tree of 6 blocks and 1 ornament, wound with lights; 367 snowflakes falling"
   clock +20000
   expect state drawn.snow == "settled"
   expect state drawn.grains == 4771
-  expect text "snowy" == "Snowy days: 361"
+  expect text "total" == "11 contributions"
+
+test "a press held on the standing tree keeps snow falling, and dragging sweeps it along"
+  at "/tree?userName=octo"
+  clock data
+  clock +40000
+  expect state drawn.snow == "settled"
+  tap "scene" drag 200 0 from 100 400 press 600 over 800 hold 200
+  expect state drawn.dropped >= 15
+  expect state drawn.snow == "falling"
+  clock +30000
+  expect state drawn.snow == "settled"
 
 test "Enter on the tree lets snow fall too"
   at "/tree?userName=octo"
   clock data
-  clock +8000
+  clock +8200
   expect state drawn.stage == "tree"
   type "scene" key "Enter"
   clock +100
@@ -155,14 +447,46 @@ test "Enter on the tree lets snow fall too"
 test "another user's tree opens on its calendar again"
   type "username" "octo"
   tap "submit"
+  clock +1
   clock data
-  clock +8000
+  clock +8600
   expect state drawn.stage == "tree"
   tap "back"
   clock settle
   type "username" "cat"
   tap "submit"
+  clock +1
   clock data
+  clock +600
   expect state drawn.stage == "calendar"
   clock +8000
   expect state drawn.stage == "tree"
+
+test "once the scene has drawn, the 2D/3D toggle turns it flat and back, its snow goes on, and a tap snows in 2D too"
+  at "/tree?userName=octo"
+  clock data
+  clock +8200
+  expect state drawn.stage == "tree"
+  expect state drawn.snow == "falling"
+  expect name "mode-toggle" == "Show 2D"
+  expect layout "share" left >= layout "mode-toggle" left + 52
+  expect layout "share" top <= 14
+  tap "mode-toggle"
+  clock +100
+  expect state drawn.view == "turning"
+  clock +1000
+  expect state drawn.view == "flat"
+  expect name "mode-toggle" == "Show 3D"
+  expect state drawn.stage == "tree"
+  expect state drawn.snow == "falling"
+  tap "scene"
+  clock +100
+  expect state drawn.dropped == 6
+  tap "mode-toggle"
+  clock +1200
+  expect state drawn.view == "3d"
+  expect state drawn.stage == "tree"
+  clock +40000
+  expect state drawn.snow == "settled"
+  expect state drawn.grains == 4771
+  expect state drawn.dropped == 6

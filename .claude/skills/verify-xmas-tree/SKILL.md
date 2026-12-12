@@ -1,6 +1,6 @@
 ---
 name: verify-xmas-tree
-description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 통계, 공유 링크, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
+description: ContributionXmasTree(Expo Exact 앱)의 웹 호스트를 Exact의 verify, test, agent로 구동해 증거를 남긴다. 홈 화면, 사용자명 제출, 트리 화면, 트리 모양과 명암, 등장 연출, 3D 트리 장면과 땅, 오너먼트와 별, 3D 눈, 탭한 자리에 내리는 눈, 바의 제목과 총합, 유리 컨트롤, 2D/3D 전환, 공유, 로드 실패를 바꾼 뒤 동작을 증명해야 할 때 쓴다. iOS와 Android 호스트는 아직 다루지 않는다.
 ---
 
 # verify-xmas-tree
@@ -27,7 +27,7 @@ bun test
 `verify` 한 번이 하는 일은 다음과 같다.
 
 - 빌드한다.
-- `app.test.contract`의 테스트 14개를 돌린다.
+- `app.test.contract`의 테스트 30개를 돌린다.
 - 첫 화면과 테스트마다 끝 화면을 390x844와 1280x900, 라이트와 다크로 `check`한다.
 - 접근성 트리를 읽고, 최대 글자 크기에서 넘치는 것이 없는지 본다.
 - `gpu/` crate에 `cargo test`, clippy, fmt를 돌린다(debug 빌드).
@@ -56,13 +56,17 @@ bun test
 ```sh
 bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "state drawn.stage" "screenshot .exact/evidence/intro.png over 7000 every 250" "clock +40000" "state drawn.snow" "state tree.total" "screenshot .exact/evidence/tree.png"
 bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.github.com "clock data" tree
+bun exact.mjs agent web --url "/tree?userName=torvalds" "clock data" "prefer can-share false" "tap share" tree "tap back" "clock settle" tree
 ```
 
 - 시간은 `clock` 동작으로만 흐른다. `clock data`는 응답을 도착시키고, `clock +<ms>`는 시계를 진행시킨다. `clock until state <path> == <JSON> within <ms>`는 시계를 멈춘 채 실시간으로 기다리므로 장면의 연출이나 눈을 기다리는 데 쓰지 않는다. 빈 날이 많은 해라 `state drawn.snow`가 아직 `falling`이면 `clock +<ms>`를 더 넣는다. `sleep`으로 기다리지 않는다.
 - `screenshot <png> over <ms> every <ms>`는 그동안의 프레임을 `<png>.frames/`에 한 장씩 쓰고, `<png>`에는 프레임을 모은 한 장을 쓴다. 등장 연출과 눈이 내리는 모습은 이것으로 본다.
-- 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다.
-- Reduce Motion은 `prefer prefers-reduced-motion reduce`, 화면 크기는 `--size <w>x<h>`다. 웹의 스크린샷은 1포인트에 1픽셀이고 `--scale`은 웹에서 거부된다(iOS, macOS 전용).
+- 캔버스의 한 점을 탭하려면 `"tap scene down at <x> <y>" "tap up"`을 쓴다. 좌표는 캔버스 안의 점이다. 누른 채 끄는 눈은 `"tap scene drag 220 0 from 80 330 press 300 over 1500 hold 100"`이다(누른 동안 시계가 간다).
+- Reduce Motion은 `prefer prefers-reduced-motion reduce`, Reduce Transparency(불투명한 유리)는 `prefer prefers-reduced-transparency reduce`, 화면 크기는 `--size <w>x<h>`다. 웹의 스크린샷은 1포인트에 1픽셀이고 `--scale`은 웹에서 거부된다(iOS, macOS 전용).
+- 2D/3D 전환은 장면이 그려진 뒤(`state drawn.presented`가 true)에만 있다. `"clock data" "clock +8000" "tap mode-toggle" "screenshot .exact/evidence/turn.png over 1100 every 100"`이 3D에서 평면으로 눕는 프레임이고, 한 번 더 `tap mode-toggle`이 다시 일으킨다.
 - GitHub 조회 실패는 `--fail-fetch https://api.github.com`로 만든다. 토큰이 없어도 된다.
+- 뒤로는 바의 유리 버튼 `back`이다. `tap back`으로 누른다. 누르면 트리가 0.3초 동안 이름 둘레에서 사라진 뒤 pop하므로(`leaving`), `main`의 `navigationBack`이 가리키는 같은 버튼을 누르는 `back` 동작은 pop이 바로 오지 않았다며 `back refused`를 남긴다. 동작은 그대로 일어나지만 테스트와 구동에서는 `tap back`을 쓴다. `back` 동작은 키보드처럼 누르는 것이라 홈 라우트에 0.2초 포커스 링이 보이고, 포인터로 누르면 보이지 않는다.
+- agent는 공유 시트가 있는 브라우저(`can-share` 참)로 뜬다. `tap share` 뒤 공유 시트가 응답을 기다리므로 `tap @share shared`나 `tap @share dismissed`로 답한다. 복사 경로는 `prefer can-share false`로 본다.
 - `--fail-fetch`가 아닌 구동은 실제 GitHub를 부르므로 `doctor.sh`의 토큰 줄이 `ok`여야 한다. agent에는 응답을 가짜로 넣는 동작이 없다. 가짜 응답이 필요하면 `app.test.contract`에 테스트를 쓰고 `verify --shots`로 끝 화면을 찍는다.
 
 핸들은 `testId`다.
@@ -70,29 +74,46 @@ bun exact.mjs agent web --url "/tree?userName=octo" --fail-fetch https://api.git
 | 대상 | testId |
 | --- | --- |
 | 홈 화면 루트 | `home` |
-| 사용자명 입력 | `username` |
-| 제출 버튼 | `submit` |
+| 홈 제목(접근성 이름 `Github Christmas Tree`. 3D 장면이 그려지면 투명해진다) | `lettering` |
+| 홈 3D 캔버스(글자 나무와 끝없는 눈. 탭은 받지 않는다) | `home-scene` |
+| 홈 로더(3D가 0.3초 안에 그려지지 않을 때만, 접근성 이름 `Loading`) | `loader` |
+| 사용자명 유리 입력(placeholder와 접근성 이름 `GitHub username`) | `username` |
+| 물든 유리 제출 버튼(`Let it snow`) | `submit` |
+| 오른쪽 위 구석(두 라우트 위에 하나. 전환, 트리에서는 그 오른쪽에 공유) | `corner` |
+| 2D/3D 전환(접근성 이름 `Show 2D`나 `Show 3D`, 장면이 그려진 뒤에만) | `mode-toggle` |
 | 트리 화면 루트 | `tree` |
-| 트리 격자(캔버스와 상자 격자를 담는다) | `grid` |
-| 상자 격자(WebGPU가 없을 때 보이는 2D 트리) | `boxes` |
-| 3D 트리 캔버스(트리가 선 뒤 탭하면 그 자리에 눈이 내린다) | `scene` |
-| 통계 | `total`, `green`, `snowy` |
-| 공유 버튼과 그 문구 | `share`, `share-label` |
-| 뒤로 | `back` |
-| 로드 실패 문구 | `tree-error` |
-| DOM 눈송이(홈, 그리고 WebGPU가 없을 때의 트리) | `home-flake-f<n>`, `tree-flake-f<n>` |
+| 바의 유리 뒤로(접근성 이름 `Back`) | `back` |
+| 바의 제목(`@<name>`) | `title` |
+| 바의 부제(contribution 총합, `2,929 contributions`). 장면이 있으면 잔디 표가 들릴 때 생긴다 | `total` |
+| 잔디 표 위의 캡션(`Loading contributions`, 그다음 `<총합> contributions in the last year`). 표가 정면으로 누워 있는 동안만 있다 | `caption` |
+| 캡션의 숫자(부제로 날아가는 shared element `total`) | `caption-count` |
+| 캡션의 글을 화면 읽기 프로그램에 알리는 보이지 않는 `role="status"` | `caption-status` |
+| 구석의 유리 공유 버튼(트리에서만, 접근성 이름 `Share`, 복사한 뒤 1초 동안 `Copied`) | `share` |
+| 트리 격자(상자 격자와 DOM 눈을 담는다. 3D 트리도 이 자리에 그려진다) | `grid` |
+| 상자 격자(WebGPU가 없거나, 있어도 장면이 5초 안에 첫 프레임을 내지 못했을 때만 마운트되는 2D 트리) | `boxes` |
+| WebGPU가 없을 때 날마다의 상자를 담는 층(격자 가운데) | `days` |
+| WebGPU가 없을 때 한 날의 상자 | `day-w<주>d<요일>` |
+| 3D 트리 캔버스(트리 화면을 바 밑까지 꽉 채운다. 트리가 선 뒤 탭하면 그 자리에 눈이 내린다. 2D도 이 캔버스의 평면 시점이다) | `scene` |
+| 로드 실패의 유리 `Go back` 버튼(`Couldn't load this tree` 아래) | `tree-error-back` |
+| DOM 눈송이(홈, 그리고 트리의 2D. 3D에서는 투명한 채 마운트돼 있다) | `home-flake-f<n>`, `tree-flake-f<n>` |
 
-상태는 `state draft`, `state userName`, `state tree.green`처럼 읽는다. 장면이 알리는 값은 `state drawn`으로 읽는다. 값은 다음과 같다.
+홈 장면이 알리는 값은 `state homeDrawn`으로 읽는다. `presented`, `view`(`3d`, `turning`, `flat`), `letters`(글자 나무 수, 19), `snow`(`falling`, Reduce Motion이면 `still`)다. 앱의 `risen`(일어나기 시작함)과 `ready`(전환이 나옴), `home.gpu`(WebGPU 어댑터가 있음)도 `state`로 읽는다. 여는 순서는 `"clock data" "screenshot … over 1600 every 200"`으로 보고, 홈의 3D는 `"clock data" "clock +2000" "screenshot …"`으로 보고, 눕는 모습은 `"tap mode-toggle" "screenshot … over 1400 every 200"`으로 본다.
+
+상태는 `state draft`, `state userName`, `state tree.total`처럼 읽는다. 장면이 알리는 값은 `state drawn`으로 읽는다. 값은 다음과 같다.
 
 - `presented`: 캔버스가 첫 프레임을 냈는지.
 - `stage`: `calendar`, `highlight`, `gathering`, `tree`.
+- `sky`: 장면이 하늘을 깐 `underBar`의 천분율. 앱의 `underBarMilli`와 같아야 한다.
+- `left`, `top`: 잔디 표 첫 칸의 왼쪽 위(캔버스 너비와 높이의 만분율). 캡션이 여기에 선다.
 - `blocks`, `ornaments`.
-- `days`: 잔디 표의 칸 수.
+- `lights`: 트리를 감은 전구 수. green day가 없으면 0이다.
+- `days`: 잔디 표의 칸 수. 답을 기다리는 동안은 366이다.
 - `flakes`: 1년치 눈송이 수.
 - `split`: 눈송이 하나가 풀리는 알갱이 수.
-- `dropped`: 탭으로 더한 눈송이 수.
-- `grains`: 쌓인 알갱이 수. `perched`는 그중 트리 위에 얹힌 수다.
+- `dropped`: 탭, 누름, Enter로 더한 눈송이 수.
+- `grains`: 쌓인 알갱이 수(굳은 칸 포함). `perched`는 그중 트리 위에 얹힌 수다.
 - `snow`: `waiting`, `falling`, `settled`.
+- `view`: `3d`, `turning`(2D/3D 전환 중), `flat`.
 
 ## Evidence
 
