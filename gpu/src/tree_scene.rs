@@ -4,25 +4,26 @@
 //! to the 3D view as the calendar rises into the sky, where it stays while the snow (`snow.rs`)
 //! falls from the sky and settles. Once the star is in, the string of lights round the tree
 //! (`lights.rs`) comes on bulb by bulb; when the lights and the snow are still it draws no more
-//! frames. Once the tree stands, a finger (`gesture.rs`) dragged up or down the canvas tilts the
-//! view between 3D and flat as far as it goes, the world and its snow going on as they were; a tap
-//! drops snow where it comes, and a finger held still lets snow fall where it is until it lifts,
-//! as Enter or Space does from over the tree.
+//! frames. Once the tree stands, a tap, or
+//! Enter or Space, drops more snow from the sky. Asked for the flat view, the camera turns to it
+//! and back over `TURN`, the world and its snow going on as they were.
 
 use exact_gpu::{wgpu, Frame, InputEvent, PointerPhase, Surface, SurfaceError, Value};
 
 use crate::draw::{self, Gpu};
-use crate::gesture::{End, Finger, Snow, Tilt, TRAVEL};
 use crate::intro::{Pixels, Stage};
 use crate::scene::{Rgb, Scene};
 use crate::snow::{Snowfall, GRAINS_PER_FLAKE, TICK};
-use crate::view::Camera;
+use crate::view::{ease_in_out_cubic, Camera};
 use crate::world::{Look, Posed, World, DROPS, DROP_EVERY, INSET, RADIUS};
 
 /// The tree has no fog: it starts past anything the orthographic view puts in depth.
 const NO_FOG: [f32; 4] = [1e9, 2e9, 0.0, 0.0];
-/// Seconds a whole turn between the 3D view and the flat one takes once the finger lets go.
+/// Seconds the camera takes to turn between the 3D view and the flat one the app asks for. Back
+/// from flat it waits `SHOWN`, while the app fades the canvas in over its boxes, so the turn
+/// starts from the face that lies on them.
 const TURN: f32 = 0.8;
+const SHOWN: f32 = 0.3;
 /// How far the bar ends above the grid's centre, in grid widths, until the app says.
 const UNDER_BAR: f64 = 0.67;
 
@@ -38,11 +39,12 @@ pub struct TreeScene {
     /// hear it: then, or at the next frame.
     intro_from: Option<f64>,
     answered: Option<Option<f64>>,
-    /// How flat the view is, which only a finger moves, and where it stood at the last frame (0
-    /// the 3D view, 1 flat); the finger on the canvas, if one is down.
-    tilt: Tilt,
+    /// Whether the app asks for the flat view, and the turn toward it: where the last frame's view
+    /// stood (0 the 3D view, 1 flat), where the turn began and when, on the frame clock.
+    flat: bool,
     view: f32,
-    finger: Option<Finger>,
+    turn_from: f32,
+    turn_at: Option<f64>,
     /// Where the grid lies on the canvas, which reaches past it: its centre across and down and its
     /// width, as shares of the canvas's; the whole canvas until the app says.
     grid: [f32; 3],
@@ -80,9 +82,10 @@ impl TreeScene {
             reduce: false,
             intro_from: None,
             answered: None,
-            tilt: Tilt::resting(End::Deep, TURN),
+            flat: false,
             view: 0.0,
-            finger: None,
+            turn_from: 0.0,
+            turn_at: None,
             grid: [0.5, 0.5, 1.0],
             under_bar: UNDER_BAR,
             sky_under: UNDER_BAR,
@@ -126,9 +129,6 @@ impl TreeScene {
         self.rested = (0, 0);
         self.presses.clear();
         self.pressed = 0;
-        if self.finger.take().is_some() {
-            self.tilt.release(0.0, at_ms, self.reduce);
-        }
         self.text = text;
         Ok(())
     }
@@ -182,30 +182,27 @@ impl TreeScene {
         }
     }
 
-    /// The view at `now`; a finger held still long enough lets snow fall from then.
-    fn step(&mut self, now: f64) -> f32 {
-        if let Some(finger) = self.finger.as_mut() {
-            let (id, heard) = (finger.id, finger.wait(now));
-            self.snow_for(id, heard);
-        }
-        self.view = self.tilt.at(now);
+    /// The view at `now`, turning from where the last change of view found it; a person who would
+    /// rather not watch it turn sees it there at once, as does a scene that opens flat.
+    fn view_at(&mut self, now: f64) -> f32 {
+        let to = if self.flat { 1.0 } else { 0.0 };
+        let at = *self.turn_at.get_or_insert(now);
+        let wait = if self.flat { 0.0 } else { SHOWN };
+        let k = if self.reduce {
+            1.0
+        } else {
+            ((((now - at) / 1000.0) as f32 - wait) / TURN).clamp(0.0, 1.0)
+        };
+        self.view = self.turn_from + (to - self.turn_from) * ease_in_out_cubic(k);
         self.view
-    }
-
-    /// Whether nothing the person did still moves the scene: no finger deciding what it is, no view
-    /// settling, no press letting snow fall.
-    fn idle(&self) -> bool {
-        !self.finger.as_ref().is_some_and(Finger::deciding)
-            && !self.tilt.moving()
-            && self.presses.is_empty()
     }
 
     /// Brings the snow to `snowing` seconds on its clock, `now` on the frame clock, and lets the
     /// presses drop theirs there; whether it has stopped. No frame comes while the snow rests, so
     /// its clock is caught up first: a press's flakes start when it came, not when the snow last
-    /// moved. A press lets its first `DROPS` go from when it began, `DROP_EVERY` apart, and one
-    /// more as often while it is held, where it is held then; those a late frame finds due go at
-    /// once. Once the snow is full, a held press lets no more go and is over.
+    /// moved. A press lets its first `DROPS` go from its first frame, `DROP_EVERY` apart, and one
+    /// more as often while it is held, where it is held then. Once the snow is full, a held press
+    /// lets no more go and is over.
     fn snow_to(&mut self, now: f64, snowing: f32) -> bool {
         let view = self.view;
         let Some(snow) = self.snow.as_mut() else {
@@ -216,10 +213,7 @@ impl TreeScene {
         }
         if let Some(world) = self.world.as_ref() {
             for press in &mut self.presses {
-                let began = *press.began.get_or_insert(now);
-                let from = *press
-                    .from
-                    .get_or_insert(snow.seconds() - ((now - began) / 1000.0) as f32);
+                let (began, from) = *press.began.get_or_insert((now, snow.seconds()));
                 let due = if press.held {
                     let every = f64::from(DROP_EVERY) * 1000.0;
                     DROPS.max(((now - began) / every) as usize + 1)
@@ -287,19 +281,18 @@ impl TreeScene {
         }
     }
 
-    /// A press begins: by a pointer at `clip` in the grid's clip units, or by the keyboard; at
-    /// `began` on the frame clock, or at the next frame.
-    fn press(&mut self, by: Option<u32>, clip: Option<[f32; 2]>, began: Option<f64>) {
+    /// A press begins: by a pointer at `clip` in the grid's clip units, or by the keyboard.
+    fn press(&mut self, by: Option<u32>, clip: Option<[f32; 2]>) {
         self.presses.push(Press {
             by,
             clip,
             held: true,
             n: self.pressed,
             sent: 0,
-            began,
-            from: None,
+            began: None,
         });
         self.pressed += 1;
+        self.changed = true;
     }
 
     /// The presses by `by` let go; all of them for None from a blur.
@@ -308,34 +301,6 @@ impl TreeScene {
             if by.is_none_or(|by| p.by == by) {
                 p.held = false;
             }
-        }
-    }
-
-    /// The point in the grid's clip units that the canvas shows at `[x, y]` points.
-    fn clip(&self, [x, y]: [f32; 2]) -> [f32; 2] {
-        self.placed.to_grid([
-            2.0 * x / self.canvas[0] - 1.0,
-            1.0 - 2.0 * y / self.canvas[1],
-        ])
-    }
-
-    /// Lets snow fall as the finger `id` asks.
-    fn snow_for(&mut self, id: u32, heard: Snow) {
-        match heard {
-            Snow::Nothing => {}
-            Snow::Tap(at) => {
-                self.press(Some(id), Some(self.clip(at)), None);
-                self.release(Some(Some(id)));
-            }
-            Snow::Hold(at, began) => self.press(Some(id), Some(self.clip(at)), Some(began)),
-            Snow::Follow(at) => {
-                let clip = self.clip(at);
-                let held = self.presses.iter_mut().find(|p| p.held && p.by == Some(id));
-                if let Some(p) = held {
-                    p.clip = Some(clip);
-                }
-            }
-            Snow::LetGo => self.release(Some(Some(id))),
         }
     }
 
@@ -366,12 +331,10 @@ struct Press {
     clip: Option<[f32; 2]>,
     held: bool,
     /// Which press it is, how many flakes it has let go, and when on the frame clock and the
-    /// snow's it began: a long press when it began, though no frame came then, and the rest at
-    /// their first frame.
+    /// snow's it began: at its first frame.
     n: u64,
     sent: usize,
-    began: Option<f64>,
-    from: Option<f32>,
+    began: Option<(f64, f32)>,
 }
 
 /// Where the grid's square of clip space, which the camera fills, lies on a canvas that reaches past
@@ -440,51 +403,35 @@ impl Surface for TreeScene {
         true
     }
 
-    /// Once the tree stands, a finger on it tilts the view, taps or lets snow fall as `Finger` tells,
-    /// and Enter or Space lets snow fall over the tree for as long as it is held. During the intro
-    /// neither does anything or asks for a frame. One finger at a time: another is not heard.
+    /// Once the tree stands, a pointer pressed on it, or Enter or Space, lets snow fall from the next
+    /// frame for as long as it is held, following the pointer; during the intro a press does nothing
+    /// and asks for no frame.
     fn input(&mut self, event: &InputEvent) {
         let ready = self.stage == Stage::Tree && self.snow.is_some();
         self.changed = false;
         match event {
             InputEvent::Pointer {
-                id,
-                phase,
-                x,
-                y,
-                at_ms,
-                ..
-            } if self.canvas[1] > 0.0 => {
-                let (at, travel) = ([*x, *y], TRAVEL * self.canvas[1]);
-                let heard = match (phase, &mut self.finger) {
-                    // A finger down again before its lift came (the lift went astray) starts over.
-                    (PointerPhase::Down, stale)
-                        if ready && stale.as_ref().is_none_or(|f| f.id == *id) =>
-                    {
-                        let gone = stale.take().map_or(Snow::Nothing, |mut f| {
-                            f.cancel(*at_ms, &mut self.tilt, self.reduce)
-                        });
-                        self.snow_for(*id, gone);
-                        self.finger = Some(Finger::down(*id, at, *at_ms));
-                        Snow::Nothing
+                id, phase, x, y, ..
+            } if self.canvas[0] > 0.0 => {
+                let clip = self.placed.to_grid([
+                    2.0 * x / self.canvas[0] - 1.0,
+                    1.0 - 2.0 * y / self.canvas[1],
+                ]);
+                match phase {
+                    PointerPhase::Down if ready => self.press(Some(*id), Some(clip)),
+                    PointerPhase::Move => {
+                        let held = self
+                            .presses
+                            .iter_mut()
+                            .find(|p| p.held && p.by == Some(*id));
+                        if let Some(p) = held {
+                            p.clip = Some(clip);
+                            self.changed = true;
+                        }
                     }
-                    (PointerPhase::Move, Some(f)) if f.id == *id => {
-                        f.moved(at, *at_ms, &mut self.tilt, travel)
-                    }
-                    (PointerPhase::Up, Some(f)) if f.id == *id => {
-                        let heard = f.lift(at, *at_ms, &mut self.tilt, travel, self.reduce);
-                        self.finger = None;
-                        heard
-                    }
-                    (PointerPhase::Cancel, Some(f)) if f.id == *id => {
-                        let heard = f.cancel(*at_ms, &mut self.tilt, self.reduce);
-                        self.finger = None;
-                        heard
-                    }
-                    _ => return,
-                };
-                self.changed = true;
-                self.snow_for(*id, heard);
+                    PointerPhase::Up | PointerPhase::Cancel => self.release(Some(Some(*id))),
+                    PointerPhase::Down => {}
+                }
             }
             InputEvent::Key {
                 code,
@@ -495,18 +442,10 @@ impl Surface for TreeScene {
                 if !down {
                     self.release(Some(None));
                 } else if ready {
-                    self.press(None, None, None);
-                    self.changed = true;
+                    self.press(None, None);
                 }
             }
-            InputEvent::Blur { at_ms } => {
-                // The view a finger held part way carries on to the nearer end.
-                if let Some(mut finger) = self.finger.take() {
-                    finger.cancel(*at_ms, &mut self.tilt, self.reduce);
-                    self.changed = true;
-                }
-                self.release(None);
-            }
+            InputEvent::Blur { .. } => self.release(None),
             _ => {}
         }
     }
@@ -520,11 +459,14 @@ impl Surface for TreeScene {
     }
 
     fn bind(&mut self, inputs: &[Value], at_ms: Option<f64>) -> Result<(), SurfaceError> {
-        let [scene, grid @ .., under_bar] = inputs else {
+        let [scene, flat, grid @ .., under_bar] = inputs else {
             return Err(SurfaceError(format!(
-                "expected the scene, where the grid lies and where the bar ends, not {} inputs",
+                "expected the scene, whether to view it flat, where the grid lies and where the bar ends, not {} inputs",
                 inputs.len()
             )));
+        };
+        let Value::Bool(flat) = *flat else {
+            return Err(SurfaceError("flat: expected a bool".into()));
         };
         let [x, y, w] = grid else {
             return Err(SurfaceError(
@@ -539,11 +481,17 @@ impl Surface for TreeScene {
         ];
         // The sky is laid where the bar ends when the tree comes; it is gone once the tree stands.
         self.under_bar = exact_gpu::json::number(under_bar, "under the bar")?;
+        let opening = self.text.is_empty();
         let scene = exact_gpu::json::text(scene, "scene")?;
         if scene != self.text {
             self.set_scene(scene, at_ms)?;
         } else if self.under_bar != self.sky_under {
             self.relay()?;
+        }
+        if flat != self.flat || opening {
+            self.flat = flat;
+            self.turn_from = if opening && flat { 1.0 } else { self.view };
+            self.turn_at = at_ms;
         }
         Ok(())
     }
@@ -560,7 +508,8 @@ impl Surface for TreeScene {
         let s = self.seconds(frame.now_ms);
         let timeline = self.world.as_ref().map(|w| w.timeline);
         let stage = timeline.map_or(Stage::Tree, |tl| tl.stage(s));
-        let view = self.step(frame.now_ms);
+        let view = self.view_at(frame.now_ms);
+        let turning = view != if self.flat { 1.0 } else { 0.0 };
         let t = timeline.and_then(|tl| tl.camera(s)).unwrap_or(0.0);
         let t = t + (1.0 - t) * view;
         let snowing = timeline.map_or(0.0, |tl| tl.snowing(s));
@@ -626,7 +575,7 @@ impl Surface for TreeScene {
         );
 
         let moving = self.world.as_ref().is_some_and(|w| w.moving(s));
-        moving || !settled || !self.idle()
+        moving || !settled || turning || !self.presses.is_empty()
     }
 }
 
@@ -636,6 +585,58 @@ mod tests {
     use crate::snow;
 
     #[test]
+    fn asked_for_the_flat_view_the_camera_turns_there_and_back_and_the_world_goes_on() {
+        let text = "sky 000000 000000\nground 445566\nearth 332211\nsnow ffffff\nblank 333333\naxis 2\npaint l leaf 00ff00\nrow .l.\nrow lll\n";
+        let bind = |scene: &mut TreeScene, flat: bool, at: f64| {
+            scene
+                .bind(
+                    &[
+                        Value::str(text),
+                        Value::Bool(flat),
+                        Value::Number(0.5),
+                        Value::Number(0.5),
+                        Value::Number(1.0),
+                        Value::Number(UNDER_BAR),
+                    ],
+                    Some(at),
+                )
+                .unwrap()
+        };
+        let mut scene = TreeScene::new();
+        bind(&mut scene, false, 0.0);
+        let world = scene.world.as_ref().map(|w| w.days);
+        assert_eq!(scene.view_at(5000.0), 0.0, "it opens on the 3D view");
+        bind(&mut scene, true, 5000.0);
+        let half = scene.view_at(5400.0);
+        assert!(
+            half > 0.0 && half < 1.0,
+            "half way through the turn, {half}"
+        );
+        assert_eq!(scene.view_at(5800.0), 1.0, "flat once the turn is done");
+        assert_eq!(scene.world.as_ref().map(|w| w.days), world);
+        bind(&mut scene, false, 6000.0);
+        assert_eq!(
+            scene.view_at(6300.0),
+            1.0,
+            "the turn back waits for the canvas to show"
+        );
+        assert_eq!(scene.view_at(7100.0), 0.0);
+
+        let mut opened_flat = TreeScene::new();
+        bind(&mut opened_flat, true, 0.0);
+        assert_eq!(
+            opened_flat.view_at(0.0),
+            1.0,
+            "a scene that opens flat does not turn"
+        );
+        let mut still = TreeScene::new();
+        still.reduced_motion(true);
+        bind(&mut still, false, 0.0);
+        bind(&mut still, true, 100.0);
+        assert_eq!(still.view_at(100.0), 1.0, "no turn under Reduce Motion");
+    }
+
+    #[test]
     fn the_sky_follows_the_bar_until_the_calendar_lifts_then_stays() {
         let text = include_str!("../fixtures/sparse.scene");
         let bind = |scene: &mut TreeScene, under: f64| {
@@ -643,6 +644,7 @@ mod tests {
                 .bind(
                     &[
                         Value::str(text),
+                        Value::Bool(false),
                         Value::Number(0.5),
                         Value::Number(0.5),
                         Value::Number(1.0),
@@ -729,6 +731,7 @@ mod tests {
             .bind(
                 &[
                     Value::str(include_str!("../fixtures/half.scene")),
+                    Value::Bool(false),
                     Value::Number(grid[0] as f64),
                     Value::Number(grid[1] as f64),
                     Value::Number(grid[2] as f64),
@@ -759,6 +762,7 @@ mod tests {
             .bind(
                 &[
                     Value::str(include_str!("../fixtures/half.scene")),
+                    Value::Bool(false),
                     Value::Number(0.5),
                     Value::Number(0.5),
                     Value::Number(1.0),
@@ -789,7 +793,7 @@ mod tests {
         assert!(scene.snow_to(0.0, 30.0), "the year's snow is down");
         let rested = scene.snow.as_ref().unwrap().seconds();
         // Nothing draws while it rests; then a tap comes in the open sky ten seconds on.
-        scene.press(Some(1), Some([-0.8, 0.6]), None);
+        scene.press(Some(1), Some([-0.8, 0.6]));
         scene.release(Some(Some(1)));
         assert!(!scene.snow_to(10_000.0, 40.0), "it falls again");
         assert!(
@@ -812,136 +816,49 @@ mod tests {
         );
     }
 
-    fn pointer(phase: PointerPhase, [x, y]: [f32; 2], at_ms: f64) -> InputEvent {
+    fn pointer(phase: PointerPhase, x: f32) -> InputEvent {
         InputEvent::Pointer {
             id: 7,
             phase,
             x,
-            y,
+            y: 20.0,
             dx: 0.0,
             dy: 0.0,
-            kind: exact_gpu::PointerKind::Touch,
+            kind: exact_gpu::PointerKind::Mouse,
             buttons: 1,
             shift_key: false,
             ctrl_key: false,
             alt_key: false,
             meta_key: false,
-            at_ms,
+            at_ms: 0.0,
         }
     }
 
-    /// The small tree standing with its year's snow down, on a canvas 400 points by 800: a whole
-    /// turn is 320 points of travel.
-    fn standing() -> TreeScene {
+    #[test]
+    fn a_press_held_keeps_snow_falling_where_the_pointer_is_until_it_lets_go() {
         let mut scene = TreeScene::new();
         scene.set_scene(TREE.to_string(), None).unwrap();
         scene.snow_to(0.0, 30.0);
-        scene.canvas = [400.0, 800.0];
-        scene.stage = Stage::Tree;
-        scene
-    }
-
-    const TRAVELS: f32 = 320.0;
-
-    /// A frame `ms` on the frame clock, the snow 30 s on at 0: the view it shows.
-    fn frame(scene: &mut TreeScene, ms: f64) -> f32 {
-        let view = scene.step(ms);
-        scene.snow_to(ms, 30.0 + ms as f32 / 1000.0);
-        view
-    }
-
-    fn dropped(scene: &TreeScene) -> usize {
-        scene.snow.as_ref().unwrap().flake_count() - scene.world.as_ref().unwrap().snow.len()
-    }
-
-    #[test]
-    fn a_drag_tilts_the_view_as_far_as_it_goes_holds_it_there_and_lets_no_snow_fall() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = standing();
-        scene.input(&pointer(Down, [200.0, 300.0], 1000.0));
-        frame(&mut scene, 1016.0);
-        // Past the slop it is a drag, and the view follows it from there, down toward flat.
-        scene.input(&pointer(Move, [200.0, 320.0], 1050.0));
-        scene.input(&pointer(Move, [205.0, 300.0 + TRAVELS / 4.0], 1100.0));
-        assert!((frame(&mut scene, 1116.0) - 0.25).abs() < 1e-4);
-        for ms in [1500.0, 2000.0, 3000.0] {
-            assert!(
-                (frame(&mut scene, ms) - 0.25).abs() < 1e-4,
-                "held part way, long past the long press"
-            );
-        }
-        assert!(scene.idle(), "a finger held still asks for no frames");
-        scene.input(&pointer(Up, [205.0, 300.0 + TRAVELS / 4.0], 3100.0));
-        assert!(!scene.idle());
-        let settling = frame(&mut scene, 3200.0);
-        assert!(settling > 0.0 && settling < 0.25, "{settling}");
-        assert_eq!(frame(&mut scene, 4000.0), 0.0, "on to the nearer end");
-        assert!(scene.idle(), "and the scene rests");
-        assert_eq!(dropped(&scene), 0, "a drag lets no snow fall");
-    }
-
-    #[test]
-    fn letting_go_past_half_way_lays_it_flat_and_a_flick_up_stands_it_up_again() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = standing();
-        let low = 120.0 + 0.6 * TRAVELS;
-        scene.input(&pointer(Down, [200.0, 100.0], 0.0));
-        scene.input(&pointer(Move, [200.0, 120.0], 30.0));
-        scene.input(&pointer(Move, [200.0, low], 400.0));
-        scene.input(&pointer(Up, [200.0, low], 600.0));
-        assert_eq!(frame(&mut scene, 2000.0), 1.0, "flat");
-        // A fifth of the way up in 60 ms: back to 3D, though flat is nearer.
-        let top = 385.0 - 0.2 * TRAVELS;
-        scene.input(&pointer(Down, [200.0, 400.0], 3000.0));
-        scene.input(&pointer(Move, [200.0, 385.0], 3020.0));
-        scene.input(&pointer(Move, [200.0, top], 3080.0));
-        scene.input(&pointer(Up, [200.0, top], 3080.0));
-        let soon = frame(&mut scene, 3100.0);
-        assert!(soon < 0.8, "{soon}");
-        assert_eq!(frame(&mut scene, 5000.0), 0.0);
-        assert_eq!(dropped(&scene), 0);
-    }
-
-    #[test]
-    fn a_tap_drops_a_taps_worth_where_it_came_and_moves_no_view() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = standing();
-        scene.input(&pointer(Down, [40.0, 160.0], 1000.0));
-        scene.input(&pointer(Move, [44.0, 165.0], 1040.0));
-        frame(&mut scene, 1050.0);
-        assert_eq!(dropped(&scene), 0, "not until it lifts");
-        scene.input(&pointer(Up, [44.0, 165.0], 1100.0));
-        assert_eq!(frame(&mut scene, 1116.0), 0.0);
-        assert_eq!(dropped(&scene), DROPS);
-        let snow = scene.snow.as_ref().unwrap();
+        let dropped = |s: &TreeScene| {
+            s.snow.as_ref().unwrap().flake_count() - s.world.as_ref().unwrap().snow.len()
+        };
+        scene.canvas = [100.0, 100.0];
+        scene.input(&pointer(PointerPhase::Down, 10.0));
         assert!(
-            snow.in_air().all(|at| at[0] < -1.0),
-            "on the left, where it came"
+            !scene.input_changed() && dropped(&scene) == 0,
+            "not before the tree stands"
         );
-        frame(&mut scene, 3000.0);
-        assert_eq!(dropped(&scene), DROPS, "and no more");
-        assert!(scene.presses.is_empty());
-    }
-
-    #[test]
-    fn a_long_press_lets_snow_fall_until_it_lifts_and_dragged_on_it_sweeps_the_snow_not_the_view() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = standing();
-        scene.stage = Stage::Calendar;
-        scene.input(&pointer(Down, [40.0, 160.0], 0.0));
-        assert!(!scene.input_changed(), "not before the tree stands");
         scene.stage = Stage::Tree;
-        scene.input(&pointer(Down, [40.0, 160.0], 1000.0));
+        scene.input(&pointer(PointerPhase::Down, 10.0));
         assert!(scene.input_changed());
-        frame(&mut scene, 1200.0);
-        assert_eq!(dropped(&scene), 0, "not before the long press");
-        frame(&mut scene, 1300.0);
-        assert_eq!(dropped(&scene), DROPS, "a tap's worth as it begins");
+        let frame = |scene: &mut TreeScene, ms: f64| scene.snow_to(ms, 30.0 + ms as f32 / 1000.0);
+        frame(&mut scene, 1000.0);
+        assert_eq!(dropped(&scene), DROPS, "a tap's worth at once");
         // Held, one more every DROP_EVERY; dragged across the canvas, they follow.
-        frame(&mut scene, 1800.0);
+        frame(&mut scene, 1500.0);
         assert_eq!(dropped(&scene), 7);
-        scene.input(&pointer(Move, [360.0, 160.0], 1850.0));
-        assert_eq!(frame(&mut scene, 1900.0), 0.0, "the view stays");
+        scene.input(&pointer(PointerPhase::Move, 90.0));
+        frame(&mut scene, 1600.0);
         assert_eq!(dropped(&scene), 8);
         let x: Vec<f32> = scene
             .snow
@@ -954,91 +871,22 @@ mod tests {
             x[0] < -1.0 && x[x.len() - 1] > 1.0,
             "from the left, then the right: {x:?}"
         );
-        scene.input(&pointer(Up, [360.0, 160.0], 2000.0));
-        frame(&mut scene, 2000.0);
+        scene.input(&pointer(PointerPhase::Up, 90.0));
+        frame(&mut scene, 1700.0);
         assert!(scene.presses.is_empty());
-        frame(&mut scene, 3300.0);
+        frame(&mut scene, 3000.0);
         assert_eq!(dropped(&scene), 8, "none once it lets go");
 
         // Held on and on, it snows on: the snow keeps no more grains than it can, as the deep
         // snow bakes, so it is never full.
-        scene.input(&pointer(Down, [200.0, 400.0], 4000.0));
+        scene.input(&pointer(PointerPhase::Down, 50.0));
         for ms in (4000..=24_000).step_by(100) {
             frame(&mut scene, ms as f64);
         }
-        assert_eq!(dropped(&scene), 8 + 247);
+        assert_eq!(dropped(&scene), 8 + 251);
         assert_eq!(scene.presses.len(), 1, "still held");
-        scene.input(&pointer(Up, [200.0, 400.0], 24_000.0));
+        scene.input(&pointer(PointerPhase::Up, 50.0));
         assert!(scene.snow_to(24_100.0, 400.0), "and the snow settles");
-        assert_eq!(scene.step(30_000.0), 0.0);
-        assert!(scene.idle());
-    }
-
-    #[test]
-    fn a_long_press_no_frame_saw_begin_has_let_as_much_snow_fall_by_the_next_as_if_frames_had_come()
-    {
-        use PointerPhase::{Down, Up};
-        let mut scene = standing();
-        scene.input(&pointer(Down, [200.0, 400.0], 1000.0));
-        // The first frame comes a second on: the long press began at 1.3 s, 0.7 s ago.
-        frame(&mut scene, 2000.0);
-        assert_eq!(dropped(&scene), 1 + 700 / 80);
-        scene.input(&pointer(Up, [200.0, 400.0], 2000.0));
-        frame(&mut scene, 2016.0);
-        assert_eq!(dropped(&scene), 1 + 700 / 80);
-    }
-
-    #[test]
-    fn a_view_held_part_way_never_stays_there_when_focus_leaves_or_the_lift_goes_astray() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = standing();
-        scene.input(&pointer(Down, [200.0, 300.0], 0.0));
-        scene.input(&pointer(Move, [200.0, 300.0 + 0.3 * TRAVELS], 200.0));
-        scene.input(&InputEvent::Blur { at_ms: 1000.0 });
-        assert!(scene.input_changed(), "a frame comes to carry it on");
-        assert_eq!(frame(&mut scene, 3000.0), 0.0);
-        assert!(scene.idle());
-
-        // Past half way, its lift lost, the same pointer comes down again: the view carries on
-        // flat, and the new finger is heard.
-        scene.input(&pointer(Down, [200.0, 100.0], 4000.0));
-        scene.input(&pointer(Move, [200.0, 100.0 + 0.7 * TRAVELS], 4200.0));
-        scene.input(&pointer(Down, [100.0, 300.0], 5000.0));
-        assert!(scene.input_changed());
-        scene.input(&pointer(Up, [100.0, 300.0], 5100.0));
-        assert_eq!(frame(&mut scene, 7000.0), 1.0);
-        assert_eq!(dropped(&scene), DROPS, "a tap");
-    }
-
-    #[test]
-    fn during_the_intro_a_finger_neither_tilts_the_view_nor_lets_snow_fall() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = TreeScene::new();
-        scene.set_scene(TREE.to_string(), None).unwrap();
-        scene.canvas = [400.0, 800.0];
-        for stage in [Stage::Calendar, Stage::Highlight, Stage::Gathering] {
-            scene.stage = stage;
-            scene.input(&pointer(Down, [200.0, 100.0], 0.0));
-            scene.input(&pointer(Move, [200.0, 500.0], 300.0));
-            scene.input(&pointer(Up, [200.0, 500.0], 400.0));
-            assert!(!scene.input_changed(), "{stage:?}");
-            assert_eq!(scene.step(1000.0), 0.0);
-            assert!(scene.idle() && scene.finger.is_none());
-        }
-    }
-
-    #[test]
-    fn under_reduce_motion_a_drag_still_tilts_the_view_and_letting_go_lands_at_once() {
-        use PointerPhase::{Down, Move, Up};
-        let mut scene = standing();
-        scene.reduced_motion(true);
-        scene.input(&pointer(Down, [200.0, 100.0], 0.0));
-        scene.input(&pointer(Move, [200.0, 120.0], 30.0));
-        scene.input(&pointer(Move, [200.0, 100.0 + 0.6 * TRAVELS], 300.0));
-        assert!((scene.step(300.0) - 0.6).abs() < 1e-4);
-        scene.input(&pointer(Up, [200.0, 100.0 + 0.6 * TRAVELS], 500.0));
-        assert_eq!(scene.step(500.0), 1.0);
-        assert!(scene.idle());
     }
 
     #[test]
